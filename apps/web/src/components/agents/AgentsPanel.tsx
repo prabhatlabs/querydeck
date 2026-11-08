@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { agentsApi } from "../../lib/agents";
+import { useAgentsStore } from "../../store/agents";
+import { useWorkspacesStore } from "../../store/workspaces";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
 import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
@@ -12,18 +12,24 @@ import { Textarea } from "@dbhub/ui/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
 
 export default function AgentsPanel() {
-  const qc = useQueryClient();
-  const { data: agents } = useQuery({ queryKey: ["agents"], queryFn: agentsApi.list });
-  const { data: workspaces } = useQuery({ queryKey: ["workspaces"], queryFn: agentsApi.workspaces });
+  const agentsStore = useAgentsStore();
+  const wsStore = useWorkspacesStore();
+  const agents = agentsStore.items;
+  const workspaces = wsStore.items;
   const [name, setName] = useState("");
   const [bound, setBound] = useState<string[]>([]);
   const [token, setToken] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
 
-  const createMut = useMutation({
-    mutationFn: () => agentsApi.create({ name, workspaceIds: bound }),
-    onSuccess: (r) => { setToken(r.token); setName(""); setBound([]); qc.invalidateQueries({ queryKey: ["agents"] }); },
-  });
+  if (agentsStore.status === "idle") agentsStore.fetch();
+  if (wsStore.status === "idle") wsStore.fetch();
+
+  const createAgent = async () => {
+    try {
+      const res = await agentsStore.create(name, bound);
+      setToken(res.token); setName(""); setBound([]);
+    } catch (e) { /* surfaced via store.error */ }
+  };
 
   const selectedAgent = agents?.find((a) => a.id === selected);
 
@@ -53,7 +59,7 @@ export default function AgentsPanel() {
             <div className="space-y-2">
               <Label>Bound workspaces</Label>
               <div className="max-h-32 space-y-1 overflow-auto">
-                {workspaces?.map((w) => (
+                {workspaces?.map((w: any) => (
                   <div key={w.id} className="flex items-center gap-2 text-sm">
                     <Checkbox id={`ws-${w.id}`} checked={bound.includes(w.id)} onCheckedChange={(c) => setBound(c ? [...bound, w.id] : bound.filter((x) => x !== w.id))} />
                     <Label htmlFor={`ws-${w.id}`}>{w.name} ({w.engine})</Label>
@@ -61,10 +67,10 @@ export default function AgentsPanel() {
                 ))}
               </div>
             </div>
-            <Button disabled={createMut.isPending || !name} onClick={() => createMut.mutate()}>
-              {createMut.isPending ? "Creating..." : "Create + issue token"}
+            <Button disabled={agentsStore.status === "loading" || !name} onClick={createAgent}>
+              {agentsStore.status === "loading" ? "Creating..." : "Create + issue token"}
             </Button>
-            {createMut.error && <p className="text-sm text-destructive">{String((createMut.error as Error).message)}</p>}
+            {agentsStore.error && <p className="text-sm text-destructive">{agentsStore.error}</p>}
           </CardContent>
         </Card>
 
@@ -94,39 +100,42 @@ export default function AgentsPanel() {
 }
 
 function RevokeButton({ id }: { id: string }) {
-  const qc = useQueryClient();
-  const m = useMutation({ mutationFn: () => agentsApi.revoke(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }) });
-  return <Button variant="outline" size="sm" onClick={() => m.mutate()} disabled={m.isPending}>Revoke</Button>;
+  const agentsStore = useAgentsStore();
+  return <Button variant="outline" size="sm" onClick={() => agentsStore.revoke(id)} disabled={agentsStore.status === "loading"}>Revoke</Button>;
 }
 
 function AgentDetail({ agentId, workspaces }: { agentId: string; workspaces: any[] }) {
-  const { data } = useQuery({ queryKey: ["perms", agentId], queryFn: () => agentsApi.permissions(agentId) });
+  const agentsStore = useAgentsStore();
+  const perms = agentsStore.permissions[agentId];
+  const policies = agentsStore.policies[agentId];
   const [wsId, setWsId] = useState("");
   const [policyText, setPolicyText] = useState("");
-  const qc = useQueryClient();
-  const save = useMutation({
-    mutationFn: () => agentsApi.setPolicy(agentId, wsId, JSON.parse(policyText)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["perms", agentId] }),
-  });
+
+  if (!perms) agentsStore.loadPermissions(agentId);
+  if (!policies) agentsStore.loadPolicies(agentId);
+
+  const save = async () => {
+    try { await agentsStore.setPolicy(agentId, wsId, JSON.parse(policyText)); }
+    catch (e) { /* ignore */ }
+  };
 
   return (
     <Card className="mt-4">
       <CardHeader><CardTitle>Effective permissions — {agentId}</CardTitle></CardHeader>
       <CardContent>
-        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(data, null, 2)}</pre>
+        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(perms, null, 2)}</pre>
         <div className="mt-3 grid gap-2 md:grid-cols-2">
           <Select value={wsId} onValueChange={setWsId}>
             <SelectTrigger><SelectValue placeholder="Workspace..." /></SelectTrigger>
             <SelectContent>
-              {workspaces.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+              {workspaces.map((w: any) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Textarea value={policyText} onChange={(e) => setPolicyText(e.target.value)}
             placeholder='{"operations":{"read":true,"insert":false,"update":false,"delete":false,"ddl":false},"limits":{"maxRows":1000,"maxBytes":5000000,"timeoutMs":30000}}'
             className="font-mono text-xs" rows={4} />
         </div>
-        <Button disabled={!wsId || !policyText || save.isPending} className="mt-2" onClick={() => save.mutate()}>Save policy</Button>
-        {save.error && <p className="mt-2 text-sm text-destructive">{String((save.error as Error).message)}</p>}
+        <Button disabled={!wsId || !policyText} className="mt-2" onClick={save}>Save policy</Button>
         <p className="mt-2 text-xs text-muted-foreground">More specific scopes (table/collection) override workspace rules — see docs/SECURITY.md.</p>
       </CardContent>
     </Card>

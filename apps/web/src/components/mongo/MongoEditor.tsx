@@ -1,15 +1,16 @@
 import { useRef, useState, useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
 
 export default function MongoEditor({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
+  const store = useMongoBrowserStore();
   const editorRef = useRef<any>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"find" | "aggregate">("find");
-  const [result, setResult] = useState<any>(null);
+  const result = mode === "aggregate" ? store.aggregateResult : store.findResult;
+  const running = store.status === "loading";
 
   useEffect(() => {
     let disposed = false;
@@ -30,43 +31,36 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, dbName, collection]);
 
-  const findMut = useMutation({
-    mutationFn: () => {
-      const parsed = JSON.parse(editorRef.current?.getValue() ?? "{}");
-      if (!parsed.db || !parsed.collection) throw new Error("JSON must include db and collection");
-      return api.mongoFind({ workspace: workspaceId, ...parsed });
-    },
-    onSuccess: (r) => setResult(r),
-  });
-  const aggMut = useMutation({
-    mutationFn: () => {
-      const parsed = JSON.parse(editorRef.current?.getValue() ?? "{}");
-      if (!parsed.db || !parsed.collection || !Array.isArray(parsed.pipeline)) throw new Error("aggregate needs db, collection, pipeline[]");
-      return api.mongoAggregate({ workspace: workspaceId, ...parsed });
-    },
-    onSuccess: (r) => setResult(r),
-  });
-
-  const mut = mode === "aggregate" ? aggMut : findMut;
-  const running = findMut.isPending || aggMut.isPending;
-  const error = findMut.error ?? aggMut.error;
+  function run() {
+    let parsed: any;
+    try { parsed = JSON.parse(editorRef.current?.getValue() ?? "{}"); }
+    catch (e: any) { alert(`Invalid JSON: ${e.message}`); return; }
+    if (!parsed.db || !parsed.collection) { alert("JSON must include db and collection"); return; }
+    if (mode === "aggregate") {
+      if (!Array.isArray(parsed.pipeline)) { alert("aggregate needs db, collection, pipeline[]"); return; }
+      store.runAggregate(workspaceId, parsed.db, parsed.collection, parsed.pipeline);
+    } else {
+      store.setFindParam({ filter: JSON.stringify(parsed.filter ?? {}), limit: parsed.limit ?? 20, skip: 0 });
+      store.runFind(workspaceId, parsed.db, parsed.collection);
+    }
+  }
 
   return (
     <div>
       <div className="flex items-center gap-2">
-        <Tabs value={mode} onValueChange={(v) => { setMode(v as "find" | "aggregate"); setResult(null); }}>
+        <Tabs value={mode} onValueChange={(v) => { setMode(v as "find" | "aggregate"); }}>
           <TabsList>
             <TabsTrigger value="find">Find</TabsTrigger>
             <TabsTrigger value="aggregate">Aggregate</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button onClick={() => mut.mutate()} disabled={running}>{running ? "Running..." : "Run"}</Button>
+        <Button onClick={run} disabled={running}>{running ? "Running..." : "Run"}</Button>
         <span className="text-xs text-muted-foreground">Structured JSON only — banned: $out, $merge, $where, $function.</span>
       </div>
 
       <div ref={mountRef} className="mt-3 overflow-hidden rounded-md border" style={{ height: 260 }} />
 
-      {error && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{String((error as Error).message)}</p>}
+      {store.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
       {result && (
         <div className="mt-4">
           <p className="text-sm text-muted-foreground">{result.duration_ms}ms · {result.total ?? result.count} docs</p>

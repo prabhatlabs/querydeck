@@ -7,7 +7,7 @@ import {
 } from "@dbhub/core";
 import { testPgConnection } from "@dbhub/sql";
 import { testMongoConnection } from "@dbhub/mongo";
-import { CreateWorkspaceSchema } from "@dbhub/types/zod";
+import { CreateWorkspaceSchema, UpdateWorkspaceSchema } from "@dbhub/types/zod";
 import type { SslMode } from "@dbhub/types";
 
 const db = openDb();
@@ -36,7 +36,9 @@ export async function createWorkspaceHandler(c: Context) {
 
 export async function updateWorkspaceHandler(c: Context) {
   const body = await c.req.json().catch(() => null);
-  const w = updateWorkspace(db, c.req.param("id")!, { name: body?.name, connectionUri: body?.connectionUri });
+  const parsed = UpdateWorkspaceSchema.safeParse(body ?? {});
+  if (!parsed.success) return c.json({ error: "invalid", issues: parsed.error.issues }, 400);
+  const w = updateWorkspace(db, c.req.param("id")!, { name: parsed.data.name, connectionUri: parsed.data.connectionUri, ssl: parsed.data.ssl });
   if (!w) return c.json({ error: "workspace_not_found" }, 404);
   return c.json(w);
 }

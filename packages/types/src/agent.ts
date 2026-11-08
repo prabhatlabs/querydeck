@@ -1,4 +1,5 @@
 import type { AgentPolicy } from "./policy.js";
+import type { Engine } from "./engine.js";
 
 export interface AgentRow {
   id: string;
@@ -29,7 +30,7 @@ export interface CreateAgentResponse {
 export interface EffectivePermissions {
   agent: AgentPublic;
   workspaces: Array<{
-    workspace: { id: string; name: string; engine: string } | null;
+    workspace: { id: string; name: string; engine: Engine } | null;
     policy: AgentPolicy | null;
   }>;
 }

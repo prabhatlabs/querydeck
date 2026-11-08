@@ -1,12 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useEffect } from "react";
+import { useLogsStore } from "../../store/logs";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
 import { StatusBadge, LoadingState } from "@dbhub/ui";
 
 export default function LogViewer() {
-  const { data, isLoading } = useQuery({ queryKey: ["log"], queryFn: () => api.log(100) });
-  if (isLoading) return <LoadingState />;
+  const store = useLogsStore();
+  useEffect(() => { store.fetch(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  if (store.status === "loading" && !store.data) return <LoadingState />;
+  const data = store.data;
   return (
     <div>
       <p className="text-xs text-muted-foreground">Unified query log — {data?.scope}. Blocked attempts are logged; attribution shows human vs named agent.</p>

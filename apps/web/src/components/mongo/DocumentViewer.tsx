@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useEffect, useState } from "react";
+import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
@@ -9,28 +8,32 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
 
 export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
-  const [page, setPage] = useState(1);
+  const store = useMongoBrowserStore();
   const [filterText, setFilterText] = useState("{}");
   const [sortText, setSortText] = useState("{}");
   const [view, setView] = useState("json");
-  const [filter, setFilter] = useState<Record<string, unknown>>({});
-  const [sort, setSort] = useState<Record<string, 1 | -1>>({});
-  const pageSize = 20;
 
-  const { data: described } = useQuery({ queryKey: ["mongo-desc", workspaceId, dbName, collection], queryFn: () => api.mongoDescribe(workspaceId, dbName, collection) });
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["mongo-find", workspaceId, dbName, collection, page, filter, sort],
-    queryFn: () => api.mongoFind({ workspace: workspaceId, db: dbName, collection, filter, sort, limit: pageSize, skip: (page - 1) * pageSize }),
-  });
-  const { data: counted } = useQuery({ queryKey: ["mongo-count", workspaceId, dbName, collection, filter], queryFn: () => api.mongoCount({ workspace: workspaceId, db: dbName, collection, filter }) });
+  useEffect(() => {
+    store.fetchDescribe(workspaceId, dbName, collection);
+    store.runFind(workspaceId, dbName, collection);
+    store.fetchCount(workspaceId, dbName, collection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, dbName, collection]);
 
-  const total = counted?.count ?? data?.total ?? 0;
+  const data = store.findResult;
+  const described = store.describe;
+  const total = store.countResult ?? data?.total ?? 0;
+  const pageSize = store.findParams.limit || 20;
+  const page = Math.floor((store.findParams.skip || 0) / pageSize) + 1;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const docs: Record<string, unknown>[] = data?.documents ?? [];
 
   function applyJson() {
-    try { setFilter(JSON.parse(filterText || "{}")); setSort(JSON.parse(sortText || "{}")); setPage(1); refetch(); }
-    catch (e: any) { alert(`Invalid JSON: ${e.message}`); }
+    try {
+      store.setFindParam({ filter: filterText, sort: sortText, skip: 0 });
+      store.runFind(workspaceId, dbName, collection);
+      store.fetchCount(workspaceId, dbName, collection);
+    } catch (e: any) { alert(`Invalid JSON: ${e.message}`); }
   }
 
   const cols = docs.length ? Object.keys(docs[0]!).slice(0, 12) : [];
@@ -40,7 +43,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{dbName}.{collection}</h2>
         <Badge variant="secondary">{total} docs</Badge>
-        {described?.indexes?.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
+        {described?.indexes && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
         <div className="ml-auto">
           <Tabs value={view} onValueChange={setView}>
             <TabsList>
@@ -64,18 +67,18 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       <div className="mt-2 flex items-center gap-2">
         <Button size="sm" onClick={applyJson}>Apply</Button>
         <div className="ml-auto flex items-center gap-2 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</Button>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => { store.setFindParam({ skip: (page - 2) * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Prev</Button>
           <span>Page {page} / {pageCount}</span>
-          <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>Next</Button>
+          <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => { store.setFindParam({ skip: page * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Next</Button>
         </div>
       </div>
 
-      {isLoading && <p className="mt-4 text-sm text-muted-foreground">Loading documents...</p>}
-      {error && <p className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{String((error as Error).message)}</p>}
+      {store.status === "loading" && <p className="mt-4 text-sm text-muted-foreground">Loading documents...</p>}
+      {store.status === "error" && <p className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
 
       <Tabs value={view} onValueChange={setView} className="mt-3">
         <TabsContent value="json">
-          {!isLoading && !error && (
+          {store.status !== "loading" && store.status !== "error" && (
             <div className="space-y-2">
               {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(d, null, 2)}</pre>)}
               {docs.length === 0 && <p className="text-sm text-muted-foreground">No documents match.</p>}

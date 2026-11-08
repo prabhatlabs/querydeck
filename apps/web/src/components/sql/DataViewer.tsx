@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useEffect } from "react";
+import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
@@ -8,28 +7,43 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@dbhub/ui/components/ui/badge";
 
 export default function DataViewer({ workspaceId, schema, table, exportUrl, exportJson }: { workspaceId: string; schema: string; table: string; exportUrl: string; exportJson: string }) {
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<{ id: string; desc: boolean } | undefined>();
-  const [filterCol, setFilterCol] = useState("");
-  const [filterVal, setFilterVal] = useState("");
-  const pageSize = 50;
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["data", workspaceId, schema, table, page, sort, filterCol, filterVal],
-    queryFn: () => api.data(workspaceId, schema, table, page, pageSize, sort?.id, sort?.desc ? "desc" : "asc", filterCol || undefined, filterVal || undefined),
-  });
-
+  const store = useSqlExplorerStore();
+  const data = store.page;
   const cols = data?.columns ?? [];
   const rows = data?.rows ?? [];
+  const p = store.pageParams;
+
+  useEffect(() => {
+    store.setPageParam({ page: 1, sortBy: undefined, sortDir: "asc", filterCol: undefined, filterVal: undefined });
+    store.fetchData(workspaceId, schema, table);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, schema, table]);
 
   function toggleSort(col: string) {
-    if (sort?.id === col) setSort({ id: col, desc: !sort.desc });
-    else setSort({ id: col, desc: false });
-    setPage(1);
+    const nextSortBy = p.sortBy === col ? col : col;
+    const nextDesc = p.sortBy === col && p.sortDir === "asc" ? false : p.sortBy === col ? true : false;
+    // simpler: toggle
+    let sortDir: "asc" | "desc" = "asc";
+    if (p.sortBy === col) sortDir = p.sortDir === "asc" ? "desc" : "asc";
+    store.setPageParam({ sortBy: col, sortDir, page: 1 });
+    store.fetchData(workspaceId, schema, table);
   }
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading {schema}.{table}...</p>;
-  if (error) return <p className="text-sm text-destructive">{String((error as Error).message)}</p>;
+  function setFilterCol(v: string) {
+    store.setPageParam({ filterCol: v === "none" ? undefined : v, page: 1 });
+    store.fetchData(workspaceId, schema, table);
+  }
+  function setFilterVal(v: string) {
+    store.setPageParam({ filterVal: v || undefined, page: 1 });
+    store.fetchData(workspaceId, schema, table);
+  }
+  function goPage(next: number) {
+    store.setPageParam({ page: next });
+    store.fetchData(workspaceId, schema, table);
+  }
+
+  if (store.status === "loading" && !data) return <p className="text-sm text-muted-foreground">Loading {schema}.{table}...</p>;
+  if (store.status === "error") return <p className="text-sm text-destructive">{store.error}</p>;
 
   return (
     <div>
@@ -43,19 +57,19 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
       </div>
 
       <div className="mt-3 flex items-center gap-2">
-        <Select value={filterCol || "none"} onValueChange={(v) => { setFilterCol(v === "none" ? "" : v); setPage(1); }}>
+        <Select value={p.filterCol || "none"} onValueChange={setFilterCol}>
           <SelectTrigger className="w-44"><SelectValue placeholder="Filter column..." /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Filter column...</SelectItem>
             {cols.map((c: string) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Input value={filterVal} onChange={(e) => { setFilterVal(e.target.value); setPage(1); }} placeholder="contains..." className="w-40" />
-        {filterVal && <Button variant="ghost" size="sm" onClick={() => { setFilterVal(""); setFilterCol(""); }}>Clear</Button>}
+        <Input value={p.filterVal ?? ""} onChange={(e) => setFilterVal(e.target.value)} placeholder="contains..." className="w-40" />
+        {p.filterVal && <Button variant="ghost" size="sm" onClick={() => { store.setPageParam({ filterVal: undefined, filterCol: undefined }); store.fetchData(workspaceId, schema, table); }}>Clear</Button>}
         <div className="ml-auto flex items-center gap-2 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</Button>
+          <Button variant="outline" size="sm" disabled={(data?.page ?? 1) <= 1} onClick={() => goPage((data?.page ?? 1) - 1)}>Prev</Button>
           <span>Page {data?.page ?? 1} / {data?.pageCount ?? 1}</span>
-          <Button variant="outline" size="sm" disabled={page >= (data?.pageCount ?? 1)} onClick={() => setPage(page + 1)}>Next</Button>
+          <Button variant="outline" size="sm" disabled={(data?.page ?? 1) >= (data?.pageCount ?? 1)} onClick={() => goPage((data?.page ?? 1) + 1)}>Next</Button>
         </div>
       </div>
 
@@ -65,13 +79,13 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
             <TableRow>
               {cols.map((c: string) => (
                 <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
-                  {c}{sort?.id === c ? (sort.desc ? " ▼" : " ▲") : ""}
+                  {c}{p.sortBy === c ? (p.sortDir === "desc" ? " ▼" : " ▲") : ""}
                 </TableHead>
               ))}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row: Record<string, unknown>, i: number) => (
+            {rows.map((row: any, i: number) => (
               <TableRow key={i}>
                 {cols.map((c: string) => (
                   <TableCell key={c} className="max-w-xs truncate font-mono text-xs">
@@ -83,7 +97,6 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Click headers to sort. Server-side pagination ({pageSize}/page).</p>
     </div>
   );
 }

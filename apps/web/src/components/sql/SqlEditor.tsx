@@ -1,6 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
@@ -9,9 +8,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const editorRef = useRef<any>(null);
   const mountRef = useRef<HTMLDivElement>(null);
-  const [result, setResult] = useState<any>(null);
   const [view, setView] = useState("table");
   const [explain, setExplain] = useState(false);
+  const store = useSqlExplorerStore();
+  const result = store.queryResult;
+  const running = store.status === "loading";
 
   useEffect(() => {
     let disposed = false;
@@ -28,10 +29,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     return () => { disposed = true; editorRef.current?.dispose?.(); };
   }, []);
 
-  const run = useMutation({
-    mutationFn: () => api.query({ workspace: workspaceId, sql: editorRef.current?.getValue() ?? "", explain }),
-    onSuccess: (r) => setResult(r),
-  });
+  const runQuery = () => store.runQuery(workspaceId, editorRef.current?.getValue() ?? "", explain);
 
   const mutating = result && (result.writes || /^\s*(insert|update|delete|drop|truncate|alter)/i.test(editorRef.current?.getValue() ?? ""));
   const explainAnalyze = /^\s*explain\s+analyze/i.test(editorRef.current?.getValue() ?? "");
@@ -39,8 +37,8 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   return (
     <div>
       <div className="flex items-center gap-2">
-        <Button onClick={() => run.mutate()} disabled={run.isPending}>
-          {run.isPending ? "Running..." : "Run"}
+        <Button onClick={() => runQuery()} disabled={running}>
+          {running ? "Running..." : "Run"}
         </Button>
         <Button variant={explain ? "default" : "outline"} onClick={() => setExplain(!explain)}>
           EXPLAIN
@@ -52,7 +50,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
 
       <div ref={mountRef} className="mt-3 overflow-hidden rounded-md border" style={{ height: 300 }} />
 
-      {run.error && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{String((run.error as Error).message)}</p>}
+      {store.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
 
       {result && (
         <div className="mt-4">

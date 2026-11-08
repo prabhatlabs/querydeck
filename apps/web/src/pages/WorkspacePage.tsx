@@ -1,6 +1,5 @@
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
 import Explorer from "../components/sql/Explorer";
 import MongoExplorer from "../components/mongo/MongoExplorer";
@@ -9,18 +8,21 @@ import { Badge } from "@dbhub/ui/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { MoreHorizontal } from "lucide-react";
 import { Page, PageHeader, LoadingState, ErrorState } from "@dbhub/ui";
+import type { WorkspacePublic } from "@dbhub/types";
 
 export default function WorkspacePage() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
-  const qc = useQueryClient();
   const open = useDialogStore((s) => s.open);
   const close = useDialogStore((s) => s.close);
-  const { data: workspaces, isLoading, error } = useQuery({ queryKey: ["workspaces"], queryFn: api.workspaces });
-  const ws = workspaces?.find((w) => w.id === id);
+  const wsStore = useWorkspacesStore();
 
-  if (isLoading) return <Page><LoadingState /></Page>;
-  if (error) return <Page><ErrorState error={error} /></Page>;
+  if (wsStore.status === "idle") wsStore.fetch();
+
+  const ws = wsStore.items.find((w) => w.id === id) as WorkspacePublic | undefined;
+
+  if (wsStore.status === "loading" && !wsStore.items.length) return <Page><LoadingState /></Page>;
+  if (wsStore.status === "error") return <Page><ErrorState error={new Error(wsStore.error ?? "")} /></Page>;
   if (!ws) return (
     <Page>
       <p className="text-muted-foreground">Workspace not found.</p>
@@ -37,13 +39,13 @@ export default function WorkspacePage() {
       title: `Delete workspace "${ws!.name}"?`,
       description: "This removes the saved connection. The underlying database is untouched.",
       destructive: true,
-      onConfirm: async () => { await api.deleteWorkspace(ws!.id); nav("/", { replace: true }); qc.invalidateQueries({ queryKey: ["workspaces"] }); },
+      onConfirm: async () => { await wsStore.remove(ws!.id); nav("/", { replace: true }); },
     });
   }
 
   function testWs() {
     const dialogId = open("confirm", { title: "Testing connection…", description: "Connecting to the database. Please wait.", destructive: false, onConfirm: () => {} });
-    api.testWorkspace(ws!.id).then((r) => {
+    wsStore.test(ws!.id).then((r) => {
       close(dialogId);
       open("confirm", { title: r.ok ? "Connection OK" : "Connection failed", description: r.ok ? `User: ${r.user ?? "unknown"} · ${r.version ?? ""}` : (r.error ?? "failed"), destructive: false, onConfirm: () => {} });
     }).catch((e) => { close(dialogId); open("confirm", { title: "Test failed", description: String(e?.message ?? e), destructive: false, onConfirm: () => {} }); });

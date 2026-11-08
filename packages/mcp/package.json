@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@dbhub/core": "workspace:*",
+    "@dbhub/types": "workspace:*",
     "@dbhub/sql": "workspace:*",
     "@dbhub/mongo": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.17.4",

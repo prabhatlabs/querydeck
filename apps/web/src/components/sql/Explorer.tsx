@@ -1,14 +1,20 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useState, useEffect } from "react";
+import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function Explorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (schema: string, table: string) => void }) {
-  const { data: schemas, isLoading, error } = useQuery({ queryKey: ["schemas", workspaceId], queryFn: () => api.schemas(workspaceId) });
+  const store = useSqlExplorerStore();
+  const schemas = store.schemas;
+  const status = store.status;
   const [openSchema, setOpenSchema] = useState<string | null>("public");
 
-  if (isLoading) return <p className="p-3 text-sm text-muted-foreground">Loading schemas...</p>;
-  if (error) return <p className="p-3 text-sm text-destructive">{String((error as Error).message)}</p>;
+  useEffect(() => {
+    store.fetchSchemas(workspaceId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
+
+  if (status === "loading" && !schemas.length) return <p className="p-3 text-sm text-muted-foreground">Loading schemas...</p>;
+  if (status === "error") return <p className="p-3 text-sm text-destructive">{store.error}</p>;
   if (!schemas?.length) return <p className="p-3 text-sm text-muted-foreground">No schemas. Check the connection URI.</p>;
 
   return (
@@ -22,7 +28,14 @@ export default function Explorer({ workspaceId, onSelect }: { workspaceId: strin
 }
 
 function SchemaNode({ workspaceId, schema, open, onToggle, onSelect }: { workspaceId: string; schema: string; open: boolean; onToggle: () => void; onSelect: (s: string, t: string) => void }) {
-  const { data: tables } = useQuery({ queryKey: ["tables", workspaceId, schema], queryFn: () => api.tables(workspaceId, schema), enabled: open });
+  const store = useSqlExplorerStore();
+  const tables = store.tablesBySchema[schema];
+
+  useEffect(() => {
+    if (open && !tables) store.fetchTablesFor(workspaceId, schema);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, schema, workspaceId]);
+
   return (
     <div>
       <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
@@ -36,7 +49,8 @@ function SchemaNode({ workspaceId, schema, open, onToggle, onSelect }: { workspa
               {t.table_type === "VIEW" ? "👁" : "▦"} {t.table_name}
             </Button>
           ))}
-          {tables?.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No tables</p>}
+          {tables && tables.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No tables</p>}
+          {!tables && <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>}
         </div>
       )}
     </div>

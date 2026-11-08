@@ -1,3 +1,4 @@
+import type { MongoWriteOp } from "@dbhub/types";
 import { evalMongoOperation, logBlocked, type AgentPublic } from "@dbhub/core";
 import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs } from "@dbhub/mongo";
 import { db, type AgentCtx, boundWorkspace, rateCheck, mongoPolicy } from "./context.js";
@@ -40,7 +41,7 @@ export const mongoTools = {
     if (!ev.allowed) { logBlocked(db, ctx.agent.id, args.workspace, `mongo:aggregate ${args.db}.${args.collection}`, `aggregate denied (${ev.rule})`); throw Object.assign(new Error("aggregate denied by policy"), { code: "POLICY_DENIED" }); }
     return JSON.stringify(await aggregateDocs(db, { workspaceId: args.workspace, uri, req: args, actorType: "agent", actorId: ctx.agent.id }));
   },
-  async write(ctx: AgentCtx, args: { workspace: string; op: "insert" | "update" | "delete"; db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown }) {
+  async write(ctx: AgentCtx, args: { workspace: string; op: MongoWriteOp; db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown }) {
     rateCheck(ctx.agent);
     const { uri } = boundWorkspace(ctx.agent, args.workspace);
     const p = mongoPolicy(ctx.agent, args.workspace);

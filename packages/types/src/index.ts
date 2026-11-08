@@ -1,5 +1,6 @@
 export * from "./engine.js";
 export * from "./ssl.js";
+export * from "./ui.js";
 export * from "./workspace.js";
 export * from "./log.js";
 export * from "./auth.js";

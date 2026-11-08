@@ -1,3 +1,4 @@
+import type { MongoWriteOp } from "@dbhub/types";
 import type { openDb } from "@dbhub/core";
 import { logQuery } from "@dbhub/core";
 import { getMongoClientForWorkspace } from "../connection/pool.js";
@@ -8,7 +9,7 @@ export async function writeDocs(
   db: ReturnType<typeof openDb>,
   opts: {
     workspaceId: string; uri: string; actorType: "human" | "agent"; actorId: string;
-    op: "insert" | "update" | "delete";
+    op: MongoWriteOp;
     req: { db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown; many?: boolean };
   },
 ) {

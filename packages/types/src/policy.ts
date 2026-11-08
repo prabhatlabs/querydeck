@@ -21,3 +21,6 @@ export const DEFAULT_MONGO_POLICY: MongoPolicy = {
   operations: { find: true, aggregate: true, insert: false, update: false, delete: false },
   limits: { maxDocs: 1000, maxBytes: 5_000_000, timeoutMs: 30_000 },
 };
+
+export type SqlOperation = keyof SqlPolicy["operations"];
+export type MongoOperation = keyof MongoPolicy["operations"];

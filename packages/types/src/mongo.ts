@@ -37,3 +37,5 @@ export interface AggregateInput {
 }
 
 export type MongoWriteOp = "insert" | "update" | "delete";
+
+export type MongoSortDir = 1 | -1;

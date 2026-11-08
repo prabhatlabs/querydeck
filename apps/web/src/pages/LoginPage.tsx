@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
 import { authApi } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/auth";
@@ -10,21 +9,28 @@ import { Label } from "@dbhub/ui/components/ui/label";
 
 export default function LoginPage() {
   const nav = useNavigate();
-  const qc = useQueryClient();
+  const auth = useAuthStore();
   const [password, setPassword] = useState("");
-  const { data: status } = useQuery({ queryKey: ["auth-status"], queryFn: authApi.status });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { auth.fetchStatus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  const status = auth.authStatus;
   const showDefault = !!status?.mustChange;
 
-  const refresh = useAuthStore((s) => s.refresh);
-  const login = useMutation({
-    mutationFn: authApi.login,
-    onSuccess: async () => {
-      qc.invalidateQueries({ queryKey: ["auth-me"] });
-      qc.invalidateQueries({ queryKey: ["auth-status"] });
-      await refresh();
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setPending(true); setError(null);
+    try {
+      await auth.login(password);
       nav("/", { replace: true });
-    },
-  });
+    } catch (err) {
+      setError(String((err as Error).message));
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
@@ -34,7 +40,7 @@ export default function LoginPage() {
           <CardDescription>Your databases. Your agents. Your rules.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); login.mutate(password); }}>
+          <form className="space-y-3" onSubmit={submit}>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
               <Input
@@ -51,9 +57,9 @@ export default function LoginPage() {
                 </p>
               )}
             </div>
-            {login.error && <p className="text-sm text-destructive">{String((login.error as Error).message)}</p>}
-            <Button type="submit" disabled={login.isPending || !password} className="w-full">
-              {login.isPending ? "Signing in..." : "Log in"}
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button type="submit" disabled={pending || !password} className="w-full">
+              {pending ? "Signing in..." : "Log in"}
             </Button>
           </form>
         </CardContent>

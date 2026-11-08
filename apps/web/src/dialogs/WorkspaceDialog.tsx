@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useDialogStore } from "../store/dialog";
-import { useWorkspaces } from "./useWorkspaces";
+import { useWorkspacesStore } from "../store/workspaces";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
 import { Input } from "@dbhub/ui/components/ui/input";
@@ -15,8 +14,9 @@ import type { SslMode } from "@dbhub/types";
 import type { WorkspaceDetail } from "@dbhub/types";
 
 export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
-  const qc = useQueryClient();
   const close = useDialogStore((s) => s.close);
+  const wsStore = useWorkspacesStore();
+  if (wsStore.status === "idle") wsStore.fetch();
   const [name, setName] = useState("");
   const [engine, setEngine] = useState("postgres");
   const [uri, setUri] = useState("");
@@ -26,9 +26,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
   const isEdit = !!(payload && "workspaceId" in payload);
   const workspaceId = isEdit ? (payload as DialogPayloadMap["editWorkspace"]).workspaceId : null;
 
-  // We already have the list of workspaces in the store; use it instead of refetching.
-  const workspaces = useWorkspaces();
-  const current = workspaces.find((w) => w.id === workspaceId) ?? null;
+  const current = wsStore.items.find((w) => w.id === workspaceId) ?? null;
 
   // Detail (decrypted URI) fetched once for edits.
   const [detail, setDetail] = useState<WorkspaceDetail | null>(null);
@@ -47,12 +45,17 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
     }
   }, [isEdit, workspaceId, loaded]);
 
-  const save = useMutation({
-    mutationFn: () => isEdit && workspaceId
-      ? api.updateWorkspace(workspaceId, { name, connectionUri: uri })
-      : api.createWorkspace({ name, engine, connectionUri: uri, ssl }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["workspaces"] }); close(id); },
-  });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const save = async () => {
+    setSaving(true); setSaveError(null);
+    try {
+      if (isEdit && workspaceId) await wsStore.update(workspaceId, { name, connectionUri: uri, ssl });
+      else await wsStore.create({ name, engine: engine as any, connectionUri: uri, ssl });
+      close(id);
+    } catch (e) { setSaveError(String((e as Error).message)); }
+    finally { setSaving(false); }
+  };
 
   return (
     <>
@@ -100,12 +103,12 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
             <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs" />
           )}
         </div>
-        {save.error && <p className="text-sm text-destructive">{String((save.error as Error).message)}</p>}
+        {saveError && <p className="text-sm text-destructive">{saveError}</p>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)}>Cancel</Button>
-        <Button disabled={save.isPending || !name || !uri} onClick={() => save.mutate()}>
-          {save.isPending ? "Saving..." : (isEdit ? "Save" : "Create")}
+        <Button disabled={saving || !name || !uri} onClick={save}>
+          {saving ? "Saving..." : (isEdit ? "Save" : "Create")}
         </Button>
       </DialogFooter>
     </>

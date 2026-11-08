@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { useState, useEffect } from "react";
+import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (db: string, collection: string) => void }) {
-  const { data: dbs, isLoading, error } = useQuery({ queryKey: ["mongo-dbs", workspaceId], queryFn: () => api.mongoDatabases(workspaceId) });
+  const store = useMongoBrowserStore();
+  const dbs = store.databases;
   const [openDb, setOpenDb] = useState<string | null>(null);
 
-  if (isLoading) return <p className="p-3 text-sm text-muted-foreground">Loading databases...</p>;
-  if (error) return <p className="p-3 text-sm text-destructive">{String((error as Error).message)}</p>;
+  useEffect(() => {
+    store.fetchDatabases(workspaceId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
+
+  if (store.status === "loading" && !dbs.length) return <p className="p-3 text-sm text-muted-foreground">Loading databases...</p>;
+  if (store.status === "error") return <p className="p-3 text-sm text-destructive">{store.error}</p>;
   if (!dbs?.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
 
   return (
@@ -22,7 +27,14 @@ export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: 
 }
 
 function DbNode({ workspaceId, dbName, open, onToggle, onSelect }: { workspaceId: string; dbName: string; open: boolean; onToggle: () => void; onSelect: (db: string, c: string) => void }) {
-  const { data: cols } = useQuery({ queryKey: ["mongo-cols", workspaceId, dbName], queryFn: () => api.mongoCollections(workspaceId, dbName), enabled: open });
+  const store = useMongoBrowserStore();
+  const cols = store.currentDb === dbName ? store.collections : undefined;
+
+  useEffect(() => {
+    if (open && store.currentDb !== dbName) store.fetchCollections(workspaceId, dbName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, dbName, workspaceId]);
+
   return (
     <div>
       <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
@@ -36,7 +48,8 @@ function DbNode({ workspaceId, dbName, open, onToggle, onSelect }: { workspaceId
               {c.name}
             </Button>
           ))}
-          {cols?.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
+          {cols && cols.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
+          {!cols && <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>}
         </div>
       )}
     </div>
