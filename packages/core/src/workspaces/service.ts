@@ -17,7 +17,7 @@ export function getPassphrase(): string {
 }
 
 function toPublic(w: Workspace): WorkspacePublic {
-  return { id: w.id, name: w.name, engine: w.engine, ssl_mode: w.ssl_mode, created_at: w.created_at };
+  return { id: w.id, name: w.name, engine: w.engine, created_at: w.created_at };
 }
 
 export function createWorkspace(db: ReturnType<typeof openDb>, input: { name: string; engine: Engine; connectionUri?: string; ssl?: SslMode }): WorkspacePublic {

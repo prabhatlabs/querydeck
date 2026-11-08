@@ -3,6 +3,7 @@ import RequireAuth from "./providers/require-auth";
 import { AppWithSidebarLayout } from "./layouts/AppLayout";
 import Login from "./pages/LoginPage";
 import Home from "./pages/HomePage";
+import SettingsPage from "./pages/SettingsPage";
 import AgentsPage from "./pages/AgentsPage";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
           { index: true, element: <Home /> },
           { path: "agents", element: <AgentsPage /> },
           { path: "log", element: <LogPage /> },
+          { path: "settings", element: <SettingsPage /> },
           {
             path: "workspaces/:id",
             element: <WorkspacePage />,

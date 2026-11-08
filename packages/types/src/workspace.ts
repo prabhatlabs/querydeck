@@ -14,12 +14,15 @@ export interface WorkspacePublic {
   id: string;
   name: string;
   engine: Engine;
-  ssl_mode: SslMode;
   created_at: string;
 }
 
 // Detail returned by GET /api/workspaces/:id — includes decrypted URI, never logged.
-export interface WorkspaceDetail extends WorkspacePublic {
+export interface WorkspaceDetail {
+  id: string;
+  name: string;
+  engine: Engine;
+  ssl_mode: SslMode;
   connection_uri: string | null;
 }
 

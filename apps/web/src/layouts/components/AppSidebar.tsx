@@ -1,5 +1,6 @@
-import { NavLink } from "react-router-dom";
-import { useTheme } from "../../providers/theme-provider";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useWorkspacesStore } from "../../store/workspaces";
+import { useDialogStore } from "../../store/dialog";
 import {
   Sidebar,
   SidebarContent,
@@ -12,19 +13,90 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@dbhub/ui/components/ui/sidebar";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
-import { LayoutDashboard, Users, ScrollText, KeyRound, LogOut } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+import { Database, LayoutDashboard, Users, ScrollText, Plus, ChevronsUpDown, Settings } from "lucide-react";
 
-export function AppSidebar({ onChangePassword, onLogout }: { onChangePassword: () => void; onLogout: () => void }) {
-  const { theme, setTheme } = useTheme();
-  return (
-    <Sidebar>
-      <SidebarHeader>
-        <div className="px-2 py-1">
-          <h1 className="text-lg font-bold">DBHub</h1>
-          <p className="text-xs text-muted-foreground">Your databases. Your agents. Your rules.</p>
+function WorkspaceSwitcher() {
+  const { items, status, fetch } = useWorkspacesStore();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const open = useDialogStore((s) => s.open);
+
+  if (status === "idle") fetch();
+
+  // current workspace from URL
+  const match = location.pathname.match(/\/workspaces\/([^/]+)/);
+  const currentId = match ? match[1] : null;
+  const current = items.find((w) => w.id === currentId) ?? null;
+
+  const handleSelect = (id: string) => {
+    // preserve the sub-path (data/table/docs/editor) if present
+    const rest = location.pathname.replace(/^\/workspaces\/[^/]+/, "");
+    navigate(`/workspaces/${id}${rest || ""}`);
+  };
+
+  return status === "loading" && items.length === 0 ? (
+    <div className="h-14 w-full animate-pulse rounded-md bg-muted" />
+  ) : (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg">
+        <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+          <Database className="size-4" />
         </div>
+        <div className="grid flex-1 text-left text-sm leading-tight">
+          <span className="truncate font-semibold">{current?.name ?? "Select workspace"}</span>
+          <span className="truncate text-xs text-muted-foreground">{current?.engine ?? "No workspace selected"}</span>
+        </div>
+        <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-56" align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+          {items.map((w) => (
+            <DropdownMenuItem key={w.id} onClick={() => handleSelect(w.id)}>
+              <div className="bg-sidebar-accent text-sidebar-accent-foreground flex aspect-square size-6 items-center justify-center rounded-md">
+                <Database className="size-3" />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-medium">{w.name}</span>
+                <span className="text-xs text-muted-foreground">{w.engine}</span>
+              </div>
+            </DropdownMenuItem>
+          ))}
+          {items.length === 0 && <DropdownMenuItem disabled>No workspaces yet</DropdownMenuItem>}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => open("newWorkspace", undefined)}>
+            <Plus className="size-4" />
+            New workspace
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function AppSidebar() {
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" render={<Link to="/" />}>
+              <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+                <span className="text-lg font-bold">D</span>
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-semibold">DBHub</span>
+                <span className="truncate text-xs text-muted-foreground">Your databases</span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        <WorkspaceSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -32,17 +104,17 @@ export function AppSidebar({ onChangePassword, onLogout }: { onChangePassword: (
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<NavLink to="/" end />}>
+                <SidebarMenuButton render={<Link to="/" />}>
                   <LayoutDashboard className="size-4" /><span>Workspaces</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<NavLink to="/agents" />}>
+                <SidebarMenuButton render={<Link to="/agents" />}>
                   <Users className="size-4" /><span>Agents</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<NavLink to="/log" />}>
+                <SidebarMenuButton render={<Link to="/log" />}>
                   <ScrollText className="size-4" /><span>Query Log</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -51,20 +123,13 @@ export function AppSidebar({ onChangePassword, onLogout }: { onChangePassword: (
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        <div className="space-y-2 px-2">
-          <Select value={theme} onValueChange={(v) => setTheme(v as typeof theme)}>
-            <SelectTrigger className="w-full capitalize"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="light">Light</SelectItem>
-              <SelectItem value="dark">Dark</SelectItem>
-              <SelectItem value="system">System</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" className="flex-1" onClick={onChangePassword}><KeyRound className="size-4" /> Password</Button>
-            <Button variant="outline" size="sm" className="flex-1" onClick={onLogout}><LogOut className="size-4" /> Log out</Button>
-          </div>
-        </div>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link to="/settings" />}>
+              <Settings className="size-4" /><span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
   );

@@ -42,7 +42,9 @@ export const useWorkspacesStore = create<WorkspacesState>((set, get) => ({
 
   update: async (id, patch) => {
     const w = await api.updateWorkspace(id, patch);
-    set({ items: get().items.map((x) => (x.id === id ? w : x)) });
+    const detail = { ...get().detail };
+    delete detail[id];
+    set({ items: get().items.map((x) => (x.id === id ? w : x)), detail });
     return w;
   },
 

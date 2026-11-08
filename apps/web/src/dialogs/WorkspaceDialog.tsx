@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { api } from "../lib/api";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
 import { Button } from "@dbhub/ui/components/ui/button";
@@ -11,7 +10,6 @@ import type { DialogPayloadMap } from "./types";
 import type { SslMode } from "@dbhub/types";
 
 // Use shared types instead of local interfaces.
-import type { WorkspaceDetail } from "@dbhub/types";
 
 export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
   const close = useDialogStore((s) => s.close);
@@ -28,15 +26,15 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
 
   const current = wsStore.items.find((w) => w.id === workspaceId) ?? null;
 
-  // Detail (decrypted URI) fetched once for edits.
-  const [detail, setDetail] = useState<WorkspaceDetail | null>(null);
+  // Detail (decrypted URI) fetched once via the store so it is cached for reuse.
+  const detail = workspaceId ? wsStore.detail[workspaceId] ?? null : null;
   useEffect(() => {
     if (isEdit && workspaceId && !loaded) {
-      api.workspace(workspaceId).then((d) => {
-        setDetail(d);
+      wsStore.loadDetail(workspaceId).then((d) => {
         setName(d.name);
         setEngine(d.engine);
         if (d.connection_uri) setUri(d.connection_uri);
+        setSsl(d.ssl_mode);
         setLoaded(true);
       }).catch(() => setLoaded(true));
     } else if (!isEdit && !loaded) {
@@ -97,7 +95,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         </div>
         <div className="space-y-2">
           <Label htmlFor="ws-uri">Connection URI</Label>
-          {isEdit && !detail ? (
+          {isEdit && !loaded ? (
             <p className="text-xs text-muted-foreground">Loading current values…</p>
           ) : (
             <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs" />

@@ -22,7 +22,7 @@ export async function getWorkspaceHandler(c: Context) {
   if (!w) return c.json({ error: "workspace_not_found" }, 404);
   // Decrypt server-side; this endpoint is auth-gated and never logged.
   const uri = getConnectionUri(db, w.id);
-  return c.json({ id: w.id, name: w.name, engine: w.engine, ssl_mode: w.ssl_mode, created_at: w.created_at, connection_uri: uri });
+  return c.json({ id: w.id, name: w.name, engine: w.engine, ssl_mode: w.ssl_mode, connection_uri: uri });
 }
 
 export async function createWorkspaceHandler(c: Context) {

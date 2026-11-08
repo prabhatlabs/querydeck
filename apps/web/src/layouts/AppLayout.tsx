@@ -12,11 +12,9 @@ import {
 import { AppSidebar } from "./components/AppSidebar";
 
 export function AppLayout() {
-  const open = useDialogStore((s) => s.open);
-  const logout = useAuthStore((s) => s.logout);
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <AppSidebar onChangePassword={() => open("changePassword", {})} onLogout={() => logout()} />
+      <AppSidebar />
       <div className="flex-1 overflow-hidden">
         <Outlet />
       </div>
@@ -26,8 +24,6 @@ export function AppLayout() {
 
 export function AppWithSidebarLayout() {
   const { fetch, status } = useWorkspacesStore();
-  const open = useDialogStore((s) => s.open);
-  const logout = useAuthStore((s) => s.logout);
   useEffect(() => {
     if (status === "idle") fetch();
   }, [fetch, status]);
@@ -35,7 +31,7 @@ export function AppWithSidebarLayout() {
   return (
     <DialogProvider>
       <SidebarProvider>
-        <AppSidebar onChangePassword={() => open("changePassword", {})} onLogout={() => logout()} />
+        <AppSidebar />
         <SidebarInset>
           <header className="flex h-12 items-center gap-2 border-b px-4">
             <SidebarTrigger />
