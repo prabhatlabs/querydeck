@@ -1,0 +1,11 @@
+{
+  "name": "@dbhub/core",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "spike:crypto": "bun run spikes/crypto.ts"
+  }
+}

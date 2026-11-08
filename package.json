@@ -1,0 +1,34 @@
+{
+  "name": "dbhub-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DBHub — Local web-based database client with a policy-enforcing MCP gateway for AI agents.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22",
+    "bun": ">=1"
+  },
+  "scripts": {
+    "dev": "bun run --filter @dbhub/backend dev",
+    "dev:web": "bun run --filter @dbhub/web dev",
+    "dev:all": "bun run --filter @dbhub/backend dev & bun run --filter @dbhub/web dev",
+    "build": "bun run --filter '*' build",
+    "build:web": "bun run --filter @dbhub/web build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "mcp:stdio": "bun run --filter @dbhub/mcp mcp:stdio",
+    "mcp:http": "bun run --filter @dbhub/mcp mcp:http",
+    "spike:sql-parser": "bun run --filter @dbhub/sql spike:sql-parser",
+    "spike:postgres": "bun run --filter @dbhub/sql spike:postgres",
+    "spike:mongo": "bun run --filter @dbhub/mongo spike:mongo",
+    "spike:crypto": "bun run --filter @dbhub/core spike:crypto",
+    "spike:detached": "bun run --filter @dbhub/mcp spike:detached"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,22 @@
+# Dependencies + builds
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Local runtime data (DB lives outside repo at ~/.dbhub too — never commit secrets/state)
+data/
+*.db
+*.db-shm
+*.db-wal
+.dbhub/
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+
+# Local docs kept out of git (report + spec)
+REPORT.md
+DBHub-Specification.md

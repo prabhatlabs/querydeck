@@ -1,0 +1,34 @@
+# DBHub
+
+> Your databases. Your agents. Your rules.
+
+Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing MCP gateway for AI agents. See `DBHub-Specification.md` for the full spec and `REPORT.md` for the per-phase change report.
+
+Bun workspaces monorepo:
+
+- `apps/backend` — Hono server (`src/index.ts` mounts `src/routes/*`; logic in `src/controllers/*.controller.ts`, shared helpers in `src/ctx.ts` + `src/middleware.ts`)
+- `apps/web` — React + Vite + Tailwind frontend, browser router (`src/App.tsx` routes → `src/pages/*`, shared layout in `src/layout/RootLayout.tsx`)
+- `packages/core` — SQLite (`node:sqlite`), workspaces, crypto, limits, logging
+- `packages/sql` — PostgreSQL slice (explorer, data viewer, query, parser)
+- `packages/mongo` — MongoDB slice (explorer, document viewer, JSON editor)
+- `packages/mcp` — Streamable HTTP + stdio shim (Phase 3)
+
+## Quick start
+
+```bash
+bun install
+bun run dev        # backend :3101
+bun run dev:web    # frontend :5173 (second terminal)
+```
+
+Try it: New workspace → `postgres://dbhub:dbhub@127.0.0.1:5432/dbhub` → browse `public.users` → run `SELECT * FROM public.users LIMIT 5;` → check Query Log.
+
+DB containers:
+
+```bash
+docker run -d --name dbhub-pg -e POSTGRES_USER=dbhub -e POSTGRES_PASSWORD=dbhub -e POSTGRES_DB=dbhub -p 5432:5432 postgres:16
+docker run -d --name dbhub-mongo -p 27017:27017 mongo:7
+```
+
+Spikes (Phase 0): `bun run spike:sql-parser`, `spike:crypto`, `spike:postgres`, `spike:mongo`, `spike:detached`
+Checks: `bun run typecheck`, `bun run build:web`

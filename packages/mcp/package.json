@@ -1,0 +1,21 @@
+{
+  "name": "@dbhub/mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "bin": { "dbhub-mcp": "./src/shim.ts" },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "mcp:http": "bun run src/server.ts --http",
+    "mcp:stdio": "bun run src/shim.ts",
+    "spike:detached": "bun run spikes/detached.ts"
+  },
+  "dependencies": {
+    "@dbhub/core": "workspace:*",
+    "@dbhub/sql": "workspace:*",
+    "@dbhub/mongo": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.17.4",
+    "zod": "^3.25.74"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@dbhub/backend",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "start": "bun run src/index.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dbhub/core": "workspace:*",
+    "@dbhub/mcp": "workspace:*",
+    "@dbhub/mongo": "workspace:*",
+    "@dbhub/sql": "workspace:*",
+    "@hono/node-server": "^1.13.8",
+    "@modelcontextprotocol/sdk": "^1.17.4",
+    "hono": "^4.7.0",
+    "zod": "^3.25.74"
+  }
+}
