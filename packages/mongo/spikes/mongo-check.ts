@@ -1,5 +1,5 @@
 // Spike 1/5 — MongoDB connectivity (spec §8).
-import { createMongoClient } from "../src/client.js";
+import { createMongoClient } from "../src/connection/client.js";
 
 const URL = process.env.MONGO_URL ?? process.env.MONGODB_URI ?? "mongodb://dbhub:dbhub@127.0.0.1:27017/dbhub?authSource=admin";
 console.log(`Connecting to ${URL.replace(/:[^:@/]+@/, ":***@").slice(0, 60)}...`);

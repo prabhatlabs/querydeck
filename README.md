@@ -21,6 +21,8 @@ bun run dev        # backend :3101
 bun run dev:web    # frontend :5173 (second terminal)
 ```
 
+First login: password is `admin@123` (shown on the login page until you change it). Change it in-app via the **Password** button — the default hint disappears after the first change.
+
 Try it: New workspace → `postgres://dbhub:dbhub@127.0.0.1:5432/dbhub` → browse `public.users` → run `SELECT * FROM public.users LIMIT 5;` → check Query Log.
 
 DB containers:

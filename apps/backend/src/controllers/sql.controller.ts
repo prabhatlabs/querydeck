@@ -2,8 +2,8 @@
 import type { Context } from "hono";
 import { openDb, logQuery } from "@dbhub/core";
 import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, toCsv, getClientForWorkspace } from "@dbhub/sql";
-import { needWorkspace, needEngine } from "../ctx.js";
-import { z } from "zod";
+import { needEngine } from "../ctx.js";
+import { SqlQuerySchema as querySchema } from "@dbhub/types/zod";
 
 const db = openDb();
 
@@ -45,12 +45,6 @@ export async function readDataHandler(c: Context) {
     return c.json(page);
   } catch (e: any) { return c.json({ error: e.message }, 500); }
 }
-
-const querySchema = z.object({
-  workspace: z.string(),
-  sql: z.string().min(1).max(100_000),
-  explain: z.boolean().optional(),
-});
 
 export async function runQueryHandler(c: Context) {
   const body = await c.req.json().catch(() => null);

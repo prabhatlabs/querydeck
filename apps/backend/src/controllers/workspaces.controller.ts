@@ -7,17 +7,22 @@ import {
 } from "@dbhub/core";
 import { testPgConnection } from "@dbhub/sql";
 import { testMongoConnection } from "@dbhub/mongo";
-import { z } from "zod";
+import { CreateWorkspaceSchema } from "@dbhub/types/zod";
+import type { SslMode } from "@dbhub/types";
 
 const db = openDb();
-const workspaceSchema = z.object({
-  name: z.string().min(1).max(100),
-  engine: z.enum(["postgres", "mongodb"]),
-  connectionUri: z.string().url().optional(),
-});
+const workspaceSchema = CreateWorkspaceSchema;
 
 export async function listWorkspacesHandler(c: Context) {
   return c.json(listWorkspacesPublic(db));
+}
+
+export async function getWorkspaceHandler(c: Context) {
+  const w = getWorkspace(db, c.req.param("id")!);
+  if (!w) return c.json({ error: "workspace_not_found" }, 404);
+  // Decrypt server-side; this endpoint is auth-gated and never logged.
+  const uri = getConnectionUri(db, w.id);
+  return c.json({ id: w.id, name: w.name, engine: w.engine, ssl_mode: w.ssl_mode, created_at: w.created_at, connection_uri: uri });
 }
 
 export async function createWorkspaceHandler(c: Context) {
@@ -30,8 +35,8 @@ export async function createWorkspaceHandler(c: Context) {
 }
 
 export async function updateWorkspaceHandler(c: Context) {
-  const body = await c.req.json().catch(() => ({}));
-  const w = updateWorkspace(db, c.req.param("id")!, { name: body.name, connectionUri: body.connectionUri });
+  const body = await c.req.json().catch(() => null);
+  const w = updateWorkspace(db, c.req.param("id")!, { name: body?.name, connectionUri: body?.connectionUri });
   if (!w) return c.json({ error: "workspace_not_found" }, 404);
   return c.json(w);
 }
@@ -48,9 +53,11 @@ export async function testWorkspaceHandler(c: Context) {
   const body = await c.req.json().catch(() => ({}));
   const uri = body.connectionUri ?? getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
+  const ssl = body.ssl ?? (w.ssl_mode as SslMode);
+  const mode = (ssl ?? w.ssl_mode) as SslMode;
   const result = w.engine === "postgres"
-    ? await testPgConnection(uri)
-    : await testMongoConnection(uri);
+    ? await testPgConnection(uri, { ssl: mode as any })
+    : await testMongoConnection(uri, { tls: mode === "require" });
   logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: w.id, operation: `test_connection:${redactUri(uri)}`, policy_decision: "n/a", status: result.ok ? "success" : "failure", summary: result.ok ? "ok" : (result.error ?? "failed") });
   return c.json(result);
 }

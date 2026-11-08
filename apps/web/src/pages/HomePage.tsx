@@ -1,79 +1,146 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api";
+import { useDialogStore } from "../store/dialog";
+import { Button } from "@dbhub/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
+import { Badge } from "@dbhub/ui/components/ui/badge";
+import { MoreHorizontal, LayoutGrid, List } from "lucide-react";
+import { Page, PageHeader, EmptyState, LoadingState } from "@dbhub/ui";
+
+type ViewMode = "grid" | "list";
 
 export default function HomePage() {
   const qc = useQueryClient();
-  const { data: workspaces } = useQuery({ queryKey: ["workspaces"], queryFn: api.workspaces });
-  const [showNew, setShowNew] = useState(false);
-  const createWs = useMutation({
-    mutationFn: api.createWorkspace,
-    onSuccess: () => { setShowNew(false); qc.invalidateQueries({ queryKey: ["workspaces"] }); },
-  });
+  const open = useDialogStore((s) => s.open);
+  const close = useDialogStore((s) => s.close);
+  const { data: workspaces, isLoading } = useQuery({ queryKey: ["workspaces"], queryFn: api.workspaces });
+  const [view, setView] = useState<ViewMode>("grid");
+
+  function deleteWorkspace(id: string, name: string) {
+    open("confirm", {
+      title: `Delete workspace "${name}"?`,
+      description: "This removes the saved connection. The underlying database is untouched.",
+      destructive: true,
+      onConfirm: async () => {
+        await api.deleteWorkspace(id);
+        qc.invalidateQueries({ queryKey: ["workspaces"] });
+      },
+    });
+  }
+
+  function testWorkspace(id: string) {
+    const dialogId = open("confirm", {
+      title: "Testing connection…",
+      description: "Connecting to the database. Please wait.",
+      destructive: false,
+      onConfirm: () => {},
+    });
+    api.testWorkspace(id).then((r) => {
+      close(dialogId);
+      open("confirm", {
+        title: r.ok ? "Connection OK" : "Connection failed",
+        description: r.ok ? `User: ${r.user ?? "unknown"} · ${r.version ?? ""}` : (r.error ?? "failed"),
+        destructive: false,
+        onConfirm: () => {},
+      });
+    }).catch((e) => { close(dialogId); open("confirm", { title: "Test failed", description: String(e?.message ?? e), destructive: false, onConfirm: () => {} }); });
+  }
+
+  if (isLoading) return <Page><LoadingState /></Page>;
 
   return (
-    <div className="overflow-auto p-6">
-      <div className="flex items-center">
-        <h2 className="text-xl font-bold">Workspaces</h2>
-        <button onClick={() => setShowNew(true)} className="ml-auto rounded bg-emerald-600 px-3 py-1.5 text-sm hover:bg-emerald-500">+ New workspace</button>
-      </div>
-      {showNew && (
-        <NewWorkspaceDialog
-          onClose={() => setShowNew(false)}
-          onCreate={(name, engine, connectionUri) => createWs.mutate({ name, engine, connectionUri })}
-          pending={createWs.isPending}
-          error={createWs.error as Error | null}
-        />
-      )}
-      <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {workspaces?.map((w) => (
-          <Link key={w.id} to={`/workspaces/${w.id}`} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 hover:border-emerald-700">
-            <p className="font-medium">{w.name}</p>
-            <p className="mt-1 text-xs text-zinc-500">{w.engine} · created {new Date(w.created_at).toLocaleDateString()}</p>
-          </Link>
-        ))}
-      </div>
+    <Page>
+      <PageHeader
+        title="Workspaces"
+        description="Saved connections. Switch like workspaces."
+        actions={
+          <>
+            <div className="flex rounded-md border">
+              <Button variant={view === "grid" ? "default" : "ghost"} size="sm" onClick={() => setView("grid")}><LayoutGrid className="size-4" /></Button>
+              <Button variant={view === "list" ? "default" : "ghost"} size="sm" onClick={() => setView("list")}><List className="size-4" /></Button>
+            </div>
+            <Button onClick={() => open("newWorkspace", undefined)}>+ New workspace</Button>
+          </>
+        }
+      />
+
       {!workspaces?.length && (
-        <p className="mt-8 text-center text-zinc-500">No workspaces yet. Create one to start querying.</p>
+        <EmptyState title="No workspaces yet" description="Create one to start querying." actions={<Button onClick={() => open("newWorkspace", undefined)}>Create workspace</Button>} />
       )}
-    </div>
+
+      {view === "grid" && (
+        <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {workspaces?.map((w) => (
+            <div key={w.id} className="group relative">
+              <Link to={`/workspaces/${w.id}`}>
+                <Card className="hover:bg-accent">
+                  <CardHeader>
+                    <div className="flex items-center">
+                      <CardTitle className="truncate">{w.name}</CardTitle>
+                      <Badge variant="secondary" className="ml-auto">{w.engine}</Badge>
+                    </div>
+                    <CardDescription>created {new Date(w.created_at).toLocaleDateString()}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </Link>
+              <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100">
+                <OptionsDropdown w={w} onEdit={() => open("editWorkspace", { workspaceId: w.id })} onTest={() => testWorkspace(w.id)} onDelete={() => deleteWorkspace(w.id, w.name)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {view === "list" && !!workspaces?.length && (
+        <div className="mt-4 overflow-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Engine</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {workspaces.map((w) => (
+                <TableRow key={w.id}>
+                  <TableCell className="font-medium">
+                    <Link to={`/workspaces/${w.id}`} className="hover:underline">{w.name}</Link>
+                  </TableCell>
+                  <TableCell><Badge variant="secondary">{w.engine}</Badge></TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{new Date(w.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-right">
+                    <OptionsDropdown w={w} onEdit={() => open("editWorkspace", { workspaceId: w.id })} onTest={() => testWorkspace(w.id)} onDelete={() => deleteWorkspace(w.id, w.name)} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Page>
   );
 }
 
-function NewWorkspaceDialog({ onClose, onCreate, pending, error }: { onClose: () => void; onCreate: (n: string, e: string, u: string) => void; pending: boolean; error: Error | null }) {
-  const [name, setName] = useState("");
-  const [engine, setEngine] = useState("postgres");
-  const [uri, setUri] = useState("postgres://dbhub:dbhub@127.0.0.1:5432/dbhub");
+function OptionsDropdown({ w, onEdit, onTest, onDelete }: { w: any; onEdit: () => void; onTest: () => void; onDelete: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
-      <div className="w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 p-5">
-        <h2 className="text-lg font-bold">New workspace</h2>
-        <p className="mt-1 text-xs text-zinc-400">The URI is encrypted at rest and never logged. Agents never see it — they get a DBHub token only.</p>
-        <div className="mt-4 space-y-3">
-          <label className="block">
-            <span className="text-sm text-zinc-300">Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Local Postgres" className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5" />
-          </label>
-          <label className="block">
-            <span className="text-sm text-zinc-300">Engine</span>
-            <select value={engine} onChange={(e) => setEngine(e.target.value)} className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5">
-              <option value="postgres">PostgreSQL</option>
-              <option value="mongodb">MongoDB</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-sm text-zinc-300">Connection URI</span>
-            <input value={uri} onChange={(e) => setUri(e.target.value)} className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-xs" />
-          </label>
-          {error && <p className="text-sm text-red-400">{error.message}</p>}
-          <div className="flex gap-2">
-            <button disabled={pending || !name || !uri} onClick={() => onCreate(name, engine, uri)}
-              className="rounded bg-emerald-600 px-4 py-2 text-sm disabled:opacity-50 hover:bg-emerald-500">{pending ? "Saving..." : "Save"}</button>
-            <button onClick={onClose} className="rounded border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-800">Cancel</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" onClick={(e) => e.preventDefault()}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+        <DropdownMenuItem onClick={onTest}>Test connection</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-destructive" onClick={onDelete}>Delete</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

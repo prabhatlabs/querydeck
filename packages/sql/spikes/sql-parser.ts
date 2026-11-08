@@ -1,5 +1,5 @@
 // Spike 4 — SQL parser evaluation (spec §7.3, §15).
-import { classifySql } from "../src/parser.js";
+import { classifySql } from "../src/parser/engine.js";
 
 const CASES = [
   { name: "simple select", sql: "SELECT * FROM users", expectTypes: ["select"], expectWrites: false, expectTables: ["users"] },

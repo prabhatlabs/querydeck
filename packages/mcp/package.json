@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
-  "bin": { "dbhub-mcp": "./src/shim.ts" },
+  "bin": { "dbhub-mcp": "./src/transport/stdio.ts" },
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "mcp:http": "bun run src/server.ts --http",
-    "mcp:stdio": "bun run src/shim.ts",
+    "mcp:http": "bun run src/transport/http.ts --http",
+    "mcp:stdio": "bun run src/transport/stdio.ts",
     "spike:detached": "bun run spikes/detached.ts"
   },
   "dependencies": {

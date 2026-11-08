@@ -6,6 +6,7 @@ import {
   setWorkspaceBinding, getPolicy, setPolicy, getEffectivePermissions,
 } from "@dbhub/core";
 import { z } from "zod";
+import { CreateAgentSchema } from "@dbhub/types/zod";
 
 const db = openDb();
 
@@ -15,7 +16,7 @@ export async function listAgentsHandler(c: Context) {
 
 export async function createAgentHandler(c: Context) {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ name: z.string().min(1).max(64), workspaceIds: z.array(z.string()).default([]) }).safeParse(body);
+  const parsed = CreateAgentSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: "invalid", issues: parsed.error.issues }, 400);
   try {
     const { agent, token } = createAgent(db, parsed.data.name, parsed.data.workspaceIds);

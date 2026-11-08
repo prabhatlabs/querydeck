@@ -1,9 +1,10 @@
-import AgentsPanel from "../components/AgentsPanel";
+import AgentsPanel from "../components/agents/AgentsPanel";
+import { Page } from "@dbhub/ui";
 
 export default function AgentsPage() {
   return (
-    <div className="h-full overflow-auto p-6">
+    <Page>
       <AgentsPanel />
-    </div>
+    </Page>
   );
 }

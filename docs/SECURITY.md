@@ -2,6 +2,7 @@
 
 ## Guarantees
 
+- **Single-user login required.** The app is local-first for one user. First run seeds a default password `admin@123` (shown on the login page until changed); the UI forces a password change after first login, then the hint is gone. Passwords are hashed (scrypt) in SQLite; sessions are HttpOnly cookies with server-side hash storage.
 - **Localhost-only.** Default bind `127.0.0.1`; no LAN exposure unless explicitly configured.
 - **Host/Origin validated** on every request (CSRF / DNS-rebinding defence).
 - **Default deny.** Agents start with no access; workspace binding + per-workspace policy grant access.

@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { listWorkspacesHandler, createWorkspaceHandler, updateWorkspaceHandler, deleteWorkspaceHandler, testWorkspaceHandler } from "../controllers/workspaces.controller.js";
+import { listWorkspacesHandler, getWorkspaceHandler, createWorkspaceHandler, updateWorkspaceHandler, deleteWorkspaceHandler, testWorkspaceHandler } from "../controllers/workspaces.controller.js";
 
 export const workspacesRoute = new Hono();
 
 workspacesRoute.get("/workspaces", listWorkspacesHandler);
+workspacesRoute.get("/workspaces/:id", getWorkspaceHandler);
 workspacesRoute.post("/workspaces", createWorkspaceHandler);
 workspacesRoute.put("/workspaces/:id", updateWorkspaceHandler);
 workspacesRoute.delete("/workspaces/:id", deleteWorkspaceHandler);

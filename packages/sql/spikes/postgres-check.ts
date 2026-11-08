@@ -1,5 +1,5 @@
 // Spike 1/5 — PostgreSQL connectivity.
-import { createPgClient } from "../src/client.js";
+import { createPgClient } from "../src/connection/client.js";
 
 const URL = process.env.POSTGRES_URL ?? process.env.DATABASE_URL ?? "postgres://dbhub:dbhub@127.0.0.1:5432/dbhub";
 console.log(`Connecting to ${URL.replace(/:[^:@]+@/, ":***@")}`);

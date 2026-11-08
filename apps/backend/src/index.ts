@@ -3,7 +3,8 @@
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { openDb, logQuery } from "@dbhub/core";
-import { hostOriginGuard, bodyLimitGuard } from "./middleware.js";
+import { hostOriginGuard, bodyLimitGuard, requireAuth } from "./middleware.js";
+import { authRoute } from "./routes/auth.js";
 import { workspacesRoute } from "./routes/workspaces.js";
 import { sqlRoute } from "./routes/sql.js";
 import { mongoRoute } from "./routes/mongo.js";
@@ -23,7 +24,9 @@ app.get("/health", (c) => c.json({ ok: true, service: "dbhub", version: "1.0.0",
 
 app.use("*", hostOriginGuard);
 app.use("/api/*", bodyLimitGuard);
+app.use("/api/*", requireAuth); // /api/auth/* exempted inside requireAuth
 
+app.route("/api", authRoute);
 app.route("/api", workspacesRoute);
 app.route("/api", sqlRoute);
 app.route("/api", mongoRoute);

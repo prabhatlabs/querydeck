@@ -6,6 +6,7 @@ import {
 } from "@dbhub/mongo";
 import { needEngine } from "../ctx.js";
 import { z } from "zod";
+import { MongoFindSchema as findSchema, MongoAggregateSchema } from "@dbhub/types/zod";
 
 const db = openDb();
 
@@ -30,16 +31,6 @@ export async function describeCollectionHandler(c: Context) {
   if (!dbName || !collection) return c.json({ error: "missing db/collection" }, 400);
   return c.json(await describeCollection(ctx.w.id, ctx.uri, dbName, collection));
 }
-
-const findSchema = z.object({
-  db: z.string().min(1),
-  collection: z.string().min(1),
-  filter: z.record(z.unknown()).default({}),
-  projection: z.record(z.unknown()).optional(),
-  sort: z.record(z.union([z.literal(1), z.literal(-1)])).optional(),
-  limit: z.number().int().min(1).max(1000).optional(),
-  skip: z.number().int().min(0).optional(),
-});
 
 export async function findDocsHandler(c: Context) {
   const body = await c.req.json().catch(() => null);
@@ -70,7 +61,7 @@ export async function aggregateDocsHandler(c: Context) {
   const body = await c.req.json().catch(() => null);
   const ctx = needEngine(body?.workspace, c, "mongodb");
   if (!ctx) return;
-  const parsed = z.object({ db: z.string(), collection: z.string(), pipeline: z.array(z.record(z.unknown())).min(1) }).safeParse(body);
+  const parsed = MongoAggregateSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: "invalid", issues: parsed.error.issues }, 400);
   try {
     return c.json(await aggregateDocs(db, { workspaceId: ctx.w.id, uri: ctx.uri, req: parsed.data, actorType: "human", actorId: "local" }));

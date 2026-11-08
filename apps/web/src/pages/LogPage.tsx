@@ -1,9 +1,13 @@
-import LogViewer from "../components/LogViewer";
+import LogViewer from "../components/common/LogViewer";
+import { Page, PageHeader } from "@dbhub/ui";
 
 export default function LogPage() {
   return (
-    <div className="h-full overflow-auto p-6">
-      <LogViewer />
-    </div>
+    <Page>
+      <PageHeader title="Query Log" description="Every action routed through DBHub, attributed to human or agent." />
+      <div className="mt-4">
+        <LogViewer />
+      </div>
+    </Page>
   );
 }
