@@ -4,6 +4,11 @@ import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
 import { useAuthStore } from "../store/auth";
 import { DialogProvider } from "../providers/dialog-provider";
+import {
+  SidebarProvider,
+  SidebarInset,
+  SidebarTrigger,
+} from "@dbhub/ui/components/ui/sidebar";
 import { AppSidebar } from "./components/AppSidebar";
 
 export function AppLayout() {
@@ -29,16 +34,17 @@ export function AppWithSidebarLayout() {
 
   return (
     <DialogProvider>
-      <div className="data-[sidebar=true]:md:pl-0 md:p-3 bg-sidebar w-full">
-        <div className="md:rounded-4xl bg-background md:border md:p-2">
-          <div className="relative min-h-dvh md:min-h-[calc(100dvh-42px)] max-h-dvh md:max-h-[calc(100dvh-42px)] h-full overflow-auto">
-            <AppSidebar onChangePassword={() => open("changePassword", {})} onLogout={() => logout()} />
-            <main className="max-w-360 w-full mx-auto p-4 md:px-5">
-              <Outlet />
-            </main>
-          </div>
-        </div>
-      </div>
+      <SidebarProvider>
+        <AppSidebar onChangePassword={() => open("changePassword", {})} onLogout={() => logout()} />
+        <SidebarInset>
+          <header className="flex h-12 items-center gap-2 border-b px-4">
+            <SidebarTrigger />
+          </header>
+          <main className="max-w-360 w-full mx-auto p-4 md:px-5">
+            <Outlet />
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
     </DialogProvider>
   );
 }
