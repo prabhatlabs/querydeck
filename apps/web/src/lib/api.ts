@@ -12,7 +12,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, credentials: "include", ...init });
   if (!r.ok) {
     const body = await r.json().catch(() => ({} as any));
-    throw new Error((body as any).error ?? `request failed: ${r.status}`);
+    throw new Error((body as any).message ?? (body as any).error ?? `request failed: ${r.status}`);
   }
   return r.json();
 }

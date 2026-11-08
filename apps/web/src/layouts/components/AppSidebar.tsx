@@ -15,6 +15,7 @@ import {
 } from "@dbhub/ui/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { Database, LayoutDashboard, Users, ScrollText, Plus, ChevronsUpDown, Settings } from "lucide-react";
+import { EngineBadge } from "../../components/EngineBadge";
 
 function WorkspaceSwitcher() {
   const { items, status, fetch } = useWorkspacesStore();
@@ -46,7 +47,7 @@ function WorkspaceSwitcher() {
         </div>
         <div className="grid flex-1 text-left text-sm leading-tight">
           <span className="truncate font-semibold">{current?.name ?? "Select workspace"}</span>
-          <span className="truncate text-xs text-muted-foreground">{current?.engine ?? "No workspace selected"}</span>
+          {current ? <EngineBadge engine={current.engine} /> : <span className="truncate text-xs text-muted-foreground">No workspace selected</span>}
         </div>
         <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
         </SidebarMenuButton>
@@ -61,7 +62,7 @@ function WorkspaceSwitcher() {
               </div>
               <div className="flex flex-col">
                 <span className="font-medium">{w.name}</span>
-                <span className="text-xs text-muted-foreground">{w.engine}</span>
+                <EngineBadge engine={w.engine} />
               </div>
             </DropdownMenuItem>
           ))}

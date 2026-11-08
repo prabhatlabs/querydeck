@@ -6,5 +6,6 @@ export * from "./log.js";
 export * from "./auth.js";
 export * from "./policy.js";
 export * from "./agent.js";
+export * from "./connection.js";
 export * from "./sql.js";
 export * from "./mongo.js";

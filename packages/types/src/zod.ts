@@ -11,12 +11,12 @@ export const MongoSortDirSchema = z.union([z.literal(1), z.literal(-1)]);
 export const CreateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100),
   engine: EngineSchema,
-  connectionUri: z.string().url().optional(),
+  connectionUri: z.string().trim().url().optional(),
   ssl: SslModeSchema.optional(),
 });
 export const UpdateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  connectionUri: z.string().url().optional(),
+  connectionUri: z.string().trim().url().optional(),
   ssl: SslModeSchema.optional(),
 });
 export const CreateAgentSchema = z.object({ name: z.string().min(1).max(64), workspaceIds: z.array(z.string()).default([]) });
@@ -51,7 +51,7 @@ export const MongoWriteSchema = z.object({
   update: z.unknown().optional(),
 });
 export const TestWorkspaceSchema = z.object({
-  connectionUri: z.string().url().optional(),
+  connectionUri: z.string().trim().url().optional(),
   ssl: SslModeSchema.optional(),
 });
 export const DataQuerySchema = z.object({

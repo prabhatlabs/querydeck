@@ -38,8 +38,9 @@ app.route("/", mcpRoute); // /mcp + /mcp-health
 app.get("/api/spike/ping", (c) => c.json({ pong: true, note: "v1.0.0" }));
 
 app.onError((err, c) => {
-  logQuery(db, { duration_ms: null, actor_type: "system", actor_id: "dbhub", workspace_id: null, operation: `server_error: ${err.message.slice(0, 200)}`, policy_decision: "n/a", status: "failure", summary: null });
-  return c.json({ error: "internal" }, 500);
+  console.error("[dbhub] unhandled error:", err && (err as Error).stack ? (err as Error).stack : err);
+  logQuery(db, { duration_ms: null, actor_type: "system", actor_id: "dbhub", workspace_id: null, operation: `server_error: ${String(err?.message ?? err).slice(0, 200)}`, policy_decision: "n/a", status: "failure", summary: null });
+  return c.json({ error: "internal", message: String(err?.message ?? err) }, 500);
 });
 
 const WEB_DIST = process.env.DBHUB_WEB_DIST ?? join(process.cwd(), "apps/web/dist");

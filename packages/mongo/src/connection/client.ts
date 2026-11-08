@@ -2,20 +2,33 @@
 // Cloud (Atlas) requires TLS; enable it when the URI uses mongodb+srv or ssl=true.
 import { MongoClient } from "mongodb";
 
+import { parseConnectionUri } from "@dbhub/core";
 import type { SslMode } from "@dbhub/types";
 export interface MongoClientOptions { tls?: boolean; ssl?: SslMode }
 
 export function createMongoClient(url: string, opts: MongoClientOptions = {}) {
-  const srv = url.startsWith("mongodb+srv://");
-  const tls = opts.tls ?? srv ?? /ssl=true/i.test(url);
-  return new MongoClient(url, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000, tls });
+  const parsed = parseConnectionUri(url);
+  const sslFlag = parsed.searchParams.ssl ?? parsed.searchParams.tls;
+  const tlsFromParam = sslFlag !== undefined ? /^(true|1)$/i.test(sslFlag) : undefined;
+  const tlsFromSslMode = opts.ssl !== undefined ? opts.ssl !== "disable" : undefined;
+  const srv = parsed.protocol === "mongodb+srv";
+  const tls = opts.tls ?? tlsFromSslMode ?? tlsFromParam ?? srv;
+  // Driver itself percent-decodes user/pass/db; passing the trimmed raw keeps
+  // SRV + multi-host handling inside the driver, while `parsed` (decoded) is
+  // available for callers that need host/db/searchParams without re-parsing.
+  return new MongoClient(parsed.raw, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000, tls });
 }
 
 export const BLOCKED_STAGES = new Set(["$out", "$merge", "$where", "$function", "$accumulator"]);
 export const BLOCKED_PREFIXES = ["$out", "$merge"];
 
 export async function testMongoConnection(url: string, opts: MongoClientOptions = {}): Promise<{ ok: boolean; version?: string; error?: string }> {
-  const client = createMongoClient(url, opts);
+  let client: ReturnType<typeof createMongoClient>;
+  try {
+    client = createMongoClient(url, opts);
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? String(e) };
+  }
   try {
     await client.connect();
     const info: any = await client.db("admin").admin().serverInfo();

@@ -4,7 +4,7 @@ import { useDialogStore } from "../store/dialog";
 import Explorer from "../components/sql/Explorer";
 import MongoExplorer from "../components/mongo/MongoExplorer";
 import { Button } from "@dbhub/ui/components/ui/button";
-import { Badge } from "@dbhub/ui/components/ui/badge";
+import { EngineBadge } from "../components/EngineBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { MoreHorizontal } from "lucide-react";
 import { Page, PageHeader, LoadingState, ErrorState } from "@dbhub/ui";
@@ -57,7 +57,7 @@ export default function WorkspacePage() {
         <div className="mb-2 px-2">
           <div className="flex items-center">
             <p className="font-medium">{ws.name}</p>
-            <Badge variant="secondary" className="ml-auto">{ws.engine}</Badge>
+            <EngineBadge engine={ws.engine} />
           </div>
         </div>
         <nav className="mb-2 flex gap-1 border-b">

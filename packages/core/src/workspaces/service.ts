@@ -22,7 +22,8 @@ function toPublic(w: Workspace): WorkspacePublic {
 
 export function createWorkspace(db: ReturnType<typeof openDb>, input: { name: string; engine: Engine; connectionUri?: string; ssl?: SslMode }): WorkspacePublic {
   const id = randomUUID();
-  const enc = input.connectionUri ? encryptSecret(input.connectionUri, getPassphrase()) : null;
+  const trimmedUri = input.connectionUri?.trim();
+  const enc = trimmedUri ? encryptSecret(trimmedUri, getPassphrase()) : null;
   db.prepare(`INSERT INTO workspaces (id, name, engine, connection_uri_enc, ssl_mode) VALUES (?, ?, ?, ?, ?)`).run(id, input.name.trim(), input.engine, enc, input.ssl ?? "prefer");
   return toPublic(db.prepare(`SELECT * FROM workspaces WHERE id = ?`).get(id) as unknown as Workspace);
 }
@@ -43,8 +44,9 @@ export function updateWorkspace(db: ReturnType<typeof openDb>, id: string, input
   const w = getWorkspace(db, id);
   if (!w) return null;
   const name = input.name?.trim() ? input.name.trim() : w.name;
+  const trimmedUri = input.connectionUri?.trim();
   const enc = input.connectionUri !== undefined
-    ? (input.connectionUri ? encryptSecret(input.connectionUri, getPassphrase()) : null)
+    ? (trimmedUri ? encryptSecret(trimmedUri, getPassphrase()) : null)
     : w.connection_uri_enc;
   const ssl = input.ssl ?? w.ssl_mode;
   db.prepare(`UPDATE workspaces SET name = ?, connection_uri_enc = ?, ssl_mode = ? WHERE id = ?`).run(name, enc, ssl, id);
