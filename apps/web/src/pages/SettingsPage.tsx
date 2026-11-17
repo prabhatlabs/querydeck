@@ -17,7 +17,7 @@ export default function SettingsPage() {
   return (
     <Page>
       <PageHeader title="Settings" description="Appearance, security, and session." />
-      <div className="mt-6 divide-y rounded-md border">
+      <div className="mt-6 divide-y border">
         <div className="flex items-center justify-between gap-4 p-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-medium"><Palette className="size-4" /> Theme</div>

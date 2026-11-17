@@ -42,7 +42,7 @@ function WorkspaceSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg">
-        <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+        <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center">
           <Database className="size-4" />
         </div>
         <div className="grid flex-1 text-left text-sm leading-tight">
@@ -82,17 +82,17 @@ function WorkspaceSwitcher() {
 
 export function AppSidebar() {
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" className="border-r">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link to="/" />}>
-              <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+              <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center">
                 <span className="text-lg font-bold">D</span>
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">DBHub</span>
-                <span className="truncate text-xs text-muted-foreground">Your databases</span>
+                {/*<span className="truncate text-xs text-muted-foreground">Your databases</span>*/}
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

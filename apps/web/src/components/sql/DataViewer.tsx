@@ -73,7 +73,7 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         </div>
       </div>
 
-      <div className="mt-3 overflow-auto rounded-md border">
+      <div className="mt-3 overflow-auto border">
         <Table>
           <TableHeader>
             <TableRow>

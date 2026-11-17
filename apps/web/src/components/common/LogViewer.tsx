@@ -13,7 +13,7 @@ export default function LogViewer() {
   return (
     <div>
       <p className="text-xs text-muted-foreground">Unified query log — {data?.scope}. Blocked attempts are logged; attribution shows human vs named agent.</p>
-      <div className="mt-3 overflow-auto rounded-md border">
+      <div className="mt-3 overflow-auto border">
         <Table>
           <TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Status</TableHead><TableHead>Actor</TableHead><TableHead>Operation</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead></TableRow></TableHeader>
           <TableBody>

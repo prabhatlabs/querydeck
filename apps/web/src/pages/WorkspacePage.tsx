@@ -1,21 +1,24 @@
-import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
-import { useWorkspacesStore } from "../store/workspaces";
-import { useDialogStore } from "../store/dialog";
-import Explorer from "../components/sql/Explorer";
-import MongoExplorer from "../components/mongo/MongoExplorer";
+import type { WorkspacePublic } from "@dbhub/types";
+import { ErrorState, LoadingState, Page } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
-import { EngineBadge } from "../components/EngineBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { MoreHorizontal } from "lucide-react";
-import { Page, PageHeader, LoadingState, ErrorState } from "@dbhub/ui";
-import type { WorkspacePublic } from "@dbhub/types";
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { EngineBadge } from "../components/EngineBadge";
+import MongoExplorer from "../components/mongo/MongoExplorer";
+import Explorer from "../components/sql/Explorer";
+import { useDialogStore } from "../store/dialog";
+import { useWorkspacesStore } from "../store/workspaces";
 
 export default function WorkspacePage() {
   const { id } = useParams<{ id: string }>();
+  const currLocation = useLocation();
   const nav = useNavigate();
   const open = useDialogStore((s) => s.open);
   const close = useDialogStore((s) => s.close);
   const wsStore = useWorkspacesStore();
+
+  const isEditor = (currLocation.pathname).split("/").includes("editor");
 
   if (wsStore.status === "idle") wsStore.fetch();
 
@@ -31,8 +34,6 @@ export default function WorkspacePage() {
   );
 
   const isPg = ws.engine === "postgres";
-  const tabCls = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-2 text-sm ${isActive ? "border-b-2 border-primary text-foreground" : "text-muted-foreground hover:text-foreground"}`;
 
   function deleteWs() {
     open("confirm", {
@@ -52,18 +53,14 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="flex h-full bg-background text-foreground">
-      <aside className="w-64 shrink-0 overflow-y-auto border-r p-2">
+    <div className="flex min-h-[calc(100dvh-var(--top-navbar-height))] h-full bg-background text-foreground">
+      <aside className="w-64 h-[calc(100dvh-var(--top-navbar-height))] shrink-0 overflow-y-auto border-r p-2">
         <div className="mb-2 px-2">
           <div className="flex items-center">
             <p className="font-medium">{ws.name}</p>
             <EngineBadge engine={ws.engine} />
           </div>
         </div>
-        <nav className="mb-2 flex gap-1 border-b">
-          <NavLink end to={`/workspaces/${ws.id}`} className={tabCls}>{isPg ? "Data" : "Documents"}</NavLink>
-          <NavLink to={`/workspaces/${ws.id}/editor`} className={tabCls}>{isPg ? "SQL Editor" : "JSON Editor"}</NavLink>
-        </nav>
         <div className="overflow-auto">
           {isPg ? (
             <Explorer workspaceId={ws.id} onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)} />
@@ -75,7 +72,14 @@ export default function WorkspacePage() {
       <main className="flex-1 overflow-hidden">
         <div className="flex items-center gap-2 border-b px-4 py-2">
           <h2 className="font-semibold">{ws.name}</h2>
-          <div className="ml-auto">
+          <div className="ml-auto flex gap-2 items-center">
+            <NavLink
+              to={isEditor ? `/workspaces/${ws.id}/data` : `/workspaces/${ws.id}/editor`}
+            >
+              <Button variant={isEditor ? "default" : "outline"}>
+              {isPg ? "SQL Editor" : "JSON Editor"}
+              </Button>
+            </NavLink>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon"><MoreHorizontal className="size-4" /></Button>

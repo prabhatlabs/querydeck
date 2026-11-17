@@ -13,5 +13,13 @@ export function openDb() {
   const db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
   db.exec(SCHEMA);
+
+  // Migrations for databases created by earlier versions.
+  // (CREATE TABLE IF NOT EXISTS does not add columns to existing tables.)
+  const cols = db.prepare(`PRAGMA table_info(workspaces)`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === "ssl_mode")) {
+    db.exec(`ALTER TABLE workspaces ADD COLUMN ssl_mode TEXT NOT NULL DEFAULT 'prefer'`);
+  }
+
   return db;
 }

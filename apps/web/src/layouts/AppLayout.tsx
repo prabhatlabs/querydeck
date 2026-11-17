@@ -32,11 +32,11 @@ export function AppWithSidebarLayout() {
     <DialogProvider>
       <SidebarProvider>
         <AppSidebar />
-        <SidebarInset>
-          <header className="flex h-12 items-center gap-2 border-b px-4">
+        <SidebarInset className="min-h-dvh h-full [--top-navbar-height:--spacing(12)]">
+          <header className="flex h-(--top-navbar-height) items-center gap-2 border-b px-4">
             <SidebarTrigger />
           </header>
-          <main className="max-w-360 w-full mx-auto p-4 md:px-5">
+          <main className="max-w-360 w-full overflow-hidden min-h-[calc(100dvh-var(--top-navbar-height))] mx-auto">
             <Outlet />
           </main>
         </SidebarInset>
