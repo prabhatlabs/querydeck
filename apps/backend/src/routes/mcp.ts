@@ -1,13 +1,14 @@
 // Streamable HTTP MCP mounted in the running app (spec §5.2, §12.2).
 import { Hono } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { openDb, logQuery } from "@dbhub/core";
+import { openDb, logQuery, serverAddress } from "@dbhub/core";
 import { makeMcpServer, getAgentFromRequest } from "@dbhub/mcp";
 
 const db = openDb();
+const { address } = serverAddress();
 export const mcpRoute = new Hono();
 
-mcpRoute.get("/mcp-health", (c) => c.json({ ok: true, endpoint: "/mcp" }));
+mcpRoute.get("/mcp-health", (c) => c.json({ ok: true, endpoint: "/mcp", url: `http://${address}/mcp` }));
 
 mcpRoute.post("/mcp", async (c) => {
   const agent = getAgentFromRequest(c.req.raw);

@@ -2,7 +2,7 @@
 // Routes are mounted from routes/*; controllers live in controllers/*. Keep index lean.
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { openDb, logQuery } from "@dbhub/core";
+import { openDb, logQuery, serverAddress } from "@dbhub/core";
 import { hostOriginGuard, bodyLimitGuard, requireAuth } from "./middleware.js";
 import { authRoute } from "./routes/auth.js";
 import { workspacesRoute } from "./routes/workspaces.js";
@@ -15,7 +15,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const PORT = Number(process.env.DBHUB_PORT ?? 3101);
+const { host: HOST, port: PORT } = serverAddress();
 
 // The MongoDB driver emits noisy "connection <monitor> to ... closed" messages when an
 // idle monitor connection is torn down by the server. These are harmless and do not
@@ -31,11 +31,10 @@ process.on("uncaughtException", (err) => {
   if (isMonitorClosedNoise(err)) return;
   console.error("[dbhub] uncaught exception:", err && (err as Error).stack ? (err as Error).stack : err);
 });
-const HOST = process.env.DBHUB_HOST ?? "127.0.0.1";
 const db = openDb();
 const app = new Hono();
 
-app.get("/health", (c) => c.json({ ok: true, service: "dbhub", version: "1.0.0", pid: process.pid }));
+app.get("/health", (c) => c.json({ ok: true, service: "dbhub", version: "1.0.0", pid: process.pid, address: `${HOST}:${PORT}` }));
 
 app.use("*", hostOriginGuard);
 app.use("/api/*", bodyLimitGuard);

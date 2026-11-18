@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import {
   openDb, logQuery,
   createWorkspace, listWorkspacesPublic, getWorkspace, updateWorkspace, deleteWorkspace,
-  getConnectionUri, redactUri,
+  getConnectionUri, redactUri, parseConnectionUri,
 } from "@dbhub/core";
 import { testPgConnection } from "@dbhub/sql";
 import { testMongoConnection, pingMongoConnection } from "@dbhub/mongo";
@@ -12,6 +12,15 @@ import type { SslMode } from "@dbhub/types";
 
 const db = openDb();
 const workspaceSchema = CreateWorkspaceSchema;
+
+/** Credential-free first host[:port] of a connection URI, for UI display. */
+function safeHost(uri: string): string | undefined {
+  try {
+    return parseConnectionUri(uri).host || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function listWorkspacesHandler(c: Context) {
   return c.json(listWorkspacesPublic(db));
@@ -61,7 +70,7 @@ export async function testWorkspaceHandler(c: Context) {
     ? await testPgConnection(uri, { ssl: mode as any })
     : await testMongoConnection(uri, { tls: mode === "require" });
   logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: w.id, operation: `test_connection:${redactUri(uri)}`, policy_decision: "n/a", status: result.ok ? "success" : "failure", summary: result.ok ? "ok" : (result.error ?? "failed") });
-  return c.json(result);
+  return c.json({ ...result, host: safeHost(uri) });
 }
 
 export async function pingWorkspaceHandler(c: Context) {
@@ -73,5 +82,5 @@ export async function pingWorkspaceHandler(c: Context) {
   const result = w.engine === "postgres"
     ? await testPgConnection(uri, { ssl: ssl as any })
     : await pingMongoConnection(w.id, uri);
-  return c.json(result);
+  return c.json({ ...result, host: safeHost(uri) });
 }
