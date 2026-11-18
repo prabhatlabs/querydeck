@@ -80,7 +80,7 @@ export default function ConnectionStatus() {
   }, [id]);
 
   const badge = (label: string, s: Status, addr: string | null) => (
-    <div className={`flex flex-col px-1 py-0.5 border bg-muted`} title={`${label}: ${statusTitle(s)}${addr ? ` · ${addr}` : ""}`}>
+    <div className={`flex flex-col px-1 py-0.5 border bg-muted/50`} title={`${label}: ${statusTitle(s)}${addr ? ` · ${addr}` : ""}`}>
       <div className="flex gap-1 items-center">
         <span className={`size-1.5 rounded-full ${dotColor(s)}`} />
         <span className="text-[10px] leading-2.5">
