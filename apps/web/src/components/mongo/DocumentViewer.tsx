@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { NoData, LimitSelect, SkeletonRows } from "@dbhub/ui";
+import { exportMongoUrl } from "../../lib/api";
+import { NoData, LimitSelect, SkeletonRows, ExportMenu } from "@dbhub/ui";
+import DocumentCards from "./DocumentCard";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
@@ -12,7 +14,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const store = useMongoBrowserStore();
   const [filterText, setFilterText] = useState("{}");
   const [sortText, setSortText] = useState("{}");
-  const [view, setView] = useState("json");
+  const [view, setView] = useState("docs");
 
   useEffect(() => {
     store.fetchDescribe(workspaceId, dbName, collection);
@@ -47,14 +49,17 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const cols = docs.length ? Object.keys(docs[0]!).slice(0, 12) : [];
 
   return (
-    <div>
+    <div className="flex h-full flex-col">
+      <div className="sticky top-0 z-10 shrink-0 bg-background">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{dbName}.{collection}</h2>
         <Badge variant="secondary">{total} docs</Badge>
         {described?.indexes && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <ExportMenu csvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")} jsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")} />
           <Tabs value={view} onValueChange={setView}>
             <TabsList>
+              <TabsTrigger value="docs">Docs</TabsTrigger>
               <TabsTrigger value="json">JSON</TabsTrigger>
               <TabsTrigger value="table">Table</TabsTrigger>
             </TabsList>
@@ -62,7 +67,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid shrink-0 grid-cols-2 gap-2">
         <div className="space-y-2">
           <Label htmlFor="dv-filter">Filter (JSON)</Label>
           <Input id="dv-filter" value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder='{"name":"user_1"}' className="font-mono text-xs" />
@@ -72,7 +77,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           <Input id="dv-sort" value={sortText} onChange={(e) => setSortText(e.target.value)} placeholder='{"created_at":-1}' className="font-mono text-xs" />
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex shrink-0 items-center gap-2">
         <Button size="sm" onClick={applyJson}>Apply</Button>
         <div className="ml-auto flex items-center gap-2 text-sm">
           <LimitSelect value={pageSize} onValueChange={setLimit} />
@@ -83,8 +88,18 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       </div>
 
       {store.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
+      </div>
 
-      <Tabs value={view} onValueChange={setView} className="mt-3">
+      <Tabs value={view} onValueChange={setView} className="mt-3 min-h-0 flex-1 overflow-auto">
+        <TabsContent value="docs">
+          {store.status === "loading" ? (
+            <SkeletonRows rows={4} className="space-y-3" />
+          ) : store.status !== "error" && (
+            docs.length === 0
+              ? <NoData message={hasFilter ? "No documents match." : "No documents."} />
+              : <DocumentCards docs={docs} />
+          )}
+        </TabsContent>
         <TabsContent value="json">
           {store.status === "loading" ? (
             <SkeletonRows rows={4} className="space-y-3" />
@@ -118,7 +133,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       </Tabs>
 
       {described && (
-        <div className="mt-4">
+        <div className="mt-4 shrink-0">
           <h3 className="text-sm font-medium">Indexes</h3>
           {described.indexes.length > 0 ? (
             <div className="mt-1 flex flex-wrap gap-1">{described.indexes.map((idx: any) => <Badge key={idx.name} variant="outline">{idx.name}</Badge>)}</div>

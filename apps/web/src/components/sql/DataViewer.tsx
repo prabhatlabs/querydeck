@@ -1,6 +1,7 @@
 import { useEffect } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { NoData, LimitSelect, SkeletonTable } from "@dbhub/ui";
+import { NoData, LimitSelect, SkeletonTable, ExportMenu } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
@@ -50,17 +51,17 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
   if (store.status === "error") return <p className="text-sm text-destructive">{store.error}</p>;
 
   return (
-    <div>
+    <div className="flex h-full flex-col">
+      <div className="sticky top-0 z-10 shrink-0 bg-background">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{schema}.{table}</h2>
         <Badge variant="secondary">{data?.total ?? 0} rows</Badge>
         <div className="ml-auto flex gap-2">
-          <Button asChild variant="outline" size="sm"><a href={exportUrl} download>CSV</a></Button>
-          <Button asChild variant="outline" size="sm"><a href={exportJson} download>JSON</a></Button>
+          <ExportMenu csvUrl={exportUrl} jsonUrl={exportJson} />
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex shrink-0 items-center gap-2">
         <Select value={p.filterCol || "none"} onValueChange={setFilterCol}>
           <SelectTrigger className="w-44"><SelectValue placeholder="Filter column..." /></SelectTrigger>
           <SelectContent>
@@ -77,21 +78,22 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
           <Button variant="outline" size="sm" disabled={(data?.page ?? 1) >= (data?.pageCount ?? 1)} onClick={() => goPage((data?.page ?? 1) + 1)}>Next</Button>
         </div>
       </div>
+      </div>
 
       {store.status === "loading" ? (
-        <div className="mt-3 overflow-auto border">
+        <div className="mt-3 min-h-0 flex-1 overflow-auto border">
           <SkeletonTable rows={8} cols={cols.length || 6} />
         </div>
       ) : rows.length === 0 ? (
-        <div className="mt-3"><NoData message="No rows" /></div>
+        <div className="mt-3 min-h-0 flex-1"><NoData message="No rows" /></div>
       ) : (
-        <div className="mt-3 overflow-auto border">
+        <div className="mt-3 min-h-0 flex-1 overflow-auto border">
           <Table>
-            <TableHeader>
+            <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
                 {cols.map((c: string) => (
                   <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
-                    {c}{p.sortBy === c ? (p.sortDir === "desc" ? " ▼" : " ▲") : ""}
+                    <span className="inline-flex items-center gap-1">{c}{p.sortBy === c && (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />)}</span>
                   </TableHead>
                 ))}
               </TableRow>

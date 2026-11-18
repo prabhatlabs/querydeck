@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from "react";
+import { TriangleAlert } from "lucide-react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { NoData, SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
@@ -45,7 +46,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
           EXPLAIN
         </Button>
         <span className="text-xs text-muted-foreground">Cancel via 30s timeout.</span>
-        {mutating && <Badge variant="destructive" className="ml-auto">⚠ Destructive statement — best-effort warning</Badge>}
+        {mutating && <Badge variant="destructive" className="ml-auto gap-1"><TriangleAlert className="size-3.5" /> Destructive statement — best-effort warning</Badge>}
         {explainAnalyze && <Badge variant="destructive">EXPLAIN ANALYZE executes the query!</Badge>}
       </div>
 

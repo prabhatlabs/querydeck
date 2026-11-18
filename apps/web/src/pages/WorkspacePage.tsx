@@ -53,8 +53,8 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--top-navbar-height))] h-full bg-background text-foreground">
-      <aside className="w-64 h-[calc(100dvh-var(--top-navbar-height))] shrink-0 overflow-y-auto border-r p-2">
+    <div className="flex h-full overflow-hidden bg-background text-foreground">
+      <aside className="w-64 h-full shrink-0 overflow-y-auto border-r p-2">
         <div className="mb-2 px-2">
           <div className="flex items-center gap-1">
             <p className="font-medium">{ws.name}</p>
@@ -69,8 +69,8 @@ export default function WorkspacePage() {
           )}
         </div>
       </aside>
-      <main className="flex-1 overflow-hidden">
-        <div className="flex items-center gap-2 border-b px-4 py-2">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
           <h2 className="font-semibold">{ws.name}</h2>
           <div className="ml-auto flex gap-2 items-center">
             <NavLink
@@ -93,7 +93,7 @@ export default function WorkspacePage() {
             </DropdownMenu>
           </div>
         </div>
-        <div className="h-full overflow-auto p-4">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           <Outlet context={{ workspace: ws }} />
         </div>
       </main>

@@ -1,11 +1,12 @@
 import { Hono } from "hono";
-import { listDatabasesHandler, listCollectionsHandler, describeCollectionHandler, findDocsHandler, countDocsHandler, aggregateDocsHandler, writeDocsHandler } from "../controllers/mongo.controller.js";
+import { listDatabasesHandler, listCollectionsHandler, describeCollectionHandler, findDocsHandler, exportDocsHandler, countDocsHandler, aggregateDocsHandler, writeDocsHandler } from "../controllers/mongo.controller.js";
 
 export const mongoRoute = new Hono();
 
 mongoRoute.get("/mongo/databases", listDatabasesHandler);
 mongoRoute.get("/mongo/collections", listCollectionsHandler);
 mongoRoute.get("/mongo/describe", describeCollectionHandler);
+mongoRoute.get("/mongo/export", exportDocsHandler);
 mongoRoute.post("/mongo/find", findDocsHandler);
 mongoRoute.post("/mongo/count", countDocsHandler);
 mongoRoute.post("/mongo/aggregate", aggregateDocsHandler);

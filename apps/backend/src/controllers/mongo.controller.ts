@@ -1,8 +1,8 @@
 // Mongo controllers (spec §8, §12.1). Separate from SQL — no forced-uniform layer.
 import type { Context } from "hono";
-import { openDb } from "@dbhub/core";
+import { openDb, LIMITS } from "@dbhub/core";
 import {
-  listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs,
+  listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, docColumns, docsToCsv,
 } from "@dbhub/mongo";
 import { needEngine } from "../ctx.js";
 import { z } from "zod";
@@ -43,6 +43,28 @@ export async function findDocsHandler(c: Context) {
     return c.json(await findDocs(db, { workspaceId: ctx.w.id, uri: ctx.uri, req: parsed.data, actorType: "human", actorId: "local" }));
   } catch (e: any) {
     return c.json({ error: e.message, code: e.code ?? "MONGO_QUERY_FAILED" }, e.code === "MONGO_FILTER_BLOCKED" ? 400 : 500);
+  }
+}
+
+export async function exportDocsHandler(c: Context) {
+  const ctx = needEngine(c.req.query("workspace"), c, "mongodb");
+  if (!ctx) return;
+  const dbName = c.req.query("db"), collection = c.req.query("collection");
+  const format = c.req.query("format") === "json" ? "json" : "csv";
+  if (!dbName || !collection) return c.json({ error: "missing db/collection" }, 400);
+  try {
+    // Reuse the find pipeline (validation, caps, logging); exports the collection unfiltered.
+    const res = await findDocs(db, { workspaceId: ctx.w.id, uri: ctx.uri, req: { db: dbName, collection, filter: {}, limit: LIMITS.MAX_PAGE_SIZE }, actorType: "human", actorId: "local" });
+    if (format === "json") {
+      c.header("Content-Type", "application/json");
+      c.header("Content-Disposition", `attachment; filename="${collection}.json"`);
+      return c.body(JSON.stringify(res.documents, null, 2));
+    }
+    c.header("Content-Type", "text/csv");
+    c.header("Content-Disposition", `attachment; filename="${collection}.csv"`);
+    return c.body(docsToCsv(docColumns(res.documents), res.documents));
+  } catch (e: any) {
+    return c.json({ error: e.message }, 500);
   }
 }
 

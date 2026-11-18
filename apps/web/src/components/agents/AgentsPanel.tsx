@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { useAgentsStore } from "../../store/agents";
 import { useWorkspacesStore } from "../../store/workspaces";
 import { Button } from "@dbhub/ui/components/ui/button";
@@ -41,7 +42,7 @@ export default function AgentsPanel() {
       {token && (
         <Card className="mt-3 border-destructive">
           <CardContent className="pt-6">
-            <p className="text-sm font-medium text-destructive">⚠ Copy this token now — it will never be shown again.</p>
+            <p className="flex items-center gap-1.5 text-sm font-medium text-destructive"><TriangleAlert className="size-4 shrink-0" /> Copy this token now — it will never be shown again.</p>
             <code className="mt-2 block break-all rounded bg-muted p-2 text-xs">{token}</code>
             <Button variant="ghost" size="sm" className="mt-2" onClick={() => setToken(null)}>Dismiss</Button>
           </CardContent>
