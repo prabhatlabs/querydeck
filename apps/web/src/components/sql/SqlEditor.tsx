@@ -38,7 +38,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => runQuery()} disabled={running}>
           {running ? "Running..." : "Run"}
         </Button>

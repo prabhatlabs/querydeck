@@ -48,7 +48,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
 
   return (
     <div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Tabs value={mode} onValueChange={(v) => { setMode(v as "find" | "aggregate"); }}>
           <TabsList>
             <TabsTrigger value="find">Find</TabsTrigger>

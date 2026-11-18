@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { exportMongoUrl } from "../../lib/api";
 import { NoData, LimitSelect, SkeletonRows, ExportMenu } from "@dbhub/ui";
@@ -55,7 +56,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
         <h2 className="text-lg font-bold">{dbName}.{collection}</h2>
         <Badge variant="secondary">{total} docs</Badge>
         {described?.indexes && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <ExportMenu csvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")} jsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")} />
           <Tabs value={view} onValueChange={setView}>
             <TabsList>
@@ -77,21 +78,22 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           <Input id="dv-sort" value={sortText} onChange={(e) => setSortText(e.target.value)} placeholder='{"created_at":-1}' className="font-mono text-xs" />
         </div>
       </div>
-      <div className="mt-2 flex shrink-0 items-center gap-2">
+      <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2">
         <Button size="sm" onClick={applyJson}>Apply</Button>
         <div className="ml-auto flex items-center gap-2 text-sm">
           <LimitSelect value={pageSize} onValueChange={setLimit} />
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => { store.setFindParam({ skip: (page - 2) * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Prev</Button>
           <span>Page {page} / {pageCount}</span>
           <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => { store.setFindParam({ skip: page * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Next</Button>
+          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={() => { store.runFind(workspaceId, dbName, collection); store.fetchCount(workspaceId, dbName, collection); }}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
 
       {store.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
       </div>
 
-      <Tabs value={view} onValueChange={setView} className="mt-3 min-h-0 flex-1 overflow-auto">
-        <TabsContent value="docs">
+      <Tabs value={view} onValueChange={setView} className="mt-3 min-h-0 flex-1">
+        <TabsContent value="docs" className="min-h-0 overflow-auto">
           {store.status === "loading" ? (
             <SkeletonRows rows={4} className="space-y-3" />
           ) : store.status !== "error" && (
@@ -100,7 +102,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
               : <DocumentCards docs={docs} />
           )}
         </TabsContent>
-        <TabsContent value="json">
+        <TabsContent value="json" className="min-h-0 overflow-auto">
           {store.status === "loading" ? (
             <SkeletonRows rows={4} className="space-y-3" />
           ) : store.status !== "error" && (
@@ -110,16 +112,16 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
             </div>
           )}
         </TabsContent>
-        <TabsContent value="table">
+        <TabsContent value="table" className="flex min-h-0 flex-col">
           {store.status === "loading" ? (
             <SkeletonRows rows={4} className="space-y-3" />
           ) : store.status !== "error" && (
             <>
               {docs.length === 0 && <NoData message="No documents." />}
               {docs.length > 0 && (
-                <div className="overflow-auto border">
+                <div className="min-h-0 flex-1 overflow-auto border [&_[data-slot=table-container]]:overflow-visible">
                   <Table>
-                    <TableHeader><TableRow>{cols.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
+                    <TableHeader className="sticky top-0 z-10 bg-muted/50"><TableRow>{cols.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
                     <TableBody>
                       {docs.map((d, i) => <TableRow key={i}>{cols.map((c) => <TableCell key={c} className="max-w-xs truncate font-mono text-xs">{String((d as any)[c] ?? "NULL").slice(0, 120)}</TableCell>)}</TableRow>)}
                     </TableBody>

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../components/ui/button";
 
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-auto bg-background p-6 text-foreground">{children}</div>;
+  return <div className="h-full overflow-x-hidden overflow-y-auto bg-background p-6 text-foreground">{children}</div>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {

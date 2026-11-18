@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { NoData, LimitSelect, SkeletonTable, ExportMenu } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
@@ -61,7 +61,7 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         </div>
       </div>
 
-      <div className="mt-3 flex shrink-0 items-center gap-2">
+      <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2">
         <Select value={p.filterCol || "none"} onValueChange={setFilterCol}>
           <SelectTrigger className="w-44"><SelectValue placeholder="Filter column..." /></SelectTrigger>
           <SelectContent>
@@ -76,6 +76,7 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
           <Button variant="outline" size="sm" disabled={(data?.page ?? 1) <= 1} onClick={() => goPage((data?.page ?? 1) - 1)}>Prev</Button>
           <span>Page {data?.page ?? 1} / {data?.pageCount ?? 1}</span>
           <Button variant="outline" size="sm" disabled={(data?.page ?? 1) >= (data?.pageCount ?? 1)} onClick={() => goPage((data?.page ?? 1) + 1)}>Next</Button>
+          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={() => store.fetchData(workspaceId, schema, table)}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
       </div>
@@ -87,9 +88,9 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
       ) : rows.length === 0 ? (
         <div className="mt-3 min-h-0 flex-1"><NoData message="No rows" /></div>
       ) : (
-        <div className="mt-3 min-h-0 flex-1 overflow-auto border">
+        <div className="mt-3 min-h-0 flex-1 overflow-auto border [&_[data-slot=table-container]]:overflow-visible">
           <Table>
-            <TableHeader className="sticky top-0 z-10 bg-background">
+            <TableHeader className="sticky top-0 z-10 bg-muted/50">
               <TableRow>
                 {cols.map((c: string) => (
                   <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
