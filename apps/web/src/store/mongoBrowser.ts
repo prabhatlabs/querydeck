@@ -17,6 +17,7 @@ type MongoBrowserState = {
   status: MongoBrowserStatus;
   error: string | null;
   findParams: { filter: string; projection: string; sort: string; limit: number; skip: number };
+  setWorkspace: (id: string | null) => void;
   fetchDatabases: (w: string) => Promise<void>;
   fetchCollections: (w: string, db: string) => Promise<void>;
   fetchDescribe: (w: string, db: string, collection: string) => Promise<void>;
@@ -44,8 +45,43 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   error: null,
   findParams: { ...defaultFindParams },
 
+  setWorkspace: (id) => {
+    if (get().workspaceId === id) return;
+    set({
+      workspaceId: id,
+      databases: [],
+      collections: [],
+      currentDb: null,
+      currentCollection: null,
+      describe: null,
+      findResult: null,
+      countResult: null,
+      aggregateResult: null,
+      status: "idle",
+      error: null,
+      findParams: { ...defaultFindParams },
+    });
+  },
+
   fetchDatabases: async (w) => {
-    set({ status: "loading", error: null });
+    if (get().workspaceId !== w) {
+      set({
+        workspaceId: w,
+        databases: [],
+        collections: [],
+        currentDb: null,
+        currentCollection: null,
+        describe: null,
+        findResult: null,
+        countResult: null,
+        aggregateResult: null,
+        status: "loading",
+        error: null,
+        findParams: { ...defaultFindParams },
+      });
+    } else {
+      set({ status: "loading", error: null });
+    }
     try {
       const databases = (await api.mongoDatabases(w)) ?? [];
       set({ databases, status: "success" });
@@ -55,7 +91,22 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   },
 
   fetchCollections: async (w, db) => {
-    set({ status: "loading", error: null, currentDb: db });
+    if (get().workspaceId !== w || get().currentDb !== db) {
+      set({
+        workspaceId: w,
+        collections: [],
+        currentDb: db,
+        currentCollection: null,
+        describe: null,
+        findResult: null,
+        countResult: null,
+        aggregateResult: null,
+        status: "loading",
+        error: null,
+      });
+    } else {
+      set({ status: "loading", error: null, currentDb: db });
+    }
     try {
       const collections = (await api.mongoCollections(w, db)) ?? [];
       set({ collections, status: "success" });

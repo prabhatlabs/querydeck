@@ -48,6 +48,9 @@
   --color-background: var(--background);
   --color-engine-postgres: var(--engine-postgres);
   --color-engine-mongo: var(--engine-mongo);
+  --color-status-ok: var(--status-ok);
+  --color-status-connecting: var(--status-connecting);
+  --color-status-down: var(--status-down);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -92,6 +95,9 @@
   --sidebar-ring: oklch(0.709 0.01 56.259);
   --engine-postgres: oklch(0.55 0.22 250);
   --engine-mongo: oklch(0.55 0.18 150);
+  --status-ok: oklch(0.62 0.19 145);
+  --status-connecting: oklch(0.78 0.16 85);
+  --status-down: oklch(0.6 0.22 25);
 }
 
 .dark {
@@ -128,6 +134,9 @@
   --sidebar-ring: oklch(0.553 0.013 58.071);
   --engine-postgres: oklch(0.72 0.18 250);
   --engine-mongo: oklch(0.72 0.16 150);
+  --status-ok: oklch(0.7 0.19 145);
+  --status-connecting: oklch(0.82 0.16 85);
+  --status-down: oklch(0.7 0.2 25);
 }
 
 @layer base {

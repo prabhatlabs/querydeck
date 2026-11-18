@@ -31,9 +31,9 @@ function WorkspaceSwitcher() {
   const current = items.find((w) => w.id === currentId) ?? null;
 
   const handleSelect = (id: string) => {
-    // preserve the sub-path (data/table/docs/editor) if present
-    const rest = location.pathname.replace(/^\/workspaces\/[^/]+/, "");
-    navigate(`/workspaces/${id}${rest || ""}`);
+    // Switching workspaces changes the underlying DB, so always land on the
+    // generic data view instead of carrying over table/doc/editor routes.
+    navigate(`/workspaces/${id}/data`);
   };
 
   return status === "loading" && items.length === 0 ? (

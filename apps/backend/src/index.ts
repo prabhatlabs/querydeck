@@ -16,6 +16,21 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const PORT = Number(process.env.DBHUB_PORT ?? 3101);
+
+// The MongoDB driver emits noisy "connection <monitor> to ... closed" messages when an
+// idle monitor connection is torn down by the server. These are harmless and do not
+// affect operations, so suppress them instead of printing unhandled errors.
+function isMonitorClosedNoise(reason: unknown): boolean {
+  return /connection <monitor> to .* closed/i.test(String(reason ?? ""));
+}
+process.on("unhandledRejection", (reason) => {
+  if (isMonitorClosedNoise(reason)) return;
+  console.error("[dbhub] unhandled rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  if (isMonitorClosedNoise(err)) return;
+  console.error("[dbhub] uncaught exception:", err && (err as Error).stack ? (err as Error).stack : err);
+});
 const HOST = process.env.DBHUB_HOST ?? "127.0.0.1";
 const db = openDb();
 const app = new Hono();

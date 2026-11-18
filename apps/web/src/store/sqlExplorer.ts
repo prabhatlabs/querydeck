@@ -44,10 +44,43 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   error: null,
   pageParams: { ...defaultPageParams },
 
-  setWorkspace: (id) => set({ workspaceId: id }),
+  setWorkspace: (id) => {
+    if (get().workspaceId === id) return;
+    set({
+      workspaceId: id,
+      schemas: [],
+      tables: [],
+      tablesBySchema: {},
+      currentSchema: null,
+      currentTable: null,
+      describe: null,
+      page: null,
+      queryResult: null,
+      status: "idle",
+      error: null,
+      pageParams: { ...defaultPageParams },
+    });
+  },
 
   fetchSchemas: async (w) => {
-    set({ status: "loading", error: null });
+    if (get().workspaceId !== w) {
+      set({
+        workspaceId: w,
+        schemas: [],
+        tables: [],
+        tablesBySchema: {},
+        currentSchema: null,
+        currentTable: null,
+        describe: null,
+        page: null,
+        queryResult: null,
+        status: "loading",
+        error: null,
+        pageParams: { ...defaultPageParams },
+      });
+    } else {
+      set({ status: "loading", error: null });
+    }
     try {
       const schemas = (await api.schemas(w)) ?? [];
       set({ schemas, status: "success" });
@@ -57,7 +90,24 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   fetchTables: async (w, schema) => {
-    set({ status: "loading", error: null, currentSchema: schema ?? null });
+    if (get().workspaceId !== w) {
+      set({
+        workspaceId: w,
+        schemas: [],
+        tables: [],
+        tablesBySchema: {},
+        currentSchema: schema ?? null,
+        currentTable: null,
+        describe: null,
+        page: null,
+        queryResult: null,
+        status: "loading",
+        error: null,
+        pageParams: { ...defaultPageParams },
+      });
+    } else {
+      set({ status: "loading", error: null, currentSchema: schema ?? null });
+    }
     try {
       const tables = (await api.tables(w, schema)) ?? [];
       set({ tables, status: "success" });
@@ -67,6 +117,22 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   fetchTablesFor: async (w, schema) => {
+    if (get().workspaceId !== w) {
+      set({
+        workspaceId: w,
+        schemas: [],
+        tables: [],
+        tablesBySchema: {},
+        currentSchema: null,
+        currentTable: null,
+        describe: null,
+        page: null,
+        queryResult: null,
+        status: "idle",
+        error: null,
+        pageParams: { ...defaultPageParams },
+      });
+    }
     try {
       const tables = (await api.tables(w, schema)) ?? [];
       set({ tablesBySchema: { ...get().tablesBySchema, [schema]: tables } });

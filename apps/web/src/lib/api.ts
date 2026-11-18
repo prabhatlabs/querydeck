@@ -28,6 +28,8 @@ export const api = {
   deleteWorkspace: (id: string) => req<{ deleted: boolean }>(`/api/workspaces/${id}`, { method: "DELETE" }),
   testWorkspace: (id: string, connectionUri?: string, ssl?: SslMode) =>
     req<WorkspaceTestResult>(`/api/workspaces/${id}/test`, { method: "POST", body: JSON.stringify({ connectionUri, ssl }) }),
+  pingWorkspace: (id: string) =>
+    req<WorkspaceTestResult>(`/api/workspaces/${id}/ping`, { method: "POST", body: JSON.stringify({}) }),
 
   // sql
   schemas: (w: string) => req<SchemaRow[]>(`/api/sql/schemas?workspace=${w}`),

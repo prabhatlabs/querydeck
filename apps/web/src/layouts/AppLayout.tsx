@@ -10,6 +10,7 @@ import {
   SidebarTrigger,
 } from "@dbhub/ui/components/ui/sidebar";
 import { AppSidebar } from "./components/AppSidebar";
+import ConnectionStatus from "../components/common/ConnectionStatus";
 
 export function AppLayout() {
   return (
@@ -35,6 +36,7 @@ export function AppWithSidebarLayout() {
         <SidebarInset className="min-h-dvh h-full [--top-navbar-height:--spacing(12)]">
           <header className="flex h-(--top-navbar-height) items-center gap-2 border-b px-4">
             <SidebarTrigger />
+            <ConnectionStatus />
           </header>
           <main className="max-w-360 w-full overflow-hidden min-h-[calc(100dvh-var(--top-navbar-height))] mx-auto">
             <Outlet />

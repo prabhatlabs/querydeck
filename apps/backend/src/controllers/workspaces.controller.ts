@@ -6,7 +6,7 @@ import {
   getConnectionUri, redactUri,
 } from "@dbhub/core";
 import { testPgConnection } from "@dbhub/sql";
-import { testMongoConnection } from "@dbhub/mongo";
+import { testMongoConnection, pingMongoConnection } from "@dbhub/mongo";
 import { CreateWorkspaceSchema, UpdateWorkspaceSchema } from "@dbhub/types/zod";
 import type { SslMode } from "@dbhub/types";
 
@@ -61,5 +61,17 @@ export async function testWorkspaceHandler(c: Context) {
     ? await testPgConnection(uri, { ssl: mode as any })
     : await testMongoConnection(uri, { tls: mode === "require" });
   logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: w.id, operation: `test_connection:${redactUri(uri)}`, policy_decision: "n/a", status: result.ok ? "success" : "failure", summary: result.ok ? "ok" : (result.error ?? "failed") });
+  return c.json(result);
+}
+
+export async function pingWorkspaceHandler(c: Context) {
+  const w = getWorkspace(db, c.req.param("id")!);
+  if (!w) return c.json({ error: "workspace_not_found" }, 404);
+  const uri = getConnectionUri(db, w.id);
+  if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
+  const ssl = w.ssl_mode as SslMode;
+  const result = w.engine === "postgres"
+    ? await testPgConnection(uri, { ssl: ssl as any })
+    : await pingMongoConnection(w.id, uri);
   return c.json(result);
 }
