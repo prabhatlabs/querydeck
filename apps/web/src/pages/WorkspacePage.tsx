@@ -56,7 +56,7 @@ export default function WorkspacePage() {
     <div className="flex min-h-[calc(100dvh-var(--top-navbar-height))] h-full bg-background text-foreground">
       <aside className="w-64 h-[calc(100dvh-var(--top-navbar-height))] shrink-0 overflow-y-auto border-r p-2">
         <div className="mb-2 px-2">
-          <div className="flex items-center">
+          <div className="flex items-center gap-1">
             <p className="font-medium">{ws.name}</p>
             <EngineBadge engine={ws.engine} />
           </div>
@@ -82,7 +82,7 @@ export default function WorkspacePage() {
             </NavLink>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon"><MoreHorizontal className="size-4" /></Button>
+                <Button variant="outline" size="icon"><MoreHorizontal className="size-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>Edit</DropdownMenuItem>
