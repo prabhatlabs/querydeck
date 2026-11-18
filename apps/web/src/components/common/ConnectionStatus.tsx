@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useWorkspacesStore } from "../../store/workspaces";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@dbhub/ui/components/ui/tooltip";
 
 type Status = "ok" | "down" | "checking" | "idle";
 
@@ -19,6 +20,25 @@ function statusTitle(s: Status): string {
   return "Not applicable";
 }
 
+function StatusChip({ label, status, addr }: { label: string; status: Status; addr: string | null }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger className="flex flex-col border bg-muted/50 px-1 py-0.5 text-left">
+        <span className="flex items-center gap-1">
+          <span className={`size-1.5 rounded-full ${dotColor(status)}`} />
+          <span className="text-[10px] leading-2.5">{label}</span>
+        </span>
+        <span className="max-w-40 truncate pl-2.5 text-[8px] leading-2.5 opacity-50">
+          {addr ?? "—"}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {`${label}: ${statusTitle(status)}${addr ? ` · ${addr}` : ""}`}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export default function ConnectionStatus() {
   const { id } = useParams<{ id: string }>();
   const ws = useWorkspacesStore((s) => s.items.find((w) => w.id === id));
@@ -33,21 +53,19 @@ export default function ConnectionStatus() {
     let cancelled = false;
     const check = async () => {
       try {
-        const r = await fetch("/health");
-        const data = (await r.json().catch(() => null)) as { address?: string } | null;
+        const h = await api.health();
         if (!cancelled) {
-          setBackend(r.ok ? "ok" : "down");
-          setBackendAddr(data?.address ?? null);
+          setBackend(h.ok ? "ok" : "down");
+          setBackendAddr(h.address ?? null);
         }
       } catch {
         if (!cancelled) setBackend("down");
       }
       try {
-        const r = await fetch("/mcp-health");
-        const data = (await r.json().catch(() => null)) as { url?: string } | null;
+        const h = await api.mcpHealth();
         if (!cancelled) {
-          setMcp(r.ok ? "ok" : "down");
-          setMcpAddr(data?.url ?? null);
+          setMcp(h.ok ? "ok" : "down");
+          setMcpAddr(h.url ?? null);
         }
       } catch {
         if (!cancelled) setMcp("down");
@@ -79,25 +97,13 @@ export default function ConnectionStatus() {
     return () => { cancelled = true; clearInterval(t); };
   }, [id]);
 
-  const badge = (label: string, s: Status, addr: string | null) => (
-    <div className={`flex flex-col px-1 py-0.5 border bg-muted/50`} title={`${label}: ${statusTitle(s)}${addr ? ` · ${addr}` : ""}`}>
-      <div className="flex gap-1 items-center">
-        <span className={`size-1.5 rounded-full ${dotColor(s)}`} />
-        <span className="text-[10px] leading-2.5">
-          {label}
-        </span>
-      </div>
-      <span className="pl-2.5 opacity-50 text-[8px] leading-2.5 max-w-40 truncate">
-        {addr ?? "—"}
-      </span>
-    </div>
-  );
-
   return (
-    <div className="ml-auto flex items-center gap-2">
-      {badge("Backend", backend, backendAddr)}
-      {badge("MCP", mcp, mcpAddr)}
-      {id && badge(`DB${ws ? ` · ${ws.name}` : ""}`, db, dbHost)}
-    </div>
+    <TooltipProvider>
+      <div className="ml-auto flex items-center gap-2">
+        <StatusChip label="Backend" status={backend} addr={backendAddr} />
+        <StatusChip label="MCP" status={mcp} addr={mcpAddr} />
+        {id && <StatusChip label={`DB${ws ? ` · ${ws.name}` : ""}`} status={db} addr={dbHost} />}
+      </div>
+    </TooltipProvider>
   );
 }

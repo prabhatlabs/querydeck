@@ -1,9 +1,12 @@
 import { useOutletContext, useParams } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import DataViewer from "../components/sql/DataViewer";
 import DocumentViewer from "../components/mongo/DocumentViewer";
 import SqlEditor from "../components/sql/SqlEditor";
 import MongoEditor from "../components/mongo/MongoEditor";
 import { exportUrl, type Workspace } from "../lib/api";
+import { useMongoBrowserStore } from "../store/mongoBrowser";
+import { useWorkspacesStore } from "../store/workspaces";
 
 interface Ctx { workspace: Workspace }
 
@@ -25,8 +28,21 @@ export function MongoDataPage() {
 
 export function EditorPage() {
   const { workspace } = useOutletContext<Ctx>();
-  const { db, collection } = useParams<{ db: string; collection: string }>();
+  const { db, collection } = useParams<{ db?: string; collection?: string }>();
+  const sel = useMongoBrowserStore(useShallow((s) => ({ db: s.currentDb, collection: s.currentCollection })));
   if (workspace.engine === "postgres") return <SqlEditor workspaceId={workspace.id} />;
-  if (!db || !collection) return <p className="text-sm text-muted-foreground">Pick a collection first, then open the JSON editor.</p>;
-  return <MongoEditor workspaceId={workspace.id} dbName={decodeURIComponent(db)} collection={decodeURIComponent(collection)} />;
+  // Route params win; fall back to the explorer's current selection.
+  const d = db ? decodeURIComponent(db) : sel.db;
+  const c = collection ? decodeURIComponent(collection) : sel.collection;
+  if (!d || !c) return <p className="text-sm text-muted-foreground">Pick a collection first, then open the JSON editor.</p>;
+  return <MongoEditor workspaceId={workspace.id} dbName={d} collection={c} />;
+}
+
+export function WorkspaceDefault() {
+  const { id } = useParams<{ id: string }>();
+  const ws = useWorkspacesStore((s) => s.items.find((w) => w.id === id));
+  const message = ws?.engine === "mongodb"
+    ? "Pick a collection in the explorer to view documents. Use the button above to switch between Documents and the JSON Editor."
+    : "Pick a table in the explorer to view its data. Use the button above to switch between Data and the SQL Editor.";
+  return <p className="text-sm text-muted-foreground">{message}</p>;
 }

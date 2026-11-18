@@ -1,50 +1,120 @@
 // Mongo policy validation (§8.4). Structured JSON only — a string value is data,
-// never executed as code. We scan *keys* for banned operators/stages.
-import { BLOCKED_STAGES } from "../connection/client.js";
+// never executed as code. We scan *keys* for banned operators/stages, with a depth
+// cap so hostile nesting fails as a clean 400 instead of a RangeError 500.
+//
+// Blocked stages include write-capable ($out/$merge), server-side JS ($where/
+// $function/$accumulator), CROSS-COLLECTION reads ($lookup/$unionWith/$graphLookup —
+// policy is evaluated against the target collection only, so these would escape it)
+// and metadata/admin stages ($collStats/$indexStats/$currentOp/…).
+import { DbhubError } from "@dbhub/core";
 
-export interface StageCheck { ok: boolean; reason?: string }
+export const BLOCKED_STAGES = new Set([
+  "$out", "$merge", "$where", "$function", "$accumulator",
+  "$lookup", "$unionWith", "$graphLookup",
+  "$collStats", "$indexStats", "$planCacheStats", "$listLocalSessions", "$listSessions",
+  "$currentOp", "$changeStream", "$listSampledQueries",
+]);
 
-export function validatePipeline(pipeline: Record<string, unknown>[]): StageCheck {
-  if (!Array.isArray(pipeline)) return { ok: false, reason: "pipeline must be an array of stage objects" };
-  for (const stage of pipeline) {
-    if (!stage || typeof stage !== "object") return { ok: false, reason: "pipeline stage must be an object" };
-    const keys = Object.keys(stage);
-    if (keys.length !== 1) return { ok: false, reason: "pipeline stage must have exactly one operator" };
-    const op = keys[0]!;
-    if (BLOCKED_STAGES.has(op)) return { ok: false, reason: `aggregation stage ${op} is blocked (write-capable or server-side JS)` };
-    // Deep scan: $where / $function / $accumulator anywhere nested is blocked.
-    const hit = findBanned(stage as any, BLOCKED_STAGES);
-    if (hit) return { ok: false, reason: `banned operator ${hit} in pipeline` };
+const JS_OPS = new Set(["$where", "$function", "$accumulator"]);
+
+const UPDATE_OPS = new Set([
+  "$set", "$unset", "$inc", "$mul", "$min", "$max", "$currentDate", "$rename",
+  "$setOnInsert", "$push", "$pull", "$pullAll", "$addToSet", "$pop", "$bit",
+]);
+
+const MAX_DEPTH = 64;
+
+function findBanned(value: unknown, banned: Set<string>, depth = 0): string | null {
+  if (depth > MAX_DEPTH) {
+    throw DbhubError.blocked("query JSON is nested too deeply", "MONGO_QUERY_TOO_DEEP", 400);
   }
-  return { ok: true };
-}
-
-export function validateFilter(filter: Record<string, unknown>): StageCheck {
-  if (!filter || typeof filter !== "object" || Array.isArray(filter)) return { ok: false, reason: "filter must be a JSON object" };
-  const hit = findBanned(filter as any, new Set(["$where", "$function", "$accumulator"]));
-  if (hit) return { ok: false, reason: `filter operator ${hit} is blocked (server-side JS)` };
-  // $expr can embed $function — scan inside it too.
-  const hit2 = findBanned(filter as any, new Set(["$function"]));
-  if (hit2) return { ok: false, reason: `filter operator ${hit2} is blocked` };
-  return { ok: true };
-}
-
-export function isBroadFilter(filter: Record<string, unknown>): boolean {
-  // Empty filter matches everything — bulk update/delete with it is a foot-gun (§8.4).
-  return Object.keys(filter).length === 0;
-}
-
-function findBanned(value: unknown, banned: Set<string>): string | null {
   if (Array.isArray(value)) {
-    for (const v of value) { const h = findBanned(v, banned); if (h) return h; }
+    for (const v of value) {
+      const h = findBanned(v, banned, depth + 1);
+      if (h) return h;
+    }
     return null;
   }
   if (value && typeof value === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (banned.has(k)) return k;
-      const h = findBanned(v, banned);
+      const h = findBanned(v, banned, depth + 1);
       if (h) return h;
     }
   }
   return null;
+}
+
+export function validateFilter(filter: Record<string, unknown>): void {
+  if (!filter || typeof filter !== "object" || Array.isArray(filter)) {
+    throw DbhubError.blocked("filter must be a JSON object", "MONGO_FILTER_BLOCKED", 400);
+  }
+  const hit = findBanned(filter, JS_OPS);
+  if (hit) throw DbhubError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
+}
+
+export function validatePipeline(pipeline: Record<string, unknown>[]): void {
+  if (!Array.isArray(pipeline)) {
+    throw DbhubError.blocked("pipeline must be an array of stage objects", "MONGO_PIPELINE_BLOCKED", 400);
+  }
+  for (const stage of pipeline) {
+    if (!stage || typeof stage !== "object" || Array.isArray(stage)) {
+      throw DbhubError.blocked("pipeline stage must be an object", "MONGO_PIPELINE_BLOCKED", 400);
+    }
+    const keys = Object.keys(stage);
+    if (keys.length !== 1) {
+      throw DbhubError.blocked("pipeline stage must have exactly one operator", "MONGO_PIPELINE_BLOCKED", 400);
+    }
+    const op = keys[0]!;
+    if (BLOCKED_STAGES.has(op)) {
+      throw DbhubError.blocked(`aggregation stage ${op} is blocked (write-capable, server-side JS, cross-collection or metadata)`, "MONGO_PIPELINE_BLOCKED", 400);
+    }
+    const hit = findBanned(stage, JS_OPS);
+    if (hit) throw DbhubError.blocked(`banned operator ${hit} in pipeline`, "MONGO_PIPELINE_BLOCKED", 400);
+  }
+}
+
+/**
+ * Updates may be operator objects OR (MongoDB 4.2+) aggregation pipelines — a
+ * pipeline update like [{$set:{x:{$function:…}}}] would otherwise smuggle server-side
+ * JS past the filter-only validation. Both forms are validated here.
+ */
+export function validateUpdate(update: unknown): void {
+  if (Array.isArray(update)) {
+    validatePipeline(update as Record<string, unknown>[]);
+    return;
+  }
+  if (!update || typeof update !== "object") {
+    throw DbhubError.blocked("update must be a JSON object or an aggregation pipeline", "MONGO_UPDATE_BLOCKED", 400);
+  }
+  const keys = Object.keys(update as Record<string, unknown>);
+  if (keys.length === 0) {
+    throw DbhubError.blocked("update must not be empty", "MONGO_UPDATE_BLOCKED", 400);
+  }
+  const dollarKeys = keys.filter((k) => k.startsWith("$"));
+  if (dollarKeys.length > 0) {
+    if (dollarKeys.length !== keys.length) {
+      throw DbhubError.blocked("update cannot mix $-operators and plain fields", "MONGO_UPDATE_BLOCKED", 400);
+    }
+    for (const k of dollarKeys) {
+      if (!UPDATE_OPS.has(k)) {
+        throw DbhubError.blocked(`update operator ${k} is not allowed`, "MONGO_UPDATE_BLOCKED", 400);
+      }
+    }
+  }
+  const hit = findBanned(update, JS_OPS);
+  if (hit) throw DbhubError.blocked(`banned operator ${hit} in update`, "MONGO_UPDATE_BLOCKED", 400);
+}
+
+export function validateDocument(document: unknown): void {
+  if (!document || typeof document !== "object" || Array.isArray(document)) {
+    throw DbhubError.blocked("document must be a JSON object", "MONGO_DOCUMENT_BLOCKED", 400);
+  }
+  const hit = findBanned(document, JS_OPS);
+  if (hit) throw DbhubError.blocked(`banned operator ${hit} in document`, "MONGO_DOCUMENT_BLOCKED", 400);
+}
+
+export function isBroadFilter(filter: Record<string, unknown>): boolean {
+  // Empty filter matches everything — bulk update/delete with it is a foot-gun (§8.4).
+  return Object.keys(filter).length === 0;
 }

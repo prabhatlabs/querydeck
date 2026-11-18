@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import { useAgentsStore } from "../../store/agents";
 import { useWorkspacesStore } from "../../store/workspaces";
+import { EngineBadge } from "../EngineBadge";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
 import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
@@ -11,28 +14,44 @@ import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
 import { Textarea } from "@dbhub/ui/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
+import type { AgentPublic, AgentPolicy, Engine, MongoOperation, SqlOperation, WorkspacePublic } from "@dbhub/types";
+import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@dbhub/types";
+import { SqlPolicySchema, MongoPolicySchema } from "@dbhub/types/zod";
+
+const SQL_OPS: SqlOperation[] = ["read", "insert", "update", "delete", "ddl"];
+const MONGO_OPS: MongoOperation[] = ["find", "aggregate", "insert", "update", "delete"];
+
+const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 export default function AgentsPanel() {
-  const agentsStore = useAgentsStore();
-  const wsStore = useWorkspacesStore();
-  const agents = agentsStore.items;
-  const workspaces = wsStore.items;
+  const { agents, status, error, fetch, create } = useAgentsStore(useShallow((s) => ({
+    agents: s.items, status: s.status, error: s.error, fetch: s.fetch, create: s.create,
+  })));
+  const { workspaces, wsStatus, fetchWorkspaces } = useWorkspacesStore(useShallow((s) => ({
+    workspaces: s.items, wsStatus: s.status, fetchWorkspaces: s.fetch,
+  })));
   const [name, setName] = useState("");
   const [bound, setBound] = useState<string[]>([]);
   const [token, setToken] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  if (agentsStore.status === "idle") agentsStore.fetch();
-  if (wsStore.status === "idle") wsStore.fetch();
+  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
+  useEffect(() => { if (wsStatus === "idle") fetchWorkspaces(); }, [wsStatus, fetchWorkspaces]);
 
   const createAgent = async () => {
+    setCreating(true);
     try {
-      const res = await agentsStore.create(name, bound);
+      const res = await create(name, bound);
       setToken(res.token); setName(""); setBound([]);
-    } catch (e) { /* surfaced via store.error */ }
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to create agent"));
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const selectedAgent = agents?.find((a) => a.id === selected);
+  const selectedAgent = agents.find((a) => a.id === selected);
 
   return (
     <div>
@@ -60,18 +79,18 @@ export default function AgentsPanel() {
             <div className="space-y-2">
               <Label>Bound workspaces</Label>
               <div className="max-h-32 space-y-1 overflow-auto">
-                {workspaces?.map((w: any) => (
+                {workspaces.map((w) => (
                   <div key={w.id} className="flex items-center gap-2 text-sm">
-                    <Checkbox id={`ws-${w.id}`} checked={bound.includes(w.id)} onCheckedChange={(c) => setBound(c ? [...bound, w.id] : bound.filter((x) => x !== w.id))} />
+                    <Checkbox id={`ws-${w.id}`} checked={bound.includes(w.id)} onCheckedChange={(c) => setBound(c === true ? [...bound, w.id] : bound.filter((x) => x !== w.id))} />
                     <Label htmlFor={`ws-${w.id}`}>{w.name} ({w.engine})</Label>
                   </div>
                 ))}
               </div>
             </div>
-            <Button disabled={agentsStore.status === "loading" || !name} onClick={createAgent}>
-              {agentsStore.status === "loading" ? "Creating..." : "Create + issue token"}
+            <Button disabled={creating || !name} onClick={createAgent}>
+              {creating ? "Creating..." : "Create + issue token"}
             </Button>
-            {agentsStore.error && <p className="text-sm text-destructive">{agentsStore.error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
           </CardContent>
         </Card>
 
@@ -81,7 +100,7 @@ export default function AgentsPanel() {
             <Table>
               <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Workspaces</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
               <TableBody>
-                {agents?.map((a) => (
+                {agents.map((a) => (
                   <TableRow key={a.id} className={selected === a.id ? "bg-accent" : ""}>
                     <TableCell><Button variant="ghost" size="sm" onClick={() => setSelected(a.id)}>{a.name} {a.revoked && <Badge variant="destructive" className="ml-1">revoked</Badge>}</Button></TableCell>
                     <TableCell>{a.workspaceIds.length}</TableCell>
@@ -90,54 +109,224 @@ export default function AgentsPanel() {
                 ))}
               </TableBody>
             </Table>
-            {agents?.length === 0 && <p className="text-sm text-muted-foreground">No agents yet.</p>}
+            {agents.length === 0 && <p className="text-sm text-muted-foreground">No agents yet.</p>}
           </CardContent>
         </Card>
       </div>
 
-      {selectedAgent && <AgentDetail agentId={selectedAgent.id} workspaces={(workspaces ?? []) as any[]} />}
+      {selectedAgent && <AgentDetail agent={selectedAgent} workspaces={workspaces} />}
     </div>
   );
 }
 
 function RevokeButton({ id }: { id: string }) {
-  const agentsStore = useAgentsStore();
-  return <Button variant="outline" size="sm" onClick={() => agentsStore.revoke(id)} disabled={agentsStore.status === "loading"}>Revoke</Button>;
+  const revoke = useAgentsStore((s) => s.revoke);
+  const [pending, setPending] = useState(false);
+  return (
+    <Button variant="outline" size="sm" disabled={pending} onClick={async () => {
+      setPending(true);
+      try {
+        await revoke(id);
+        toast.success("Agent revoked");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to revoke agent"));
+      } finally {
+        setPending(false);
+      }
+    }}>Revoke</Button>
+  );
 }
 
-function AgentDetail({ agentId, workspaces }: { agentId: string; workspaces: any[] }) {
-  const agentsStore = useAgentsStore();
-  const perms = agentsStore.permissions[agentId];
-  const policies = agentsStore.policies[agentId];
+function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: WorkspacePublic[] }) {
+  const agentId = agent.id;
+  const { perms, policies, loadError, loadPermissions, loadPolicies, setPolicy } = useAgentsStore(useShallow((s) => ({
+    perms: s.permissions[agentId], policies: s.policies[agentId], loadError: s.error,
+    loadPermissions: s.loadPermissions, loadPolicies: s.loadPolicies, setPolicy: s.setPolicy,
+  })));
+
+  const boundWorkspaces = workspaces.filter((w) => agent.workspaceIds.includes(w.id));
   const [wsId, setWsId] = useState("");
-  const [policyText, setPolicyText] = useState("");
+  const selectedWs = boundWorkspaces.find((w) => w.id === wsId);
+  const engine: Engine | null = selectedWs?.engine ?? null;
 
-  if (!perms) agentsStore.loadPermissions(agentId);
-  if (!policies) agentsStore.loadPolicies(agentId);
+  const [policy, setPolicyState] = useState<AgentPolicy | null>(null);
+  const [advanced, setAdvanced] = useState(false);
+  const [jsonText, setJsonText] = useState("");
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [issues, setIssues] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fromJson = useRef(false);
 
-  const save = async () => {
-    try { await agentsStore.setPolicy(agentId, wsId, JSON.parse(policyText)); }
-    catch (e) { /* ignore */ }
-  };
+  // Store loading guards make these safe under concurrent renders / StrictMode.
+  useEffect(() => {
+    loadPermissions(agentId);
+    loadPolicies(agentId);
+  }, [agentId, loadPermissions, loadPolicies]);
+
+  // Load the selected workspace's current policy into the form (defaults when unset).
+  useEffect(() => {
+    if (!wsId || !engine) { setPolicyState(null); return; }
+    const current = policies?.find((p) => p.workspaceId === wsId)?.policy;
+    const base = current ?? (engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY);
+    const clone = structuredClone(base);
+    setPolicyState(clone);
+    setJsonText(JSON.stringify(clone, null, 2));
+    setJsonError(null);
+    setIssues(null);
+  }, [wsId, engine, policies]);
+
+  // Keep the Advanced JSON textarea in sync with form edits (but not while typing JSON).
+  useEffect(() => {
+    if (fromJson.current) { fromJson.current = false; return; }
+    if (advanced && policy) setJsonText(JSON.stringify(policy, null, 2));
+  }, [policy, advanced]);
+
+  const ops: string[] = engine === "postgres" ? SQL_OPS : engine === "mongodb" ? MONGO_OPS : [];
+  const operations = policy?.operations as Record<string, boolean> | undefined;
+  const limits = policy?.limits as Record<string, number> | undefined;
+  const rowsKey = engine === "postgres" ? "maxRows" : "maxDocs";
+
+  function setOperation(op: string, value: boolean) {
+    setPolicyState((prev) => prev ? ({ ...prev, operations: { ...prev.operations, [op]: value } } as AgentPolicy) : prev);
+    setIssues(null);
+  }
+  function setLimit(key: string, value: number) {
+    setPolicyState((prev) => prev ? ({ ...prev, limits: { ...prev.limits, [key]: value } } as AgentPolicy) : prev);
+    setIssues(null);
+  }
+
+  function onJsonChange(text: string) {
+    setJsonText(text);
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        setJsonError("Policy must be a JSON object");
+        return;
+      }
+      fromJson.current = true;
+      setPolicyState(parsed as AgentPolicy);
+      setJsonError(null);
+      setIssues(null);
+    } catch (err) {
+      setJsonError(errorMessage(err, "Invalid JSON"));
+    }
+  }
+
+  async function save() {
+    if (!wsId || !engine || !policy) return;
+    const schema = engine === "postgres" ? SqlPolicySchema : MongoPolicySchema;
+    const parsed = schema.safeParse(policy);
+    if (!parsed.success) {
+      setIssues(parsed.error.issues.map((i) => `${i.path.join(".") || "policy"}: ${i.message}`));
+      return;
+    }
+    setSaving(true);
+    try {
+      await setPolicy(agentId, wsId, parsed.data);
+      toast.success("Policy saved");
+      setIssues(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to save policy"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <Card className="mt-4">
-      <CardHeader><CardTitle>Effective permissions — {agentId}</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Effective permissions — {agent.name}</CardTitle></CardHeader>
       <CardContent>
-        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(perms, null, 2)}</pre>
-        <div className="mt-3 grid gap-2 md:grid-cols-2">
-          <Select value={wsId} onValueChange={setWsId}>
-            <SelectTrigger><SelectValue placeholder="Workspace..." /></SelectTrigger>
-            <SelectContent>
-              {workspaces.map((w: any) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Textarea value={policyText} onChange={(e) => setPolicyText(e.target.value)}
-            placeholder='{"operations":{"read":true,"insert":false,"update":false,"delete":false,"ddl":false},"limits":{"maxRows":1000,"maxBytes":5000000,"timeoutMs":30000}}'
-            className="font-mono text-xs" rows={4} />
+        {loadError && <p className="mb-2 text-sm text-destructive">{loadError}</p>}
+        {perms ? (
+          <div className="space-y-2">
+            {perms.workspaces.map(({ workspace, policy: p }, i) => (
+              <div key={workspace?.id ?? i} className="flex flex-wrap items-center gap-2 border p-2 text-sm">
+                <span className="font-medium">{workspace?.name ?? "Deleted workspace"}</span>
+                {workspace && <EngineBadge engine={workspace.engine} />}
+                {p ? (
+                  <>
+                    {Object.entries(p.operations).filter(([, enabled]) => enabled).map(([op]) => (
+                      <Badge key={op} variant="secondary">{op}</Badge>
+                    ))}
+                    <span className="text-xs text-muted-foreground">
+                      limits: {"maxRows" in p.limits ? `maxRows ${p.limits.maxRows}` : `maxDocs ${p.limits.maxDocs}`} · maxBytes {p.limits.maxBytes} · timeout {p.limits.timeoutMs}ms
+                    </span>
+                  </>
+                ) : (
+                  <Badge variant="outline">no policy — default deny</Badge>
+                )}
+              </div>
+            ))}
+            {perms.workspaces.length === 0 && <p className="text-sm text-muted-foreground">No bound workspaces.</p>}
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">Raw JSON</summary>
+              <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{JSON.stringify(perms, null, 2)}</pre>
+            </details>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Loading permissions…</p>
+        )}
+
+        <div className="mt-4 space-y-3 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="shrink-0">Edit policy for</Label>
+            <Select value={wsId} onValueChange={setWsId}>
+              <SelectTrigger className="w-56"><SelectValue placeholder="Workspace..." /></SelectTrigger>
+              <SelectContent>
+                {boundWorkspaces.map((w) => <SelectItem key={w.id} value={w.id}>{w.name} ({w.engine})</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {selectedWs && <EngineBadge engine={selectedWs.engine} />}
+            <Button variant={advanced ? "default" : "outline"} size="sm" className="ml-auto" onClick={() => setAdvanced(!advanced)}>
+              Advanced JSON
+            </Button>
+          </div>
+
+          {policy && engine && !advanced && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-4">
+                {ops.map((op) => (
+                  <div key={op} className="flex items-center gap-2 text-sm">
+                    <Checkbox id={`op-${op}`} checked={operations?.[op] ?? false} onCheckedChange={(c) => setOperation(op, c === true)} />
+                    <Label htmlFor={`op-${op}`}>{op}</Label>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label htmlFor="lim-rows">{rowsKey}</Label>
+                  <Input id="lim-rows" type="number" min={1} value={limits?.[rowsKey] ?? 0} onChange={(e) => setLimit(rowsKey, Number(e.target.value))} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="lim-bytes">maxBytes</Label>
+                  <Input id="lim-bytes" type="number" min={1} value={limits?.maxBytes ?? 0} onChange={(e) => setLimit("maxBytes", Number(e.target.value))} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="lim-timeout">timeoutMs</Label>
+                  <Input id="lim-timeout" type="number" min={1} value={limits?.timeoutMs ?? 0} onChange={(e) => setLimit("timeoutMs", Number(e.target.value))} />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {policy && advanced && (
+            <div className="space-y-1">
+              <Textarea value={jsonText} onChange={(e) => onJsonChange(e.target.value)} className="font-mono text-xs" rows={8} />
+              {jsonError && <p className="text-xs text-destructive">{jsonError}</p>}
+            </div>
+          )}
+
+          {issues && issues.length > 0 && (
+            <ul className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+              {issues.map((issue, i) => <li key={i}>{issue}</li>)}
+            </ul>
+          )}
+
+          <Button disabled={!wsId || !policy || saving || !!jsonError} onClick={save}>
+            {saving ? "Saving..." : "Save policy"}
+          </Button>
+          <p className="text-xs text-muted-foreground">More specific scopes (table/collection) override workspace rules — edit them via Advanced JSON. Validated server-side before storage.</p>
         </div>
-        <Button disabled={!wsId || !policyText} className="mt-2" onClick={save}>Save policy</Button>
-        <p className="mt-2 text-xs text-muted-foreground">More specific scopes (table/collection) override workspace rules — see docs/SECURITY.md.</p>
       </CardContent>
     </Card>
   );

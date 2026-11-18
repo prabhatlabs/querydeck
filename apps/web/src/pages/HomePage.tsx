@@ -1,54 +1,24 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
+import { useWorkspaceActions } from "../hooks/use-workspace-actions";
 import { Button } from "@dbhub/ui/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
+import { Card, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { EngineBadge } from "../components/EngineBadge";
 import { MoreHorizontal } from "lucide-react";
 import { Page, PageHeader, EmptyState, LoadingState } from "@dbhub/ui";
-import type { WorkspacePublic } from "@dbhub/types";
 
 export default function HomePage() {
-  const wsStore = useWorkspacesStore();
+  const { workspaces, status, fetch } = useWorkspacesStore(useShallow((s) => ({ workspaces: s.items, status: s.status, fetch: s.fetch })));
   const open = useDialogStore((s) => s.open);
-  const close = useDialogStore((s) => s.close);
+  const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
 
-  if (wsStore.status === "idle") wsStore.fetch();
+  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
 
-  function deleteWorkspace(id: string, name: string) {
-    open("confirm", {
-      title: `Delete workspace "${name}"?`,
-      description: "This removes the saved connection. The underlying database is untouched.",
-      destructive: true,
-      onConfirm: async () => {
-        await wsStore.remove(id);
-      },
-    });
-  }
-
-  function testWorkspace(id: string) {
-    const dialogId = open("confirm", {
-      title: "Testing connection…",
-      description: "Connecting to the database. Please wait.",
-      destructive: false,
-      onConfirm: () => {},
-    });
-    wsStore.test(id).then((r) => {
-      close(dialogId);
-      open("confirm", {
-        title: r.ok ? "Connection OK" : "Connection failed",
-        description: r.ok ? `User: ${r.user ?? "unknown"} · ${r.version ?? ""}` : (r.error ?? "failed"),
-        destructive: false,
-        onConfirm: () => {},
-      });
-    }).catch((e) => { close(dialogId); open("confirm", { title: "Test failed", description: String(e?.message ?? e), destructive: false, onConfirm: () => {} }); });
-  }
-
-  if (wsStore.status === "loading" && !wsStore.items.length) return <Page><LoadingState /></Page>;
-
-  const workspaces = wsStore.items;
+  if (status === "loading" && !workspaces.length) return <Page><LoadingState /></Page>;
 
   return (
     <Page>
@@ -60,12 +30,12 @@ export default function HomePage() {
         }
       />
 
-      {!workspaces?.length && (
+      {!workspaces.length && (
         <EmptyState title="No workspaces yet" description="Create one to start querying." actions={<Button onClick={() => open("newWorkspace", undefined)}>Create workspace</Button>} />
       )}
 
       <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {workspaces?.map((w) => (
+        {workspaces.map((w) => (
           <div key={w.id} className="group relative">
             <Link to={`/workspaces/${w.id}`}>
               <Card className="hover:bg-accent">
@@ -76,7 +46,7 @@ export default function HomePage() {
               </Card>
             </Link>
             <div className="absolute right-2 top-2">
-              <OptionsDropdown w={w} onEdit={() => open("editWorkspace", { workspaceId: w.id })} onTest={() => testWorkspace(w.id)} onDelete={() => deleteWorkspace(w.id, w.name)} />
+              <OptionsDropdown onEdit={() => open("editWorkspace", { workspaceId: w.id })} onTest={() => testWorkspace(w.id)} onDelete={() => deleteWorkspace(w.id, w.name)} />
             </div>
           </div>
         ))}
@@ -85,7 +55,7 @@ export default function HomePage() {
   );
 }
 
-function OptionsDropdown({ w, onEdit, onTest, onDelete }: { w: WorkspacePublic; onEdit: () => void; onTest: () => void; onDelete: () => void }) {
+function OptionsDropdown({ onEdit, onTest, onDelete }: { onEdit: () => void; onTest: () => void; onDelete: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

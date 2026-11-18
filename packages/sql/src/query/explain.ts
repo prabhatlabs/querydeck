@@ -1,10 +1,28 @@
-import { classifySql } from "../parser/engine.js";
+// EXPLAIN through the shared pipeline: policy-gated, timed, capped, logged.
+// EXPLAIN ANALYZE EXECUTES the inner statement — agents are blocked from it entirely;
+// humans get the warning (spec §7.1). The old version had no timeout, no caps, no
+// logging and no actor parameters.
+import { DbhubError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
+import type { Actor, ExplainResult } from "@dbhub/types";
+import { classifySql, opOf } from "../parser/engine.js";
 import { getClientForWorkspace } from "../connection/pool.js";
+import { runSql } from "./run.js";
 
-export async function explainQuery(workspaceId: string, connectionUri: string, sql: string) {
-  const sqlClient = getClientForWorkspace(workspaceId, connectionUri);
-  const c = classifySql(sql);
-  const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
-  const rows = await sqlClient.unsafe(explainSql);
-  return { warning: c.explainAnalyze ? "EXPLAIN ANALYZE executes the query" : "EXPLAIN plan", analyze_executes: c.explainAnalyze, rows };
+export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sql: string): Promise<ExplainResult> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+  return withQueryLog(db, { actor, workspaceId, operation: `sql:explain ${sql.slice(0, 500)}` }, async () => {
+    const c = classifySql(sql);
+    if (actor.type === "agent" && (c.writes || c.explainAnalyze)) {
+      throw DbhubError.blocked("EXPLAIN ANALYZE / write statements are not allowed for agents", "AGENT_EXPLAIN_BLOCKED", 403);
+    }
+    const op = opOf(c.types);
+    const checks = c.scopes.length > 0 ? c.scopes.map((s) => ({ op, schema: s.schema, table: s.table })) : [{ op }];
+    const limits = guardSql(db, actor, workspaceId, checks);
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
+    const rows = await runSql(client, limits.timeoutMs, explainSql);
+    const capped = rows.slice(0, limits.maxRows);
+    assertResultBytes(resultBytes(capped), limits.maxBytes);
+    return { warning: c.explainAnalyze ? "EXPLAIN ANALYZE executes the query" : "EXPLAIN plan", analyze_executes: c.explainAnalyze, rows: capped };
+  }, (res) => res.warning);
 }

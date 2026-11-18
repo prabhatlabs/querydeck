@@ -1,65 +1,141 @@
+// Single API client for the web app. Every request carries the session cookie,
+// JSON headers, and unified error parsing: the server always answers errors with
+// { error: code, message, issues? } and a proper HTTP status (see backend contract).
 import type {
-  WorkspacePublic, WorkspaceDetail, SslMode, Engine,
-  LogListResponse, SchemaRow, TableRow, DescribeTable, PageResult, QueryResult, ExplainResult,
-  WorkspaceTestResult, DatabaseRow, CollectionRow, DescribeCollection, FindResponse,
-  MongoWriteOp, SortDir, ViewMode,
-  AgentPublic, CreateAgentResponse, EffectivePermissions, AgentPolicy,
-  EncryptionStatus, RotateEncryptionResponse,
+  WorkspacePublic, WorkspaceDetail, WorkspaceTestResult, CreateWorkspaceInput, UpdateWorkspaceInput,
+  SslMode, LogListResponse,
+  SchemaRow, TableRow, DescribeTable, PageQuery, PageResult, QueryResult, ExplainResult, SortDir,
+  DatabaseRow, CollectionRow, DescribeCollection, FindInput, FindResponse,
+  AggregateInput, AggregateResponse, CountResponse, MongoWriteOp, WriteResult,
+  AgentPublic, CreateAgentInput, CreateAgentResponse, EffectivePermissions, AgentPolicy,
+  AuthStatus, LoginResponse, MeResponse, ChangePasswordInput,
+  EncryptionStatus, RotateEncryptionResponse, HealthResponse, McpHealthResponse,
+  ExportFormat,
 } from "@dbhub/types";
 
 export type { WorkspacePublic as Workspace, LogListResponse, LogRow } from "@dbhub/types";
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, credentials: "include", ...init });
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({} as any));
-    throw new Error((body as any).message ?? (body as any).error ?? `request failed: ${r.status}`);
-  }
-  return r.json();
+/** One zod-style validation issue as returned by the server (structural subset — no zod dep here). */
+export interface ApiIssue {
+  code?: string;
+  path?: (string | number)[];
+  message: string;
 }
 
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly issues?: ApiIssue[];
+
+  constructor(message: string, code: string, status: number, issues?: ApiIssue[]) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+    this.issues = issues;
+  }
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, {
+    credentials: "include",
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as
+      | { error?: string; message?: string; issues?: ApiIssue[] }
+      | null;
+    throw new ApiError(
+      body?.message ?? body?.error ?? `Request failed: ${r.status}`,
+      body?.error ?? "http_error",
+      r.status,
+      body?.issues,
+    );
+  }
+  return r.json() as Promise<T>;
+}
+
+/** POST /api/sql/query — explain:true returns an ExplainResult, otherwise a QueryResult. */
+function sqlQuery(b: { workspace: string; sql: string; explain: true }): Promise<ExplainResult>;
+function sqlQuery(b: { workspace: string; sql: string; explain?: false }): Promise<QueryResult>;
+function sqlQuery(b: { workspace: string; sql: string; explain?: boolean }): Promise<QueryResult | ExplainResult>;
+function sqlQuery(b: { workspace: string; sql: string; explain?: boolean }): Promise<QueryResult | ExplainResult> {
+  return req<QueryResult | ExplainResult>("/api/sql/query", { method: "POST", body: JSON.stringify(b) });
+}
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== "") q.set(k, String(v));
+  }
+  return q.toString();
+}
+
+export type RoleScriptMode = "read" | "write";
+
 export const api = {
+  // health
+  health: () => req<HealthResponse>("/health"),
+  mcpHealth: () => req<McpHealthResponse>("/mcp-health"),
+
+  // auth
+  authStatus: () => req<AuthStatus>("/api/auth/status"),
+  me: () => req<MeResponse>("/api/auth/me"),
+  login: (password: string) => req<LoginResponse>("/api/auth/login", { method: "POST", body: JSON.stringify({ password }) }),
+  logout: () => req<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  changePassword: (b: ChangePasswordInput) =>
+    req<{ ok: boolean; mustChange: boolean }>("/api/auth/change-password", { method: "POST", body: JSON.stringify(b) }),
+
   // workspaces
   workspaces: () => req<WorkspacePublic[]>("/api/workspaces"),
-  workspace: (id: string) => req<WorkspaceDetail>("/api/workspaces/" + id),
-  createWorkspace: (b: { name: string; engine: Engine; connectionUri: string; ssl?: SslMode }) =>
+  workspace: (id: string) => req<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(id)}`),
+  createWorkspace: (b: CreateWorkspaceInput) =>
     req<WorkspacePublic>("/api/workspaces", { method: "POST", body: JSON.stringify(b) }),
-  updateWorkspace: (id: string, b: { name?: string; connectionUri?: string; ssl?: SslMode }) =>
-    req<WorkspacePublic>(`/api/workspaces/${id}`, { method: "PUT", body: JSON.stringify(b) }),
-  deleteWorkspace: (id: string) => req<{ deleted: boolean }>(`/api/workspaces/${id}`, { method: "DELETE" }),
+  updateWorkspace: (id: string, b: UpdateWorkspaceInput) =>
+    req<WorkspacePublic>(`/api/workspaces/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(b) }),
+  deleteWorkspace: (id: string) => req<{ deleted: boolean }>(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" }),
   testWorkspace: (id: string, connectionUri?: string, ssl?: SslMode) =>
-    req<WorkspaceTestResult>(`/api/workspaces/${id}/test`, { method: "POST", body: JSON.stringify({ connectionUri, ssl }) }),
+    req<WorkspaceTestResult>(`/api/workspaces/${encodeURIComponent(id)}/test`, { method: "POST", body: JSON.stringify({ connectionUri, ssl }) }),
   pingWorkspace: (id: string) =>
-    req<WorkspaceTestResult>(`/api/workspaces/${id}/ping`, { method: "POST", body: JSON.stringify({}) }),
+    req<WorkspaceTestResult>(`/api/workspaces/${encodeURIComponent(id)}/ping`, { method: "POST", body: JSON.stringify({}) }),
 
   // sql
-  schemas: (w: string) => req<SchemaRow[]>(`/api/sql/schemas?workspace=${w}`),
-  tables: (w: string, schema?: string) => req<TableRow[]>(`/api/sql/tables?workspace=${w}${schema ? `&schema=${schema}` : ""}`),
-  describe: (w: string, schema: string, table: string) => req<DescribeTable>(`/api/sql/describe?workspace=${w}&schema=${schema}&table=${table}`),
-  data: (w: string, schema: string, table: string, page = 1, pageSize = 50, sortBy?: string, sortDir: SortDir = "asc", filterCol?: string, filterVal?: string) => {
-    const q = new URLSearchParams({ workspace: w, schema, table, page: String(page), pageSize: String(pageSize), sortDir });
-    if (sortBy) q.set("sortBy", sortBy);
-    if (filterCol) q.set("filterCol", filterCol);
-    if (filterVal) q.set("filterVal", filterVal);
-    return req<PageResult>(`/api/sql/data?${q}`);
+  schemas: (w: string) => req<SchemaRow[]>(`/api/sql/schemas?${qs({ workspace: w })}`),
+  tables: (w: string, schema?: string) => req<TableRow[]>(`/api/sql/tables?${qs({ workspace: w, schema })}`),
+  describe: (w: string, schema: string, table: string) =>
+    req<DescribeTable>(`/api/sql/describe?${qs({ workspace: w, schema, table })}`),
+  data: (w: string, schema: string, table: string, p: PageQuery = {}, signal?: AbortSignal) => {
+    const q = qs({
+      workspace: w, schema, table,
+      page: p.page ?? 1, pageSize: p.pageSize ?? 100, sortDir: p.sortDir ?? ("asc" as SortDir),
+      sortBy: p.sortBy, filterCol: p.filterCol, filterVal: p.filterVal,
+    });
+    return req<PageResult>(`/api/sql/data?${q}`, { signal });
   },
-  query: (b: { workspace: string; sql: string; explain?: boolean }) => req<QueryResult & ExplainResult>(`/api/sql/query`, { method: "POST", body: JSON.stringify(b) }),
+  query: sqlQuery,
+  sqlRoleScript: (workspace: string, mode: RoleScriptMode, role: string, schema: string) =>
+    req<{ script: string }>(`/api/sql/role-script?${qs({ workspace, mode, role, schema })}`),
 
   // log
-  log: (limit = 100, actor?: string) => req<LogListResponse>(`/api/log?limit=${limit}${actor ? `&actor=${actor}` : ""}`),
+  log: (limit = 100, actor?: string) => req<LogListResponse>(`/api/log?${qs({ limit, actor })}`),
 
   // mongo
-  mongoDatabases: (w: string) => req<DatabaseRow[]>(`/api/mongo/databases?workspace=${w}`),
-  mongoCollections: (w: string, dbName: string) => req<CollectionRow[]>(`/api/mongo/collections?workspace=${w}&db=${encodeURIComponent(dbName)}`),
-  mongoDescribe: (w: string, dbName: string, collection: string) => req<DescribeCollection>(`/api/mongo/describe?workspace=${w}&db=${encodeURIComponent(dbName)}&collection=${encodeURIComponent(collection)}`),
-  mongoFind: (b: { workspace: string; db: string; collection: string; filter?: Record<string, unknown>; projection?: Record<string, unknown>; sort?: Record<string, 1 | -1>; limit?: number; skip?: number }) =>
-    req<FindResponse>("/api/mongo/find", { method: "POST", body: JSON.stringify(b) }),
+  mongoDatabases: (w: string) => req<DatabaseRow[]>(`/api/mongo/databases?${qs({ workspace: w })}`),
+  mongoCollections: (w: string, dbName: string) =>
+    req<CollectionRow[]>(`/api/mongo/collections?${qs({ workspace: w, db: dbName })}`),
+  mongoDescribe: (w: string, dbName: string, collection: string) =>
+    req<DescribeCollection>(`/api/mongo/describe?${qs({ workspace: w, db: dbName, collection })}`),
+  mongoFind: (b: FindInput & { workspace: string }, signal?: AbortSignal) =>
+    req<FindResponse>("/api/mongo/find", { method: "POST", body: JSON.stringify(b), signal }),
   mongoCount: (b: { workspace: string; db: string; collection: string; filter?: Record<string, unknown> }) =>
-    req<{ count: number }>("/api/mongo/count", { method: "POST", body: JSON.stringify(b) }),
-  mongoAggregate: (b: { workspace: string; db: string; collection: string; pipeline: Record<string, unknown>[] }) =>
-    req<FindResponse>("/api/mongo/aggregate", { method: "POST", body: JSON.stringify(b) }),
+    req<CountResponse>("/api/mongo/count", { method: "POST", body: JSON.stringify(b) }),
+  mongoAggregate: (b: AggregateInput & { workspace: string }) =>
+    req<AggregateResponse>("/api/mongo/aggregate", { method: "POST", body: JSON.stringify(b) }),
   mongoWrite: (b: { workspace: string; op: MongoWriteOp; db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown }) =>
-    req<{ ok: boolean }>("/api/mongo/write", { method: "POST", body: JSON.stringify(b) }),
+    req<WriteResult>("/api/mongo/write", { method: "POST", body: JSON.stringify(b) }),
+  mongoRoleScript: (workspace: string, mode: RoleScriptMode, role: string) =>
+    req<{ script: string }>(`/api/mongo/role-script?${qs({ workspace, mode, role })}`),
 
   // settings
   encryptionStatus: () => req<EncryptionStatus>("/api/settings/encryption"),
@@ -68,18 +144,21 @@ export const api = {
 
   // agents
   agents: () => req<AgentPublic[]>("/api/agents"),
-  createAgent: (b: { name: string; workspaceIds: string[] }) => req<CreateAgentResponse>("/api/agents", { method: "POST", body: JSON.stringify(b) }),
-  revokeAgent: (id: string) => req<{ revoked: boolean }>(`/api/agents/${id}/revoke`, { method: "POST" }),
-  setAgentBinding: (id: string, workspaceIds: string[]) => req<AgentPublic>(`/api/agents/${id}/binding`, { method: "PUT", body: JSON.stringify({ workspaceIds }) }),
-  agentPermissions: (id: string) => req<EffectivePermissions>(`/api/agents/${id}/permissions`),
-  agentPolicies: (id: string) => req<{ workspaceId: string; policy: AgentPolicy | null }[]>(`/api/agents/${id}/policies`),
-  setAgentPolicy: (id: string, workspaceId: string, policy: AgentPolicy) => req<{ ok: boolean }>(`/api/agents/${id}/policies/${workspaceId}`, { method: "PUT", body: JSON.stringify(policy) }),
+  createAgent: (b: CreateAgentInput) => req<CreateAgentResponse>("/api/agents", { method: "POST", body: JSON.stringify(b) }),
+  revokeAgent: (id: string) => req<{ revoked: boolean }>(`/api/agents/${encodeURIComponent(id)}/revoke`, { method: "POST" }),
+  setAgentBinding: (id: string, workspaceIds: string[]) =>
+    req<AgentPublic>(`/api/agents/${encodeURIComponent(id)}/binding`, { method: "PUT", body: JSON.stringify({ workspaceIds }) }),
+  agentPermissions: (id: string) => req<EffectivePermissions>(`/api/agents/${encodeURIComponent(id)}/permissions`),
+  agentPolicies: (id: string) =>
+    req<{ workspaceId: string; policy: AgentPolicy | null }[]>(`/api/agents/${encodeURIComponent(id)}/policies`),
+  setAgentPolicy: (id: string, workspaceId: string, policy: AgentPolicy) =>
+    req<{ ok: boolean }>(`/api/agents/${encodeURIComponent(id)}/policies/${encodeURIComponent(workspaceId)}`, { method: "PUT", body: JSON.stringify(policy) }),
 };
 
-export function exportUrl(workspace: string, schema: string, table: string, format: "csv" | "json") {
-  return `/api/sql/export?workspace=${workspace}&schema=${schema}&table=${table}&format=${format}`;
+export function exportUrl(workspace: string, schema: string, table: string, format: ExportFormat) {
+  return `/api/sql/export?${qs({ workspace, schema, table, format })}`;
 }
 
-export function exportMongoUrl(workspace: string, db: string, collection: string, format: "csv" | "json") {
-  return `/api/mongo/export?workspace=${encodeURIComponent(workspace)}&db=${encodeURIComponent(db)}&collection=${encodeURIComponent(collection)}&format=${format}`;
+export function exportMongoUrl(workspace: string, db: string, collection: string, format: ExportFormat) {
+  return `/api/mongo/export?${qs({ workspace, db, collection, format })}`;
 }

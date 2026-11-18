@@ -1,6 +1,10 @@
-// Collection export helpers (spec §7.1 parity with SQL CSV/JSON export).
-// Documents are schemaless, so CSV columns are the first-seen union of top-level
-// keys; nested values are JSON-stringified, missing keys become empty cells.
+// Collection export (spec §8 parity with SQL export) through the shared pipeline:
+// policy-gated, capped with an explicit truncation flag, logged as ONE operation.
+// CSV assembly/escaping lives in @dbhub/core (shared with the SQL slice).
+import { guardMongo, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@dbhub/core";
+import type { Actor, ExportFormat, ExportPayload } from "@dbhub/types";
+import { getClientForWorkspace } from "../connection/pool.js";
+import { serialize } from "../query/executor.js";
 
 /** Ordered union of top-level keys across documents (first-seen order). */
 export function docColumns(docs: Record<string, unknown>[]): string[] {
@@ -11,13 +15,31 @@ export function docColumns(docs: Record<string, unknown>[]): string[] {
   return cols;
 }
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  const s = typeof v === "object" ? JSON.stringify(v) : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+function safeFilename(name: string, ext: string): string {
+  return `${name.replace(/[^\w.-]/g, "_")}.${ext}`;
 }
 
-/** Heterogeneous documents → CSV rows aligned to `columns`. */
-export function docsToCsv(columns: string[], docs: Record<string, unknown>[]): string {
-  return [columns.join(","), ...docs.map((d) => columns.map((c) => csvCell(d[c])).join(","))].join("\n");
+export async function exportDocs(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  opts: { db: string; collection: string; format: ExportFormat },
+): Promise<ExportPayload> {
+  const { db: dbName, collection, format } = opts;
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+  return withQueryLog(db, { actor, workspaceId, operation: `mongo:export ${dbName}.${collection} ${format}` }, async () => {
+    const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const col = client.db(dbName).collection(collection);
+    const docs = serialize(await col.find({}).limit(limits.maxRows).maxTimeMS(limits.timeoutMs).toArray()) as Record<string, unknown>[];
+    const total = await col.countDocuments({}, { maxTimeMS: limits.timeoutMs });
+    const truncated = total > docs.length;
+    const body = format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docColumns(docs), docs);
+    return {
+      body,
+      contentType: format === "json" ? "application/json" : "text/csv",
+      filename: safeFilename(collection, format),
+      truncated,
+    };
+  }, (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`);
 }

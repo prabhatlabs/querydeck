@@ -2,6 +2,10 @@
 // never configures env files: on first use we generate a random passphrase and store it in
 // ~/.dbhub/key.json (0600, outside SQLite). DBHUB_PASSPHRASE env still overrides for
 // power users / CI. Key is shared by every process (backend, MCP stdio/http) via the file.
+//
+// Rotation safety: while a rotation is in flight the file keeps `previous_passphrase`
+// so readers can still decrypt old ciphertexts; it is cleared only after the DB
+// transaction commits (see workspaces/service.ts rotateWorkspacePassphrase).
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,20 +16,25 @@ export const DEV_PASSPHRASE = "dbhub-dev-passphrase-change-me";
 
 const KEY_PATH = process.env.DBHUB_KEY_PATH ?? join(homedir(), ".dbhub", "key.json");
 
-type KeyFile = { v: 1; passphrase: string; created_at: string; updated_at?: string };
+type KeyFile = { v: 1; passphrase: string; previous_passphrase?: string; created_at: string; updated_at?: string };
 
 function readKeyFile(): KeyFile | null {
-  if (!existsSync(KEY_PATH)) return null;
-  const parsed = JSON.parse(readFileSync(KEY_PATH, "utf8")) as KeyFile;
-  return typeof parsed?.passphrase === "string" && parsed.passphrase.length > 0 ? parsed : null;
+  try {
+    if (!existsSync(KEY_PATH)) return null;
+    const parsed = JSON.parse(readFileSync(KEY_PATH, "utf8")) as KeyFile;
+    return typeof parsed?.passphrase === "string" && parsed.passphrase.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Atomic write (tmp + rename) so a crash never leaves a half-written key file. */
-function writeKeyFile(passphrase: string, previous?: KeyFile | null): KeyFile {
+function writeKeyFile(passphrase: string, previous?: KeyFile | null, previousPassphrase?: string): KeyFile {
   mkdirSync(dirname(KEY_PATH), { recursive: true, mode: 0o700 });
   const file: KeyFile = {
     v: 1,
     passphrase,
+    previous_passphrase: previousPassphrase,
     created_at: previous?.created_at ?? new Date().toISOString(),
     updated_at: previous ? new Date().toISOString() : undefined,
   };
@@ -52,11 +61,6 @@ export function loadOrCreateLocalPassphrase(): string | null {
   }
 }
 
-export function passphraseSource(): "env" | "local-key" | "dev-fallback" {
-  if (process.env.DBHUB_PASSPHRASE) return "env";
-  return loadOrCreateLocalPassphrase() ? "local-key" : "dev-fallback";
-}
-
 /** Passphrase for workspace credential encryption: env override → app-managed key file → dev fallback. */
 export function resolvePassphrase(): string {
   const p = process.env.DBHUB_PASSPHRASE;
@@ -69,6 +73,12 @@ export function resolvePassphrase(): string {
     }),
   );
   return DEV_PASSPHRASE;
+}
+
+/** Previous passphrase retained during rotation (null when env-managed or none retained). */
+export function readPreviousPassphrase(): string | null {
+  if (process.env.DBHUB_PASSPHRASE) return null;
+  return readKeyFile()?.previous_passphrase ?? null;
 }
 
 /** Where the encryption key currently lives (for the Settings page; never returns the key). */
@@ -84,7 +94,7 @@ export function encryptionStatus(): {
   return { source: "dev-fallback", createdAt: null, updatedAt: null, keyPath: KEY_PATH };
 }
 
-/** Rewrite the key file with a custom passphrase (Settings → rotation). Preserves created_at. */
-export function saveLocalPassphrase(passphrase: string): void {
-  writeKeyFile(passphrase, readKeyFile());
+/** Rewrite the key file (Settings → rotation). Preserves created_at; optionally retains the previous passphrase. */
+export function saveLocalPassphrase(passphrase: string, previousPassphrase?: string): void {
+  writeKeyFile(passphrase, readKeyFile(), previousPassphrase);
 }

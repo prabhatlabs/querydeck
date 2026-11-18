@@ -1,12 +1,14 @@
-// Agent controllers (spec §9.2, §12.1, Phases 3/4).
+// Agent controllers (spec §9.2, §12.1). Policies are VALIDATED against the workspace
+// engine's schema before storage (the old handler stored any JSON object).
 import type { Context } from "hono";
 import {
-  openDb, logQuery,
-  createAgent, listAgents, getAgentPublic, revokeAgent,
+  openDb, logQuery, HUMAN_ACTOR, DbhubError,
+  createAgent, listAgents, getAgentPublic, revokeAgent, getWorkspace,
   setWorkspaceBinding, getPolicy, setPolicy, getEffectivePermissions,
 } from "@dbhub/core";
-import { z } from "zod";
-import { CreateAgentSchema } from "@dbhub/types/zod";
+import { CreateAgentSchema, SetBindingSchema, SqlPolicySchema, MongoPolicySchema } from "@dbhub/types/zod";
+import type { AgentPolicy } from "@dbhub/types";
+import { parseBody } from "../http.js";
 
 const db = openDb();
 
@@ -15,49 +17,53 @@ export async function listAgentsHandler(c: Context) {
 }
 
 export async function createAgentHandler(c: Context) {
-  const body = await c.req.json().catch(() => null);
-  const parsed = CreateAgentSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: "invalid", issues: parsed.error.issues }, 400);
-  try {
-    const { agent, token } = createAgent(db, parsed.data.name, parsed.data.workspaceIds);
-    logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: null, operation: `create_agent:${agent.id}`, policy_decision: "n/a", status: "success", summary: `${agent.workspaceIds.length} workspaces bound` });
-    return c.json({ agent, token }, 201);
-  } catch (e: any) {
-    return c.json({ error: e.message }, 400);
-  }
+  const input = await parseBody(c, CreateAgentSchema);
+  const { agent, token } = createAgent(db, input.name, input.workspaceIds);
+  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: `create_agent:${agent.id}`, policy_decision: "n/a", status: "success", summary: `${agent.workspaceIds.length} workspaces bound` });
+  return c.json({ agent, token }, 201);
 }
 
 export async function revokeAgentHandler(c: Context) {
-  const ok = revokeAgent(db, c.req.param("id")!);
-  if (!ok) return c.json({ error: "not_found_or_already_revoked" }, 404);
-  logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: null, operation: `revoke_agent:${c.req.param("id")!}`, policy_decision: "n/a", status: "success", summary: "revoked (immediate)" });
+  const id = c.req.param("id")!;
+  const ok = revokeAgent(db, id);
+  if (!ok) throw new DbhubError("agent not found or already revoked", "NOT_FOUND_OR_REVOKED", 404);
+  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: `revoke_agent:${id}`, policy_decision: "n/a", status: "success", summary: "revoked (immediate)" });
   return c.json({ revoked: true });
 }
 
 export async function setBindingHandler(c: Context) {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ workspaceIds: z.array(z.string()) }).safeParse(body);
-  if (!parsed.success) return c.json({ error: "invalid" }, 400);
-  setWorkspaceBinding(db, c.req.param("id")!, parsed.data.workspaceIds);
-  return c.json(getAgentPublic(db, c.req.param("id")!));
+  const id = c.req.param("id")!;
+  const { workspaceIds } = await parseBody(c, SetBindingSchema);
+  setWorkspaceBinding(db, id, workspaceIds);
+  return c.json(getAgentPublic(db, id));
 }
 
 export async function getPermissionsHandler(c: Context) {
   const eff = getEffectivePermissions(db, c.req.param("id")!);
-  if (!eff) return c.json({ error: "not_found" }, 404);
+  if (!eff) throw new DbhubError("agent not found", "AGENT_NOT_FOUND", 404);
   return c.json(eff);
 }
 
 export async function listPoliciesHandler(c: Context) {
   const agent = getAgentPublic(db, c.req.param("id")!);
-  if (!agent) return c.json({ error: "not_found" }, 404);
-  return c.json(agent.workspaceIds.map((wid) => ({ workspaceId: wid, policy: getPolicy(db, agent.id, wid) })));
+  if (!agent) throw new DbhubError("agent not found", "AGENT_NOT_FOUND", 404);
+  return c.json(agent.workspaceIds.map((wid) => ({ workspaceId: wid, policy: getPolicy(db, agent.id, wid) as AgentPolicy | null })));
 }
 
 export async function setPolicyHandler(c: Context) {
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body !== "object") return c.json({ error: "invalid policy" }, 400);
-  setPolicy(db, c.req.param("id")!, c.req.param("workspaceId")!, body);
-  logQuery(db, { actor_type: "human", actor_id: "local", workspace_id: c.req.param("workspaceId")!, operation: `set_policy:${c.req.param("id")!}`, policy_decision: "n/a", status: "success", summary: "policy updated" });
+  const agentId = c.req.param("id")!;
+  const workspaceId = c.req.param("workspaceId")!;
+  const agent = getAgentPublic(db, agentId);
+  if (!agent) throw new DbhubError("agent not found", "AGENT_NOT_FOUND", 404);
+  if (!agent.workspaceIds.includes(workspaceId)) {
+    throw new DbhubError(`agent ${agentId} is not bound to workspace ${workspaceId}`, "WORKSPACE_NOT_BOUND", 400);
+  }
+  const w = getWorkspace(db, workspaceId);
+  if (!w) throw new DbhubError("workspace not found", "WORKSPACE_NOT_FOUND", 404);
+  const policy = w.engine === "postgres"
+    ? await parseBody(c, SqlPolicySchema)
+    : await parseBody(c, MongoPolicySchema);
+  setPolicy(db, agentId, workspaceId, policy);
+  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: workspaceId, operation: `set_policy:${agentId}`, policy_decision: "n/a", status: "success", summary: "policy updated" });
   return c.json({ ok: true });
 }

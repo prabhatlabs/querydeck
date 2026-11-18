@@ -1,59 +1,118 @@
-// Stdio shim — finds/starts backend, then serves MCP over stdio (spec §5).
+// Stdio MCP shim (spec §5): finds or auto-starts the backend, then FORWARDS JSON-RPC
+// between stdio and the backend's /mcp endpoint — a thin client, one policy surface
+// (the old shim ran the full server in-process against SQLite directly).
 // Agent token comes from DBHUB_AGENT_TOKEN / DBHUB_TOKEN (client config). Fail closed.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { openDb, resolveAgent, logQuery } from "@dbhub/core";
-import { makeMcpServer } from "./common.js";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { VERSION } from "@dbhub/core";
 
 const APP_DIR = join(homedir(), ".dbhub");
 const STATE_FILE = join(APP_DIR, "state.json");
 const DEFAULT_PORT = Number(process.env.DBHUB_PORT ?? 3101);
+// Resolve the backend entry relative to THIS file — MCP clients launch the shim from
+// arbitrary working directories, so process.cwd() is not the repo root.
+const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
+const BACKEND_ENTRY = process.env.DBHUB_BACKEND_ENTRY ?? join(REPO_ROOT, "apps/backend/src/index.ts");
 
 interface State { port: number; pid: number; version: string; started_at: string }
 
 async function health(port: number): Promise<boolean> {
-  try { const r = await fetch(`http://127.0.0.1:${port}/health`); return r.ok; } catch { return false; }
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/health`);
+    return r.ok;
+  } catch {
+    return false;
+  }
 }
 
-async function ensureBackend(): Promise<{ port: number; started: boolean }> {
+async function ensureBackend(): Promise<number> {
   if (existsSync(STATE_FILE)) {
     try {
       const s = JSON.parse(readFileSync(STATE_FILE, "utf8")) as State;
-      if (await health(s.port)) return { port: s.port, started: false };
-      unlinkSync(STATE_FILE);
-    } catch { try { unlinkSync(STATE_FILE); } catch {} }
+      if (await health(s.port)) return s.port;
+    } catch { /* stale state file */ }
+    try { unlinkSync(STATE_FILE); } catch { /* ignore */ }
+  }
+  if (!existsSync(BACKEND_ENTRY)) {
+    throw new Error(`DBHub backend entry not found at ${BACKEND_ENTRY}. Start DBHub manually (e.g. "bun run dev"), then retry.`);
   }
   mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
-  const child = spawn("bun", ["run", "apps/backend/src/index.ts"], {
-    detached: true, stdio: "ignore",
-    env: { ...process.env, DBHUB_HEADLESS: "1", DBHUB_PORT: String(DEFAULT_PORT) },
-    cwd: process.cwd(),
+  const child = spawn("bun", ["run", BACKEND_ENTRY], {
+    detached: true,
+    stdio: "ignore",
+    env: { ...process.env, DBHUB_PORT: String(DEFAULT_PORT) },
+    cwd: REPO_ROOT,
   });
   child.unref();
-  writeFileSync(STATE_FILE, JSON.stringify({ port: DEFAULT_PORT, pid: child.pid ?? 0, version: "1.0.0", started_at: new Date().toISOString() } satisfies State), { mode: 0o600 });
+  writeFileSync(STATE_FILE, JSON.stringify({ port: DEFAULT_PORT, pid: child.pid ?? 0, version: VERSION, started_at: new Date().toISOString() } satisfies State), { mode: 0o600 });
   for (let i = 0; i < 50; i++) {
-    if (await health(DEFAULT_PORT)) return { port: DEFAULT_PORT, started: true };
+    if (await health(DEFAULT_PORT)) return DEFAULT_PORT;
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`DBHub backend did not become ready on port ${DEFAULT_PORT}. Please start DBHub manually (e.g. "bun run dev"), then retry.`);
+  throw new Error(`DBHub backend did not become ready on port ${DEFAULT_PORT}. Start DBHub manually (e.g. "bun run dev"), then retry.`);
 }
 
-export async function runShim() {
-  await ensureBackend();
-  const db = openDb();
+interface JsonRpcMessage { id?: string | number | null; method?: string }
+
+/** Forward one stdio JSON-RPC message to /mcp and write the response back to stdout. */
+async function forward(port: number, token: string, line: string): Promise<void> {
+  let msg: JsonRpcMessage;
+  try {
+    msg = JSON.parse(line) as JsonRpcMessage;
+  } catch {
+    return; // ignore malformed lines
+  }
+  const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-dbhub-token": token },
+    body: line,
+  });
+  if (res.status === 202 || res.status === 204) return; // notification accepted — no response
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = text.slice(0, 200);
+    try {
+      const body = JSON.parse(text) as { message?: string; error?: string };
+      detail = body.message ?? body.error ?? detail;
+    } catch { /* keep raw text */ }
+    if (res.status === 401) {
+      console.error("DBHub MCP: invalid or missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the DBHub UI (Agents tab).");
+    }
+    if (msg.id !== undefined && msg.id !== null) {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: `DBHub backend (${res.status}): ${detail}` } }) + "\n");
+    }
+    return;
+  }
+  const contentType = res.headers.get("content-type") ?? "";
+  if (contentType.includes("text/event-stream")) {
+    for (const evt of text.split("\n\n")) {
+      const data = evt.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+      if (data) process.stdout.write(data + "\n");
+    }
+  } else if (text.trim()) {
+    process.stdout.write(text.trim() + "\n");
+  }
+}
+
+export async function runShim(): Promise<void> {
   const token = process.env.DBHUB_AGENT_TOKEN ?? process.env.DBHUB_TOKEN;
-  const agent = resolveAgent(db, token);
-  if (!agent) {
-    logQuery(db, { actor_type: "agent", actor_id: "unknown", workspace_id: null, operation: "mcp:stdio_auth", policy_decision: "blocked", status: "blocked", summary: "missing_or_invalid_token — set DBHUB_AGENT_TOKEN from the agent profile" });
-    console.error("DBHub MCP: missing or invalid agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the DBHub UI (Agents tab).");
+  if (!token) {
+    console.error("DBHub MCP: missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the DBHub UI (Agents tab).");
     process.exit(1);
   }
-  const server = makeMcpServer(agent);
-  await server.connect(new StdioServerTransport());
-  logQuery(db, { actor_type: "agent", actor_id: agent.id, workspace_id: null, operation: "mcp:stdio_connect", policy_decision: "n/a", status: "success", summary: `stdio session (${agent.workspaceIds.length} workspaces bound)` });
+  const port = await ensureBackend();
+  const rl = createInterface({ input: process.stdin, terminal: false });
+  rl.on("line", (line) => {
+    if (!line.trim()) return;
+    void forward(port, token, line).catch((e) => console.error(String(e)));
+  });
+  rl.on("close", () => process.exit(0));
 }
 
-runShim().catch((e) => { console.error(String(e)); process.exit(1); });
+runShim().catch((e) => {
+  console.error(String(e));
+  process.exit(1);
+});

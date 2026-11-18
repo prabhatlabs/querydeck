@@ -1,62 +1,129 @@
-// SQL policy parser (spec §7.3). Real parser — not keyword checks.
+// SQL classification (spec §7.3). Real parser — not keyword checks.
+// FAIL-CLOSED ALLOWLIST: a statement is a read ONLY when its top-level type is a
+// known read-only form. The old denylist missed real AST types ("truncate table",
+// "alter table", "do", "set", "create function"), letting agents run TRUNCATE /
+// ALTER / DO $$…DELETE…$$ / SET role through the read path. Unknown forms are
+// writes; unparseable SQL throws (callers reject).
 import { parse } from "pgsql-ast-parser";
+import type { SqlOperation } from "@dbhub/types";
 
 type AST = ReturnType<typeof parse>[number];
+type Node = { type?: string; [key: string]: unknown };
 
-const WRITE = new Set(["insert", "update", "delete", "drop", "drop table", "truncate", "alter"]);
+const READ_ONLY = new Set(["select", "show", "values"]);
 
 function normType(t: string): string {
-  const l = t.toLowerCase().trim();
-  if (l.startsWith("drop")) return "drop";
-  return l;
+  return t.toLowerCase().trim();
 }
 
+function isReadOnlyStatement(stmt: unknown): boolean {
+  const s = stmt as Node | null;
+  if (!s || typeof s !== "object" || typeof s.type !== "string") return false;
+  const t = normType(s.type);
+  if (t === "with") {
+    // CTEs: every bound statement AND the main statement must be read-only.
+    const bind = Array.isArray(s.bind) ? s.bind : [];
+    return bind.every((b) => isReadOnlyStatement((b as Node)?.statement)) && isReadOnlyStatement(s.in);
+  }
+  return READ_ONLY.has(t);
+}
+
+/** True when ANY statement is not provably read-only (allowlist inversion). */
+export function hasWrite(ast: AST[]): boolean {
+  return ast.some((stmt) => !isReadOnlyStatement(stmt));
+}
+
+/** Statement types present (top-level + inside CTEs), normalized, first-seen order. */
 export function typesOf(ast: AST[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
-  const walk = (v: any) => {
-    if (v && typeof v === "object") {
-      if (typeof v.type === "string" && ["select", "insert", "update", "delete", "with", "drop table", "drop", "explain"].includes(v.type.toLowerCase())) {
-        const n = normType(v.type);
-        if (!seen.has(n)) { seen.add(n); out.push(n); }
-      }
-      Object.values(v).forEach(walk);
+  const visit = (stmt: unknown): void => {
+    const s = stmt as Node | null;
+    if (!s || typeof s !== "object" || typeof s.type !== "string") return;
+    const n = normType(s.type);
+    if (!seen.has(n)) { seen.add(n); out.push(n); }
+    if (n === "with") {
+      const bind = Array.isArray(s.bind) ? s.bind : [];
+      bind.forEach((b) => visit((b as Node)?.statement));
+      visit(s.in);
     }
   };
-  ast.forEach(walk);
+  ast.forEach(visit);
   return out;
 }
 
-export function hasWrite(ast: AST[]): boolean {
-  const types = new Set<string>();
-  const walk = (v: any) => {
-    if (v && typeof v === "object") {
-      if (typeof v.type === "string") types.add(normType(v.type));
-      Object.values(v).forEach(walk);
-    }
-  };
-  ast.forEach(walk);
-  return [...types].some((t) => WRITE.has(t));
+// Maintenance/DDL/session-control forms map to the "ddl" policy operation.
+const DDL_PREFIXES = /^(drop|create|alter|truncate|grant|revoke|comment|refresh|reindex|cluster|vacuum|analyze|security|do|set|copy|call|deallocate|prepare|execute|listen|notify|unlisten|begin|commit|rollback|abort|start|transaction|end|lock|discard|reset|close|fetch|move|declare|checkpoint|reassign|owned)/;
+
+/** Most-restrictive operation for policy evaluation (ddl > delete > update > insert > read). */
+export function opOf(types: string[]): SqlOperation {
+  if (types.some((t) => DDL_PREFIXES.test(t))) return "ddl";
+  if (types.includes("delete")) return "delete";
+  if (types.includes("update")) return "update";
+  if (types.includes("insert")) return "insert";
+  return "read";
 }
 
-export function tablesOf(ast: AST[]): string[] {
-  const tables = new Set<string>();
-  const getName = (n: any): string | null => {
-    if (typeof n === "string") return n;
-    if (n && typeof n === "object" && typeof n.name === "string") return n.name;
-    return null;
-  };
-  const walk = (v: any) => {
-    if (v && typeof v === "object") {
-      if (v.type === "table") { const n = getName(v.name); if (n) tables.add(n); }
-      if (v.into?.name) { const n = getName(v.into.name ?? v.into); if (n) tables.add(n); }
-      if (v.type === "insert" && v.into) { const n = getName(v.into.name ?? v.into); if (n) tables.add(n); }
-      if (Array.isArray(v.names)) v.names.forEach((e: any) => { const n = getName(e.name ?? e); if (n) tables.add(n); });
-      Object.values(v).forEach(walk);
+export interface QualifiedTable {
+  schema?: string;
+  table: string;
+}
+
+function refName(v: unknown): QualifiedTable | null {
+  if (typeof v === "string") return { table: v };
+  const n = v as Node | null;
+  if (n && typeof n === "object" && typeof n.name === "string") {
+    return { schema: typeof n.schema === "string" ? n.schema : undefined, table: n.name };
+  }
+  return null;
+}
+
+/** Schema-qualified tables referenced by the statements; CTE aliases excluded. */
+export function tablesOf(ast: AST[]): QualifiedTable[] {
+  // Pass 1: collect CTE aliases so they are not mistaken for real tables.
+  const cte = new Set<string>();
+  const walkCte = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(walkCte); return; }
+    const n = v as Node | null;
+    if (!n || typeof n !== "object") return;
+    if (n.type === "with" && Array.isArray(n.bind)) {
+      for (const b of n.bind) {
+        const alias = (b as Node)?.alias as Node | undefined;
+        if (typeof alias?.name === "string") cte.add(alias.name);
+      }
     }
+    Object.values(n).forEach(walkCte);
+  };
+  ast.forEach(walkCte);
+
+  // Pass 2: collect real table references (FROM/JOIN, INSERT into, UPDATE table,
+  // DELETE from, TRUNCATE tables, DROP names).
+  const out = new Map<string, QualifiedTable>();
+  const add = (v: unknown): void => {
+    const r = refName(v);
+    if (!r || cte.has(r.table)) return;
+    out.set(r.schema ? `${r.schema}.${r.table}` : r.table, r);
+  };
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    const n = v as Node | null;
+    if (!n || typeof n !== "object") return;
+    switch (n.type) {
+      case "table": add(n.name); break;
+      case "insert": add(n.into); break;
+      case "update": add(n.table); break;
+      case "delete": add(n.from); break;
+      case "truncate table": if (Array.isArray(n.tables)) n.tables.forEach(add); break;
+      case "drop table": if (Array.isArray(n.names)) n.names.forEach(add); break;
+    }
+    Object.values(n).forEach(walk);
   };
   ast.forEach(walk);
-  return [...tables];
+  return [...out.values()];
+}
+
+export function qualifiedName(t: QualifiedTable): string {
+  return t.schema ? `${t.schema}.${t.table}` : t.table;
 }
 
 export function classifySql(rawSql: string) {
@@ -74,5 +141,6 @@ export function classifySql(rawSql: string) {
   const ast = parse(sql) as AST[];
   const types = typesOf(ast);
   if (isExplain && !types.includes("explain")) types.unshift("explain");
-  return { types, writes: hasWrite(ast), tables: tablesOf(ast), isExplain, explainAnalyze, ast };
+  const scopes = tablesOf(ast);
+  return { types, writes: hasWrite(ast), tables: scopes.map(qualifiedName), scopes, isExplain, explainAnalyze, ast };
 }

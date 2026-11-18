@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
 import { Input } from "@dbhub/ui/components/ui/input";
@@ -7,7 +8,7 @@ import { useDialogStore } from "../store/dialog";
 import { useAuthStore } from "../store/auth";
 
 export function ChangePasswordDialog({ id, payload }: { id: string; payload: { force?: boolean } }) {
-  const auth = useAuthStore();
+  const changePassword = useAuthStore((s) => s.changePassword);
   const close = useDialogStore((s) => s.close);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -17,8 +18,8 @@ export function ChangePasswordDialog({ id, payload }: { id: string; payload: { f
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     setPending(true); setError(null);
-    try { await auth.changePassword(current, next); close(id); }
-    catch (e) { setError(String((e as Error).message)); }
+    try { await changePassword(current, next); toast.success("Password changed"); close(id); }
+    catch (e) { setError(e instanceof Error ? e.message : "Failed to change password"); }
     finally { setPending(false); }
   };
   const mismatch = confirm && next !== confirm;

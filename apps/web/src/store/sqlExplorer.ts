@@ -1,181 +1,147 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { SchemaRow, TableRow, DescribeTable, PageResult, QueryResult, ExplainResult, SortDir } from "@dbhub/types";
+import type {
+  AsyncStatus, SchemaRow, TableRow, DescribeTable, PageQuery, PageResult, QueryResult, ExplainResult,
+} from "@dbhub/types";
 
-export type SqlExplorerStatus = "idle" | "loading" | "success" | "error";
+// Per-operation state so concurrent ops never clobber one shared status.
+type ListOp<T> = { status: AsyncStatus; error: string | null; items: T[] };
+type ItemOp<T> = { status: AsyncStatus; error: string | null; item: T | null };
 
 type SqlExplorerState = {
   workspaceId: string | null;
-  schemas: SchemaRow[];
-  tables: TableRow[];
-  tablesBySchema: Record<string, TableRow[]>;
+  schemas: ListOp<SchemaRow>;
+  tablesBySchema: Record<string, ListOp<TableRow>>;
   currentSchema: string | null;
   currentTable: string | null;
-  describe: DescribeTable | null;
-  page: PageResult | null;
-  queryResult: (QueryResult & ExplainResult) | null;
-  status: SqlExplorerStatus;
-  error: string | null;
-  pageParams: { page: number; pageSize: number; sortBy?: string; sortDir: SortDir; filterCol?: string; filterVal?: string };
+  describe: ItemOp<DescribeTable>;
+  data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery };
+  query: { status: AsyncStatus; error: string | null; result: QueryResult | ExplainResult | null };
   setWorkspace: (id: string | null) => void;
   fetchSchemas: (w: string) => Promise<void>;
-  fetchTables: (w: string, schema?: string) => Promise<void>;
   fetchTablesFor: (w: string, schema: string) => Promise<void>;
   fetchDescribe: (w: string, schema: string, table: string) => Promise<void>;
   fetchData: (w: string, schema: string, table: string) => Promise<void>;
-  setPageParam: (patch: Partial<SqlExplorerState["pageParams"]>) => void;
+  setPageParam: (patch: Partial<PageQuery>) => void;
+  abortData: () => void;
   runQuery: (w: string, sql: string, explain?: boolean) => Promise<void>;
   clear: () => void;
 };
 
-const defaultPageParams = { page: 1, pageSize: 100, sortDir: "asc" as SortDir };
+const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+// ONE initial-state factory — every reset path goes through here.
+const initialState = () => ({
+  workspaceId: null as string | null,
+  schemas: { status: "idle", error: null, items: [] } as ListOp<SchemaRow>,
+  tablesBySchema: {} as Record<string, ListOp<TableRow>>,
+  currentSchema: null as string | null,
+  currentTable: null as string | null,
+  describe: { status: "idle", error: null, item: null } as ItemOp<DescribeTable>,
+  data: {
+    status: "idle", error: null, page: null,
+    params: { page: 1, pageSize: 100, sortDir: "asc" } as PageQuery,
+  } as SqlExplorerState["data"],
+  query: { status: "idle", error: null, result: null } as SqlExplorerState["query"],
+});
+
+// Request-sequence guard + abort for the paginated data view: only the latest
+// fetchData response may land, and switching tables/workspaces aborts the old one.
+let dataSeq = 0;
+let dataAbort: AbortController | null = null;
+
+function abortInFlightData() {
+  dataSeq++;
+  dataAbort?.abort();
+  dataAbort = null;
+}
 
 export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
-  workspaceId: null,
-  schemas: [],
-  tables: [],
-  tablesBySchema: {},
-  currentSchema: null,
-  currentTable: null,
-  describe: null,
-  page: null,
-  queryResult: null,
-  status: "idle",
-  error: null,
-  pageParams: { ...defaultPageParams },
+  ...initialState(),
 
   setWorkspace: (id) => {
     if (get().workspaceId === id) return;
-    set({
-      workspaceId: id,
-      schemas: [],
-      tables: [],
-      tablesBySchema: {},
-      currentSchema: null,
-      currentTable: null,
-      describe: null,
-      page: null,
-      queryResult: null,
-      status: "idle",
-      error: null,
-      pageParams: { ...defaultPageParams },
-    });
+    abortInFlightData();
+    set({ ...initialState(), workspaceId: id });
   },
 
   fetchSchemas: async (w) => {
     if (get().workspaceId !== w) {
-      set({
-        workspaceId: w,
-        schemas: [],
-        tables: [],
-        tablesBySchema: {},
-        currentSchema: null,
-        currentTable: null,
-        describe: null,
-        page: null,
-        queryResult: null,
-        status: "loading",
-        error: null,
-        pageParams: { ...defaultPageParams },
-      });
-    } else {
-      set({ status: "loading", error: null });
+      abortInFlightData();
+      set({ ...initialState(), workspaceId: w });
     }
+    set({ schemas: { status: "loading", error: null, items: get().schemas.items } });
     try {
-      const schemas = (await api.schemas(w)) ?? [];
-      set({ schemas, status: "success" });
+      const items = (await api.schemas(w)) ?? [];
+      if (get().workspaceId !== w) return;
+      set({ schemas: { status: "success", error: null, items } });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch schemas" });
-    }
-  },
-
-  fetchTables: async (w, schema) => {
-    if (get().workspaceId !== w) {
-      set({
-        workspaceId: w,
-        schemas: [],
-        tables: [],
-        tablesBySchema: {},
-        currentSchema: schema ?? null,
-        currentTable: null,
-        describe: null,
-        page: null,
-        queryResult: null,
-        status: "loading",
-        error: null,
-        pageParams: { ...defaultPageParams },
-      });
-    } else {
-      set({ status: "loading", error: null, currentSchema: schema ?? null });
-    }
-    try {
-      const tables = (await api.tables(w, schema)) ?? [];
-      set({ tables, status: "success" });
-    } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch tables" });
+      if (get().workspaceId !== w) return;
+      set({ schemas: { status: "error", error: errorMessage(err, "Failed to fetch schemas"), items: [] } });
     }
   },
 
   fetchTablesFor: async (w, schema) => {
     if (get().workspaceId !== w) {
-      set({
-        workspaceId: w,
-        schemas: [],
-        tables: [],
-        tablesBySchema: {},
-        currentSchema: null,
-        currentTable: null,
-        describe: null,
-        page: null,
-        queryResult: null,
-        status: "idle",
-        error: null,
-        pageParams: { ...defaultPageParams },
-      });
+      abortInFlightData();
+      set({ ...initialState(), workspaceId: w });
     }
+    set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "loading", error: null, items: [] } } });
     try {
-      const tables = (await api.tables(w, schema)) ?? [];
-      set({ tablesBySchema: { ...get().tablesBySchema, [schema]: tables } });
+      const items = (await api.tables(w, schema)) ?? [];
+      if (get().workspaceId !== w) return;
+      set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "success", error: null, items } } });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : "Failed to fetch tables" });
+      if (get().workspaceId !== w) return;
+      set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "error", error: errorMessage(err, "Failed to fetch tables"), items: [] } } });
     }
   },
 
   fetchDescribe: async (w, schema, table) => {
-    set({ status: "loading", error: null, currentSchema: schema, currentTable: table });
+    set({ currentSchema: schema, currentTable: table, describe: { status: "loading", error: null, item: null } });
     try {
-      const d = await api.describe(w, schema, table);
-      set({ describe: d, status: "success" });
+      const item = await api.describe(w, schema, table);
+      set({ describe: { status: "success", error: null, item } });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to describe table" });
+      set({ describe: { status: "error", error: errorMessage(err, "Failed to describe table"), item: null } });
     }
   },
 
-  setPageParam: (patch) => set({ pageParams: { ...get().pageParams, ...patch } }),
+  setPageParam: (patch) => set({ data: { ...get().data, params: { ...get().data.params, ...patch } } }),
+
+  abortData: () => abortInFlightData(),
 
   fetchData: async (w, schema, table) => {
-    const p = get().pageParams;
-    set({ status: "loading", error: null, currentSchema: schema, currentTable: table });
+    const seq = ++dataSeq;
+    dataAbort?.abort();
+    const ctrl = new AbortController();
+    dataAbort = ctrl;
+    const params = get().data.params;
+    set({ currentSchema: schema, currentTable: table, data: { ...get().data, status: "loading", error: null } });
     try {
-      const page = await api.data(w, schema, table, p.page, p.pageSize, p.sortBy, p.sortDir, p.filterCol, p.filterVal);
-      set({ page, status: "success" });
+      const page = await api.data(w, schema, table, params, ctrl.signal);
+      if (seq !== dataSeq) return; // stale response — a newer request owns the view
+      set({ data: { status: "success", error: null, page, params } });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch data" });
+      if (seq !== dataSeq || ctrl.signal.aborted) return;
+      set({ data: { ...get().data, status: "error", error: errorMessage(err, "Failed to fetch data") } });
     }
   },
 
   runQuery: async (w, sql, explain) => {
-    set({ status: "loading", error: null });
+    set({ query: { status: "loading", error: null, result: null } });
     try {
-      const res = await api.query({ workspace: w, sql, explain });
-      set({ queryResult: res, status: "success" });
+      const result = explain
+        ? await api.query({ workspace: w, sql, explain: true })
+        : await api.query({ workspace: w, sql });
+      set({ query: { status: "success", error: null, result } });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Query failed" });
+      set({ query: { status: "error", error: errorMessage(err, "Query failed"), result: null } });
     }
   },
 
-  clear: () => set({
-    workspaceId: null, schemas: [], tables: [], tablesBySchema: {}, currentSchema: null, currentTable: null,
-    describe: null, page: null, queryResult: null, status: "idle", error: null, pageParams: { ...defaultPageParams },
-  }),
+  clear: () => {
+    abortInFlightData();
+    set(initialState());
+  },
 }));

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, LayoutGrid, List, PenLine } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
+import { useViewModeStore } from "../../store/viewMode";
+import { useDialogStore } from "../../store/dialog";
 import { exportMongoUrl } from "../../lib/api";
 import { NoData, LimitSelect, SkeletonRows, ExportMenu } from "@dbhub/ui";
 import DocumentCards from "./DocumentCard";
@@ -8,46 +11,62 @@ import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
 import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@dbhub/ui/components/ui/pagination";
+import type { MongoWriteOp } from "@dbhub/types";
 
 export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
-  const store = useMongoBrowserStore();
-  const [filterText, setFilterText] = useState("{}");
-  const [sortText, setSortText] = useState("{}");
-  const [view, setView] = useState("docs");
+  const { describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount } = useMongoBrowserStore(useShallow((s) => ({
+    describe: s.describe, find: s.find, count: s.count, findParams: s.findParams,
+    setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount,
+  })));
+  const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
+  const open = useDialogStore((s) => s.open);
+  const [filterText, setFilterText] = useState(findParams.filter);
+  const [sortText, setSortText] = useState(findParams.sort || "{}");
 
   useEffect(() => {
-    store.fetchDescribe(workspaceId, dbName, collection);
-    store.runFind(workspaceId, dbName, collection);
-    store.fetchCount(workspaceId, dbName, collection);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, dbName, collection]);
+    const p = useMongoBrowserStore.getState().findParams;
+    setFilterText(p.filter);
+    setSortText(p.sort || "{}");
+    fetchDescribe(workspaceId, dbName, collection);
+    runFind(workspaceId, dbName, collection);
+    fetchCount(workspaceId, dbName, collection);
+  }, [workspaceId, dbName, collection, fetchDescribe, runFind, fetchCount]);
 
-  const data = store.findResult;
-  const described = store.describe;
-  const total = store.countResult ?? data?.total ?? 0;
-  const pageSize = store.findParams.limit || 100;
-  const page = Math.floor((store.findParams.skip || 0) / pageSize) + 1;
+  const data = find.result;
+  const described = describe.item;
+  const total = count.result?.count ?? data?.total ?? 0;
+  const pageSize = findParams.limit || 100;
+  const page = Math.floor((findParams.skip || 0) / pageSize) + 1;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const docs: Record<string, unknown>[] = data?.documents ?? [];
+  const docs = data?.documents ?? [];
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
 
+  function refresh() {
+    runFind(workspaceId, dbName, collection);
+    fetchCount(workspaceId, dbName, collection);
+  }
+
   function setLimit(n: number) {
-    store.setFindParam({ limit: n, skip: 0 });
-    store.runFind(workspaceId, dbName, collection);
-    store.fetchCount(workspaceId, dbName, collection);
+    setFindParam({ limit: n, skip: 0 });
+    refresh();
   }
 
+  // JSON parse errors are surfaced by the store (find.error / count.error).
   function applyJson() {
-    try {
-      store.setFindParam({ filter: filterText, sort: sortText, skip: 0 });
-      store.runFind(workspaceId, dbName, collection);
-      store.fetchCount(workspaceId, dbName, collection);
-    } catch (e: any) { alert(`Invalid JSON: ${e.message}`); }
+    setFindParam({ filter: filterText, sort: sortText, skip: 0 });
+    refresh();
   }
 
-  const cols = docs.length ? Object.keys(docs[0]!).slice(0, 12) : [];
+  function goPage(next: number) {
+    setFindParam({ skip: (next - 1) * pageSize });
+    runFind(workspaceId, dbName, collection);
+  }
+
+  function openWrite(op: MongoWriteOp) {
+    open("mongoWrite", { workspaceId, db: dbName, collection, op, onSuccess: refresh });
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -55,16 +74,23 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{dbName}.{collection}</h2>
         <Badge variant="secondary">{total} docs</Badge>
-        {described?.indexes && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
+        {described && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-1"><PenLine className="size-3.5" /> Write</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => openWrite("insert")}>Insert document</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openWrite("update")}>Update documents</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onClick={() => openWrite("delete")}>Delete documents</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <ExportMenu csvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")} jsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")} />
-          <Tabs value={view} onValueChange={setView}>
-            <TabsList>
-              <TabsTrigger value="docs">Docs</TabsTrigger>
-              <TabsTrigger value="json">JSON</TabsTrigger>
-              <TabsTrigger value="table">Table</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="flex items-center gap-1">
+            <Button variant={mode === "grid" ? "default" : "outline"} size="sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
+            <Button variant={mode === "list" ? "default" : "outline"} size="sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
+          </div>
         </div>
       </div>
 
@@ -82,63 +108,51 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
         <Button size="sm" onClick={applyJson}>Apply</Button>
         <div className="ml-auto flex items-center gap-2 text-sm">
           <LimitSelect value={pageSize} onValueChange={setLimit} />
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => { store.setFindParam({ skip: (page - 2) * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Prev</Button>
-          <span>Page {page} / {pageCount}</span>
-          <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => { store.setFindParam({ skip: page * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Next</Button>
-          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={() => { store.runFind(workspaceId, dbName, collection); store.fetchCount(workspaceId, dbName, collection); }}><RefreshCw className="size-4" /></Button>
+          <Pagination className="mx-0 w-auto justify-end">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious href="#" text="Prev" aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+                  onClick={(e) => { e.preventDefault(); if (page > 1) goPage(page - 1); }} />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationLink href="#" size="default" isActive onClick={(e) => e.preventDefault()}>Page {page} / {pageCount}</PaginationLink>
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext href="#" text="Next" aria-disabled={page >= pageCount} className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
+                  onClick={(e) => { e.preventDefault(); if (page < pageCount) goPage(page + 1); }} />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={refresh}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
 
-      {store.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
+      {find.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{find.error}</p>}
+      {count.status === "error" && <p className="mt-2 text-xs text-destructive">Count failed: {count.error}</p>}
+      {describe.status === "error" && <p className="mt-2 text-xs text-destructive">Describe failed: {describe.error}</p>}
       </div>
 
-      <Tabs value={view} onValueChange={setView} className="mt-3 min-h-0 flex-1">
-        <TabsContent value="docs" className="min-h-0 overflow-auto">
-          {store.status === "loading" ? (
-            <SkeletonRows rows={4} className="space-y-3" />
-          ) : store.status !== "error" && (
-            docs.length === 0
-              ? <NoData message={hasFilter ? "No documents match." : "No documents."} />
-              : <DocumentCards docs={docs} />
-          )}
-        </TabsContent>
-        <TabsContent value="json" className="min-h-0 overflow-auto">
-          {store.status === "loading" ? (
-            <SkeletonRows rows={4} className="space-y-3" />
-          ) : store.status !== "error" && (
+      <div className="mt-3 min-h-0 flex-1 overflow-auto">
+        {find.status === "loading" ? (
+          <SkeletonRows rows={4} className="space-y-3" />
+        ) : find.status !== "error" && (
+          docs.length === 0 ? (
+            <NoData message={hasFilter ? "No documents match." : "No documents."} />
+          ) : mode === "grid" ? (
+            <DocumentCards docs={docs} />
+          ) : (
             <div className="space-y-2">
-              {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto border bg-muted p-3 text-xs">{JSON.stringify(d, null, 2)}</pre>)}
-              {docs.length === 0 && <NoData message={hasFilter ? "No documents match." : "No documents."} />}
+              {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>)}
             </div>
-          )}
-        </TabsContent>
-        <TabsContent value="table" className="flex min-h-0 flex-col">
-          {store.status === "loading" ? (
-            <SkeletonRows rows={4} className="space-y-3" />
-          ) : store.status !== "error" && (
-            <>
-              {docs.length === 0 && <NoData message="No documents." />}
-              {docs.length > 0 && (
-                <div className="min-h-0 flex-1 overflow-auto border [&_[data-slot=table-container]]:overflow-visible">
-                  <Table>
-                    <TableHeader className="sticky top-0 z-10 bg-muted/50"><TableRow>{cols.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
-                    <TableBody>
-                      {docs.map((d, i) => <TableRow key={i}>{cols.map((c) => <TableCell key={c} className="max-w-xs truncate font-mono text-xs">{String((d as any)[c] ?? "NULL").slice(0, 120)}</TableCell>)}</TableRow>)}
-                    </TableBody>
-                  </Table>
-                  <p className="p-2 text-xs text-muted-foreground">Columns inferred from the first document in this page — best-effort for schemaless data.</p>
-                </div>
-              )}
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
+          )
+        )}
+      </div>
 
       {described && (
         <div className="mt-4 shrink-0">
           <h3 className="text-sm font-medium">Indexes</h3>
           {described.indexes.length > 0 ? (
-            <div className="mt-1 flex flex-wrap gap-1">{described.indexes.map((idx: any) => <Badge key={idx.name} variant="outline">{idx.name}</Badge>)}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{described.indexes.map((idx) => <Badge key={idx.name} variant="outline">{idx.name}</Badge>)}</div>
           ) : (
             <p className="mt-1 text-sm text-muted-foreground">No indexes.</p>
           )}

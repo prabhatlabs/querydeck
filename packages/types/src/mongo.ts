@@ -36,6 +36,18 @@ export interface AggregateInput {
   pipeline: Record<string, unknown>[];
 }
 
+export interface AggregateResponse {
+  query_id: string;
+  duration_ms: number;
+  count: number;
+  documents: Record<string, unknown>[];
+}
+
+export interface CountResponse {
+  count: number;
+  duration_ms: number;
+}
+
 export type MongoWriteOp = "insert" | "update" | "delete";
 
 export type MongoSortDir = 1 | -1;

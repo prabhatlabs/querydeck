@@ -1,5 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet } from "react-router-dom";
+import { useTheme } from "next-themes";
+import { Toaster } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
 import { useAuthStore } from "../store/auth";
@@ -12,22 +15,26 @@ import {
 import { AppSidebar } from "./components/AppSidebar";
 import ConnectionStatus from "../components/common/ConnectionStatus";
 
-export function AppLayout() {
-  return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <AppSidebar />
-      <div className="flex-1 overflow-hidden">
-        <Outlet />
-      </div>
-    </div>
-  );
-}
-
 export function AppWithSidebarLayout() {
-  const { fetch, status } = useWorkspacesStore();
+  const { fetch, status } = useWorkspacesStore(useShallow((s) => ({ fetch: s.fetch, status: s.status })));
+  const mustChange = useAuthStore((s) => s.mustChange);
+  const open = useDialogStore((s) => s.open);
+  const forcedDialogId = useRef<string | null>(null);
+  const { resolvedTheme } = useTheme();
+
   useEffect(() => {
     if (status === "idle") fetch();
   }, [fetch, status]);
+
+  // Forced password change: open once; the dialog closes itself on success
+  // (mustChange flips false) and cannot be dismissed while forced.
+  useEffect(() => {
+    if (mustChange && !forcedDialogId.current) {
+      forcedDialogId.current = open("changePassword", { force: true });
+    } else if (!mustChange) {
+      forcedDialogId.current = null;
+    }
+  }, [mustChange, open]);
 
   return (
     <DialogProvider>
@@ -43,6 +50,7 @@ export function AppWithSidebarLayout() {
           </main>
         </SidebarInset>
       </SidebarProvider>
+      <Toaster theme={resolvedTheme === "light" ? "light" : "dark"} position="bottom-right" richColors closeButton />
     </DialogProvider>
   );
 }

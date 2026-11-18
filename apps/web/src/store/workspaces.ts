@@ -1,19 +1,17 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { WorkspacePublic, WorkspaceDetail, SslMode, Engine } from "@dbhub/types";
-
-export type WorkspacesStatus = "idle" | "loading" | "success" | "error";
+import type { AsyncStatus, WorkspacePublic, WorkspaceDetail, WorkspaceTestResult, CreateWorkspaceInput, UpdateWorkspaceInput, SslMode } from "@dbhub/types";
 
 type WorkspacesState = {
   items: WorkspacePublic[];
-  status: WorkspacesStatus;
+  status: AsyncStatus;
   error: string | null;
   detail: Record<string, WorkspaceDetail>;
   fetch: () => Promise<void>;
-  create: (input: { name: string; engine: Engine; connectionUri: string; ssl?: SslMode }) => Promise<WorkspacePublic>;
-  update: (id: string, patch: { name?: string; connectionUri?: string; ssl?: SslMode }) => Promise<WorkspacePublic>;
+  create: (input: CreateWorkspaceInput) => Promise<WorkspacePublic>;
+  update: (id: string, patch: UpdateWorkspaceInput) => Promise<WorkspacePublic>;
   remove: (id: string) => Promise<void>;
-  test: (id: string, connectionUri?: string, ssl?: SslMode) => Promise<{ ok: boolean; user?: string; version?: string; error?: string }>;
+  test: (id: string, connectionUri?: string, ssl?: SslMode) => Promise<WorkspaceTestResult>;
   loadDetail: (id: string) => Promise<WorkspaceDetail>;
   clear: () => void;
 };
@@ -34,6 +32,7 @@ export const useWorkspacesStore = create<WorkspacesState>((set, get) => ({
     }
   },
 
+  // Mutations propagate errors — callers toast.
   create: async (input) => {
     const w = await api.createWorkspace(input);
     set({ items: [w, ...get().items] });
@@ -53,10 +52,9 @@ export const useWorkspacesStore = create<WorkspacesState>((set, get) => ({
     set({ items: get().items.filter((x) => x.id !== id) });
   },
 
-  test: async (id, connectionUri, ssl) => {
-    return api.testWorkspace(id, connectionUri, ssl as any);
-  },
+  test: (id, connectionUri, ssl) => api.testWorkspace(id, connectionUri, ssl),
 
+  // Detail is redacted server-side (connection_uri_redacted / has_credentials).
   loadDetail: async (id) => {
     const d = await api.workspace(id);
     set({ detail: { ...get().detail, [id]: d } });

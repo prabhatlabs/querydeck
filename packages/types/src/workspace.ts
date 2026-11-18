@@ -17,13 +17,15 @@ export interface WorkspacePublic {
   created_at: string;
 }
 
-// Detail returned by GET /api/workspaces/:id — includes decrypted URI, never logged.
+// Detail returned by GET /api/workspaces/:id. The URI is REDACTED — raw credentials
+// never leave the server. Editing keeps the stored URI when connectionUri is omitted.
 export interface WorkspaceDetail {
   id: string;
   name: string;
   engine: Engine;
   ssl_mode: SslMode;
-  connection_uri: string | null;
+  connection_uri_redacted: string | null;
+  has_credentials: boolean;
 }
 
 export interface CreateWorkspaceInput {

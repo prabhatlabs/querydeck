@@ -1,12 +1,10 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { LogListResponse, LogRow } from "@dbhub/types";
-
-export type LogsStatus = "idle" | "loading" | "success" | "error";
+import type { AsyncStatus, LogListResponse } from "@dbhub/types";
 
 type LogsState = {
   data: LogListResponse | null;
-  status: LogsStatus;
+  status: AsyncStatus;
   error: string | null;
   limit: number;
   actor: string | undefined;
@@ -27,7 +25,7 @@ export const useLogsStore = create<LogsState>((set, get) => ({
   fetch: async (limit, actor) => {
     const l = limit ?? get().limit;
     const a = actor ?? get().actor;
-    set({ status: "loading", error: null, limit: l });
+    set({ status: "loading", error: null, limit: l, actor: a });
     try {
       const data = await api.log(l, a);
       set({ data, status: "success" });
@@ -36,5 +34,5 @@ export const useLogsStore = create<LogsState>((set, get) => ({
     }
   },
 
-  clear: () => set({ data: null, status: "idle", error: null }),
+  clear: () => set({ data: null, status: "idle", error: null, actor: undefined }),
 }));

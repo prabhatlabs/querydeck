@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import type { EncryptionStatus } from "@dbhub/types";
-import { useTheme } from "../providers/theme-provider";
+import { useTheme } from "next-themes";
 import { useDialogStore } from "../store/dialog";
 import { useAuthStore } from "../store/auth";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@dbhub/ui/components/ui/button";
-import { Label } from "@dbhub/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
 import { KeyRound, LogOut, Palette, ShieldCheck } from "lucide-react";
 import { Page, PageHeader } from "@dbhub/ui";
@@ -43,7 +42,7 @@ export default function SettingsPage() {
             <p className="text-sm text-muted-foreground">Choose how DBHub looks.</p>
           </div>
           <div className="w-fit shrink-0">
-            <Select value={theme} onValueChange={(v) => setTheme(v as typeof theme)}>
+            <Select value={theme ?? "dark"} onValueChange={(v) => setTheme(v)}>
               <SelectTrigger className="w-40 capitalize"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="light">Light</SelectItem>

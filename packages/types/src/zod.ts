@@ -8,15 +8,26 @@ export const ExportFormatSchema = z.enum(["csv", "json"]);
 export const MongoWriteOpSchema = z.enum(["insert", "update", "delete"]);
 export const MongoSortDirSchema = z.union([z.literal(1), z.literal(-1)]);
 
+// Connection URIs: scheme check only. `new URL()` (and zod's .url()) rejects valid
+// multi-host URIs like postgres://u:p@h1:5432,h2:5432/db — full parsing/validation
+// happens server-side via parseConnectionUri (@dbhub/core), which supports them.
+export const ConnectionUriSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((v) => /^(postgres(ql)?|mongodb(\+srv)?):\/\/\S+/i.test(v), {
+    message: "must be a postgres:// or mongodb:// connection URI",
+  });
+
 export const CreateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100),
   engine: EngineSchema,
-  connectionUri: z.string().trim().url().optional(),
+  connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
 export const UpdateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  connectionUri: z.string().trim().url().optional(),
+  connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
 export const CreateAgentSchema = z.object({ name: z.string().min(1).max(64), workspaceIds: z.array(z.string()).default([]) });
@@ -51,18 +62,89 @@ export const MongoWriteSchema = z.object({
   update: z.unknown().optional(),
 });
 export const TestWorkspaceSchema = z.object({
-  connectionUri: z.string().trim().url().optional(),
+  connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
 export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
+// Query params arrive as strings — coerce numeric fields.
 export const DataQuerySchema = z.object({
   workspace: z.string().min(1),
   schema: z.string().min(1),
   table: z.string().min(1),
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(500).default(100),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(500).default(100),
   sortBy: z.string().optional(),
   sortDir: SortDirSchema.default("asc"),
   filterCol: z.string().optional(),
   filterVal: z.string().optional(),
+});
+export const SqlExportQuerySchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  format: ExportFormatSchema.default("csv"),
+});
+export const MongoExportQuerySchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
+  format: ExportFormatSchema.default("csv"),
+});
+export const LogQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+  actor: z.string().min(1).optional(),
+});
+
+// --- Engine endpoint query schemas (shared by controllers; no inline re-declarations) ---
+export const WorkspaceQuerySchema = z.object({ workspace: z.string().min(1) });
+export const SqlTablesQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1).optional() });
+export const SqlDescribeQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1), table: z.string().min(1) });
+export const MongoDbQuerySchema = WorkspaceQuerySchema.extend({ db: z.string().min(1) });
+export const MongoCollectionQuerySchema = MongoDbQuerySchema.extend({ collection: z.string().min(1) });
+export const SetBindingSchema = z.object({ workspaceIds: z.array(z.string()) });
+
+// --- Agent policies (validated server-side before storage; spec §9.2, default deny) ---
+export const RoleNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{2,62}$/, "role name must be a valid identifier (3-63 chars)");
+export const RoleScriptQuerySchema = z.object({
+  workspace: z.string().min(1),
+  mode: z.enum(["read", "write"]).default("read"),
+  role: RoleNameSchema.default("dbhub_agent_ro"),
+  schema: z.string().min(1).default("public"),
+});
+
+const SqlOperationsSchema = z.object({
+  read: z.boolean(), insert: z.boolean(), update: z.boolean(), delete: z.boolean(), ddl: z.boolean(),
+});
+const MongoOperationsSchema = z.object({
+  find: z.boolean(), aggregate: z.boolean(), insert: z.boolean(), update: z.boolean(), delete: z.boolean(),
+});
+const SqlLimitsSchema = z.object({
+  maxRows: z.number().int().min(1).max(100_000),
+  maxBytes: z.number().int().min(1).max(100_000_000),
+  timeoutMs: z.number().int().min(1).max(600_000),
+});
+const MongoLimitsSchema = z.object({
+  maxDocs: z.number().int().min(1).max(100_000),
+  maxBytes: z.number().int().min(1).max(100_000_000),
+  timeoutMs: z.number().int().min(1).max(600_000),
+});
+export const SqlPolicySchema = z.object({
+  operations: SqlOperationsSchema,
+  limits: SqlLimitsSchema,
+  scopes: z.array(z.object({
+    scope: z.enum(["workspace", "schema", "table"]),
+    schema: z.string().optional(),
+    table: z.string().optional(),
+    operations: SqlOperationsSchema,
+  })).optional(),
+});
+export const MongoPolicySchema = z.object({
+  operations: MongoOperationsSchema,
+  limits: MongoLimitsSchema,
+  scopes: z.array(z.object({
+    scope: z.enum(["workspace", "db", "collection"]),
+    db: z.string().optional(),
+    collection: z.string().optional(),
+    operations: MongoOperationsSchema,
+  })).optional(),
 });

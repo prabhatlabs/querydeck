@@ -1,50 +1,68 @@
-// SQL explorer (spec §7.1): schemas, tables, views, columns, indexes, constraints.
-import type { PgClient } from "../connection/client.js";
+// SQL explorer (spec §7.1) through the shared pipeline: schemas, tables, views,
+// columns, indexes, constraints. Policy-gated (read) and logged for humans AND agents.
+import { guardSql, resolveWorkspaceForEngine, withQueryLog, type Db } from "@dbhub/core";
+import type { Actor, SchemaRow, TableRow, DescribeTable } from "@dbhub/types";
+import { getClientForWorkspace } from "../connection/pool.js";
 
-export async function listSchemas(sql: PgClient) {
-  const rows = await sql`
-    SELECT schema_name FROM information_schema.schemata
-    WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
-    ORDER BY schema_name`;
-  return rows;
+export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Promise<SchemaRow[]> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+  return withQueryLog(db, { actor, workspaceId, operation: "sql:list_schemas" }, async () => {
+    guardSql(db, actor, workspaceId, [{ op: "read" }]);
+    const sql = getClientForWorkspace(workspaceId, uri, ssl);
+    const rows = await sql`
+      SELECT schema_name FROM information_schema.schemata
+      WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
+      ORDER BY schema_name`;
+    return rows as unknown as SchemaRow[];
+  }, (r) => `${r.length} schemas`);
 }
 
-export async function listTables(sql: PgClient, schema?: string) {
-  if (schema) {
-    return sql`
-      SELECT table_schema, table_name, table_type
-      FROM information_schema.tables
-      WHERE table_schema = ${schema}
-      ORDER BY table_name`;
-  }
-  return sql`
-    SELECT table_schema, table_name, table_type
-    FROM information_schema.tables
-    WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-    ORDER BY table_schema, table_name`;
+export async function listTables(db: Db, actor: Actor, workspaceId: string, schema?: string): Promise<TableRow[]> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+  return withQueryLog(db, { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` }, async () => {
+    guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+    const sql = getClientForWorkspace(workspaceId, uri, ssl);
+    const rows = schema
+      ? await sql`
+        SELECT table_schema, table_name, table_type
+        FROM information_schema.tables
+        WHERE table_schema = ${schema}
+        ORDER BY table_name`
+      : await sql`
+        SELECT table_schema, table_name, table_type
+        FROM information_schema.tables
+        WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+        ORDER BY table_schema, table_name`;
+    return rows as unknown as TableRow[];
+  }, (r) => `${r.length} tables`);
 }
 
-export async function describeTable(sql: PgClient, schema: string, table: string) {
-  const columns = await sql`
-    SELECT column_name, data_type, is_nullable, column_default, ordinal_position
-    FROM information_schema.columns
-    WHERE table_schema = ${schema} AND table_name = ${table}
-    ORDER BY ordinal_position`;
-  const indexes = await sql`
-    SELECT i.relname AS index_name, a.attname AS column_name,
-           ix.indisunique, ix.indisprimary
-    FROM pg_index ix
-    JOIN pg_class i ON i.oid = ix.indexrelid
-    JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = ANY(ix.indkey)
-    JOIN pg_class t ON t.oid = ix.indrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    WHERE n.nspname = ${schema} AND t.relname = ${table}`;
-  const constraints = await sql`
-    SELECT tc.constraint_name, tc.constraint_type, kcu.column_name
-    FROM information_schema.table_constraints tc
-    LEFT JOIN information_schema.key_column_usage kcu
-      ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
-    WHERE tc.table_schema = ${schema} AND tc.table_name = ${table}
-    ORDER BY tc.constraint_name`;
-  return { columns, indexes, constraints };
+export async function describeTable(db: Db, actor: Actor, workspaceId: string, schema: string, table: string): Promise<DescribeTable> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+  return withQueryLog(db, { actor, workspaceId, operation: `sql:describe ${schema}.${table}` }, async () => {
+    guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+    const sql = getClientForWorkspace(workspaceId, uri, ssl);
+    const columns = await sql`
+      SELECT column_name, data_type, is_nullable, column_default, ordinal_position
+      FROM information_schema.columns
+      WHERE table_schema = ${schema} AND table_name = ${table}
+      ORDER BY ordinal_position`;
+    const indexes = await sql`
+      SELECT i.relname AS index_name, a.attname AS column_name,
+             ix.indisunique, ix.indisprimary
+      FROM pg_index ix
+      JOIN pg_class i ON i.oid = ix.indexrelid
+      JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = ANY(ix.indkey)
+      JOIN pg_class t ON t.oid = ix.indrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = ${schema} AND t.relname = ${table}`;
+    const constraints = await sql`
+      SELECT tc.constraint_name, tc.constraint_type, kcu.column_name
+      FROM information_schema.table_constraints tc
+      LEFT JOIN information_schema.key_column_usage kcu
+        ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+      WHERE tc.table_schema = ${schema} AND tc.table_name = ${table}
+      ORDER BY tc.constraint_name`;
+    return { columns, indexes, constraints } as unknown as DescribeTable;
+  }, (d) => `${d.columns.length} columns`);
 }

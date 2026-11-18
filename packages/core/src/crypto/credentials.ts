@@ -34,9 +34,3 @@ export function decryptSecret(blobB64: string, passphrase: string): string {
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
-
-export function getPassphraseFromEnv(): string {
-  const p = process.env.DBHUB_PASSPHRASE;
-  if (!p) throw new Error("DBHUB_PASSPHRASE not set — credentials locked. Open DBHub to unlock.");
-  return p;
-}

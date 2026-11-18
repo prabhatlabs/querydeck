@@ -1,6 +1,5 @@
 // Shared export dropdown — trigger "Export" with "As CSV" / "As JSON" items.
 // Callers pass ready-to-download URLs; anchors keep the browser download behavior.
-import { Download } from "lucide-react";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 

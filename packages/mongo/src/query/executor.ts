@@ -1,95 +1,72 @@
-// Mongo reads (spec §8.3, §9.4). Human/agent parity via same pipeline + log.
+// Mongo reads (spec §8.3, §9.4) through the shared pipeline: resolve workspace →
+// validate → policy gate → effective limits (maxTimeMS on EVERY operation — the old
+// slice had no execution timeout at all) → caps → ONE audit log entry.
 import { randomUUID } from "node:crypto";
-import { LIMITS, clampPageSize, type openDb, logQuery } from "@dbhub/core";
-import { getMongoClientForWorkspace } from "../connection/pool.js";
+import { assertResultBytes, clampPageSize, guardMongo, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
+import type { Actor, FindInput, FindResponse, AggregateInput, AggregateResponse, CountResponse } from "@dbhub/types";
+import { getClientForWorkspace } from "../connection/pool.js";
 import { validatePipeline, validateFilter } from "../validation/pipeline.js";
 
-export interface FindRequest {
-  db: string;
-  collection: string;
-  filter?: Record<string, unknown>;
-  projection?: Record<string, unknown>;
-  sort?: Record<string, 1 | -1>;
-  limit?: number;
-  skip?: number;
+/** BSON → plain JSON (dates/ObjectIds become strings). One shared idiom. */
+export function serialize(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value));
 }
 
-export function serialize(doc: any): any {
-  return JSON.parse(JSON.stringify(doc));
-}
-
-export async function findDocs(
-  db: ReturnType<typeof openDb>,
-  opts: { workspaceId: string; uri: string; req: FindRequest; actorType: "human" | "agent"; actorId: string },
-) {
-  const started = Date.now();
-  const { db: dbName, collection } = opts.req;
-  const filter = opts.req.filter ?? {};
-  const check = validateFilter(filter);
-  if (!check.ok) {
-    logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(filter).slice(0, 200)}`, policy_decision: "blocked", status: "blocked", summary: check.reason ?? "filter blocked" });
-    throw Object.assign(new Error(check.reason), { code: "MONGO_FILTER_BLOCKED" });
-  }
-  const limit = Math.min(clampPageSize(opts.req.limit ?? 100), LIMITS.MAX_ROWS);
-  const skip = Math.max(0, opts.req.skip ?? 0);
-  const client = getMongoClientForWorkspace(opts.workspaceId, opts.uri);
-  try {
+export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: FindInput): Promise<FindResponse> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+  const { db: dbName, collection } = req;
+  const filter = req.filter ?? {};
+  return withQueryLog(db, { actor, workspaceId, operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(filter).slice(0, 200)}` }, async () => {
+    validateFilter(filter);
+    const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+    const limit = Math.min(clampPageSize(req.limit ?? 100), limits.maxRows);
+    const skip = Math.max(0, Math.floor(req.skip ?? 0));
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
     const col = client.db(dbName).collection(collection);
+    const started = Date.now();
     const [docs, total] = await Promise.all([
-      col.find(filter, { projection: opts.req.projection as any, sort: opts.req.sort as any, limit, skip }).toArray(),
-      col.countDocuments(filter),
+      col.find(filter, { projection: req.projection, sort: req.sort, limit, skip, maxTimeMS: limits.timeoutMs }).toArray(),
+      col.countDocuments(filter, { maxTimeMS: limits.timeoutMs }),
     ]);
     const duration_ms = Date.now() - started;
-    const rows = serialize(docs);
-    const byteSize = Buffer.byteLength(JSON.stringify(rows), "utf8");
-    if (byteSize > LIMITS.MAX_RESULT_BYTES) {
-      logQuery(db, { duration_ms, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:find ${dbName}.${collection}`, policy_decision: "blocked", status: "failure", summary: `result ${byteSize} bytes exceeds limit` });
-      throw new Error(`result exceeds ${LIMITS.MAX_RESULT_BYTES} bytes limit`);
+    const documents = serialize(docs) as Record<string, unknown>[];
+    assertResultBytes(resultBytes(documents), limits.maxBytes);
+    return { query_id: randomUUID(), duration_ms, total, count: documents.length, limit, skip, documents };
+  }, (r) => `${r.count}/${r.total} docs`);
+}
+
+export async function countDocs(db: Db, actor: Actor, workspaceId: string, req: { db: string; collection: string; filter?: Record<string, unknown> }): Promise<CountResponse> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+  const filter = req.filter ?? {};
+  return withQueryLog(db, { actor, workspaceId, operation: `mongo:count ${req.db}.${req.collection}` }, async () => {
+    validateFilter(filter);
+    const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: req.db, collection: req.collection }]);
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const started = Date.now();
+    const count = await client.db(req.db).collection(req.collection).countDocuments(filter, { maxTimeMS: limits.timeoutMs });
+    return { count, duration_ms: Date.now() - started };
+  }, (r) => `${r.count} docs`);
+}
+
+export async function aggregateDocs(db: Db, actor: Actor, workspaceId: string, req: AggregateInput): Promise<AggregateResponse> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+  return withQueryLog(db, { actor, workspaceId, operation: `mongo:aggregate ${req.db}.${req.collection}` }, async () => {
+    validatePipeline(req.pipeline);
+    const limits = guardMongo(db, actor, workspaceId, [{ op: "aggregate", db: req.db, collection: req.collection }]);
+    // Push the row cap to the SERVER (the old code materialized the full result first).
+    const pipeline: Record<string, unknown>[] = [...req.pipeline];
+    const last = pipeline[pipeline.length - 1];
+    if (last && typeof last.$limit === "number") {
+      pipeline[pipeline.length - 1] = { $limit: Math.min(last.$limit, limits.maxRows) };
+    } else {
+      pipeline.push({ $limit: limits.maxRows });
     }
-    logQuery(db, { duration_ms, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(filter).slice(0, 200)}`, policy_decision: "allowed", status: "success", summary: `${rows.length}/${total} docs` });
-    return { query_id: randomUUID(), duration_ms, total, count: rows.length, limit, skip, documents: rows };
-  } catch (err: any) {
-    if ((err as any).code) throw err;
-    logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:find ${dbName}.${collection}`, policy_decision: "allowed", status: "failure", summary: String(err?.message ?? err).slice(0, 200) });
-    throw err;
-  }
-}
-
-export async function countDocs(
-  db: ReturnType<typeof openDb>,
-  opts: { workspaceId: string; uri: string; req: { db: string; collection: string; filter?: Record<string, unknown> }; actorType: "human" | "agent"; actorId: string },
-) {
-  const started = Date.now();
-  const filter = opts.req.filter ?? {};
-  const check = validateFilter(filter);
-  if (!check.ok) throw Object.assign(new Error(check.reason), { code: "MONGO_FILTER_BLOCKED" });
-  const client = getMongoClientForWorkspace(opts.workspaceId, opts.uri);
-  const count = await client.db(opts.req.db).collection(opts.req.collection).countDocuments(filter);
-  logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:count ${opts.req.db}.${opts.req.collection}`, policy_decision: "allowed", status: "success", summary: `${count} docs` });
-  return { count };
-}
-
-export async function aggregateDocs(
-  db: ReturnType<typeof openDb>,
-  opts: { workspaceId: string; uri: string; req: { db: string; collection: string; pipeline: Record<string, unknown>[] }; actorType: "human" | "agent"; actorId: string },
-) {
-  const started = Date.now();
-  const check = validatePipeline(opts.req.pipeline);
-  if (!check.ok) {
-    logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:aggregate ${opts.req.db}.${opts.req.collection}`, policy_decision: "blocked", status: "blocked", summary: check.reason ?? "pipeline blocked" });
-    throw Object.assign(new Error(check.reason), { code: "MONGO_PIPELINE_BLOCKED" });
-  }
-  const client = getMongoClientForWorkspace(opts.workspaceId, opts.uri);
-  try {
-    const rows = serialize(await client.db(opts.req.db).collection(opts.req.collection).aggregate(opts.req.pipeline as any).toArray());
-    const capped = rows.slice(0, LIMITS.MAX_ROWS);
-    const byteSize = Buffer.byteLength(JSON.stringify(capped), "utf8");
-    if (byteSize > LIMITS.MAX_RESULT_BYTES) throw new Error(`result exceeds ${LIMITS.MAX_RESULT_BYTES} bytes limit`);
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const started = Date.now();
+    const docs = await client.db(req.db).collection(req.collection).aggregate(pipeline, { maxTimeMS: limits.timeoutMs }).toArray();
     const duration_ms = Date.now() - started;
-    logQuery(db, { duration_ms, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:aggregate ${opts.req.db}.${opts.req.collection}`, policy_decision: "allowed", status: "success", summary: `${capped.length} docs` });
-    return { query_id: randomUUID(), duration_ms, count: capped.length, documents: capped };
-  } catch (err: any) {
-    logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:aggregate ${opts.req.db}.${opts.req.collection}`, policy_decision: "allowed", status: "failure", summary: String(err?.message ?? err).slice(0, 200) });
-    throw err;
-  }
+    const documents = serialize(docs) as Record<string, unknown>[];
+    assertResultBytes(resultBytes(documents), limits.maxBytes);
+    return { query_id: randomUUID(), duration_ms, count: documents.length, documents };
+  }, (r) => `${r.count} docs`);
 }

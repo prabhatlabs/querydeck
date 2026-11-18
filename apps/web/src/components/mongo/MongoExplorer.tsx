@@ -1,26 +1,25 @@
 import { useState, useEffect } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (db: string, collection: string) => void }) {
-  const store = useMongoBrowserStore();
-  const dbs = store.databases;
+  const { databases, fetchDatabases } = useMongoBrowserStore(useShallow((s) => ({ databases: s.databases, fetchDatabases: s.fetchDatabases })));
   const [openDb, setOpenDb] = useState<string | null>(null);
 
   useEffect(() => {
-    store.fetchDatabases(workspaceId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId]);
+    fetchDatabases(workspaceId);
+  }, [workspaceId, fetchDatabases]);
 
-  if (store.status === "loading" && !dbs.length) return <SkeletonTree rows={6} className="p-3" />;
-  if (store.status === "error") return <p className="p-3 text-sm text-destructive">{store.error}</p>;
-  if (!dbs?.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
+  if (databases.status === "loading" && !databases.items.length) return <SkeletonTree rows={6} className="p-3" />;
+  if (databases.status === "error") return <p className="p-3 text-sm text-destructive">{databases.error}</p>;
+  if (!databases.items.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
 
   return (
     <div>
-      {dbs.map((d) => (
+      {databases.items.map((d) => (
         <DbNode key={d.name} workspaceId={workspaceId} dbName={d.name} open={openDb === d.name}
           onToggle={() => setOpenDb(openDb === d.name ? null : d.name)} onSelect={onSelect} />
       ))}
@@ -29,13 +28,11 @@ export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: 
 }
 
 function DbNode({ workspaceId, dbName, open, onToggle, onSelect }: { workspaceId: string; dbName: string; open: boolean; onToggle: () => void; onSelect: (db: string, c: string) => void }) {
-  const store = useMongoBrowserStore();
-  const cols = store.currentDb === dbName ? store.collections : undefined;
+  const { entry, fetchCollections } = useMongoBrowserStore(useShallow((s) => ({ entry: s.collectionsByDb[dbName], fetchCollections: s.fetchCollections })));
 
   useEffect(() => {
-    if (open && store.currentDb !== dbName) store.fetchCollections(workspaceId, dbName);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, dbName, workspaceId]);
+    if (open && (!entry || entry.status === "idle")) fetchCollections(workspaceId, dbName);
+  }, [open, dbName, workspaceId, entry, fetchCollections]);
 
   return (
     <div>
@@ -44,14 +41,15 @@ function DbNode({ workspaceId, dbName, open, onToggle, onSelect }: { workspaceId
       </Button>
       {open && (
         <div className="ml-4">
-          {cols?.map((c) => (
+          {entry?.status === "error" && <p className="px-2 py-1 text-xs text-destructive">{entry.error}</p>}
+          {entry?.items.map((c) => (
             <Button key={c.name} variant="ghost" className="w-full justify-start pl-2 text-muted-foreground hover:text-foreground"
               onClick={() => onSelect(dbName, c.name)}>
               {c.name}
             </Button>
           ))}
-          {cols && cols.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
-          {!cols && <SkeletonTree rows={3} nested />}
+          {entry?.status === "success" && entry.items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
+          {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
         </div>
       )}
     </div>

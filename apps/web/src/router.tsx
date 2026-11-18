@@ -7,7 +7,7 @@ import SettingsPage from "./pages/SettingsPage";
 import AgentsPage from "./pages/AgentsPage";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
-import { SqlDataPage, MongoDataPage, EditorPage } from "./pages/WorkspacePages";
+import { SqlDataPage, MongoDataPage, EditorPage, WorkspaceDefault } from "./pages/WorkspacePages";
 import { Navigate } from "react-router-dom";
 
 const router = createBrowserRouter([
@@ -34,7 +34,7 @@ const router = createBrowserRouter([
               { path: "data", element: <WorkspaceDefault /> },
               { path: "table/:schema/:table", element: <SqlDataPage /> },
               { path: "docs/:db/:collection", element: <MongoDataPage /> },
-              { path: "editor", element: <EditorPage /> },
+              { path: "editor/:db?/:collection?", element: <EditorPage /> },
             ],
           },
           { path: "*", element: <Navigate to="/" replace /> },
@@ -45,7 +45,3 @@ const router = createBrowserRouter([
 ]);
 
 export default router;
-
-function WorkspaceDefault() {
-  return <p className="text-sm text-muted-foreground">Pick a table or collection in the explorer. Use the tabs above to switch between Data/Documents and the Editor.</p>;
-}

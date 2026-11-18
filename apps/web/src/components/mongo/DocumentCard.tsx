@@ -42,10 +42,12 @@ function FieldNode({ name, value }: { name?: string; value: unknown }) {
   return (
     <div className="min-w-0">
       {expandable && entries.length > 0 ? (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setOpen(!open)}
           aria-label={open ? "Collapse" : "Expand"}
-          className="flex w-full items-start gap-1 rounded text-left font-mono text-xs leading-5 hover:bg-muted/60"
+          className="h-auto w-full items-start justify-start gap-1 whitespace-normal rounded p-0 text-left font-mono text-xs leading-5 hover:bg-muted/60"
         >
           <span className="mt-0.5 shrink-0 text-muted-foreground">
             {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
@@ -53,12 +55,10 @@ function FieldNode({ name, value }: { name?: string; value: unknown }) {
           <span className="min-w-0 wrap-break-word">
             {name !== undefined && <span className={KEY}>{name}: </span>}
             <span className="text-muted-foreground">
-              {entries.length === 0
-                ? (isArray ? "[]" : "{}")
-                : (isArray ? `[] ${entries.length} items` : `{} ${entries.length} fields`)}
+              {isArray ? `[] ${entries.length} items` : `{} ${entries.length} fields`}
             </span>
           </span>
-        </button>
+        </Button>
       ) : (
         <div className="flex items-start gap-1 font-mono text-xs leading-5">
           <span className="mt-0.5 size-3.5 shrink-0" />
@@ -85,12 +85,14 @@ export function DocumentCard({ doc, index }: { doc: Record<string, unknown>; ind
   return (
     <div className="border border-b-0">
       <div className="flex items-center gap-2 border-b bg-muted/40 px-2 py-1">
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground"
+          className="h-auto gap-1 p-0 font-mono text-xs text-muted-foreground hover:text-foreground"
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} #{index}
-        </button>
+        </Button>
         <span className="text-xs text-muted-foreground">{Object.keys(doc).length} fields</span>
         <Button
           variant="ghost"

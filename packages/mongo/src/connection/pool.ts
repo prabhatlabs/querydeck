@@ -1,36 +1,25 @@
-import { createMongoClient } from "./client.js";
+// Pooled MongoDB clients — shared ConnectionCache from core (config-change detection
+// + invalidation on workspace update/delete). SSL mode is honored for pooled clients,
+// not just the test path.
+import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@dbhub/core";
+import type { SslMode } from "@dbhub/types";
+import { createMongoClient, type MongoClientHandle } from "./client.js";
 
-const clients = new Map<string, ReturnType<typeof createMongoClient>>();
+const cache = new ConnectionCache<MongoClientHandle>((c) => c.close());
+registerConnectionInvalidator("mongodb", (workspaceId) => cache.invalidate(workspaceId));
 
-export function getMongoClientForWorkspace(workspaceId: string, connectionUri: string) {
-  let c = clients.get(workspaceId);
-  if (!c) {
-    c = createMongoClient(connectionUri);
-    clients.set(workspaceId, c);
-  }
-  return c;
+export function getClientForWorkspace(workspaceId: string, connectionUri: string, ssl?: SslMode): MongoClientHandle {
+  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}`, () => createMongoClient(connectionUri, { ssl }));
 }
 
-export async function pingMongoConnection(
-  workspaceId: string,
-  connectionUri: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const client = getMongoClientForWorkspace(workspaceId, connectionUri);
+export async function pingMongoConnection(workspaceId: string, connectionUri: string, ssl?: SslMode): Promise<{ ok: boolean; error?: string }> {
+  const client = getClientForWorkspace(workspaceId, connectionUri, ssl);
   try {
     await client.db("admin").command({ ping: 1 });
     return { ok: true };
-  } catch (e: any) {
+  } catch (err) {
     // Drop the cached client so the next attempt reconnects.
-    const cached = clients.get(workspaceId);
-    if (cached === client) clients.delete(workspaceId);
-    await client.close().catch(() => {});
-    const msg = String(e?.message ?? e);
-    const friendly =
-      /authentication failed/i.test(msg) ? "authentication failed" :
-      /ENOTFOUND|getaddrinfo/i.test(msg) ? "host not found" :
-      /timed out|server selection/i.test(msg) ? "connection timed out" :
-      /SSL|TLS/i.test(msg) ? "TLS/SSL error" :
-      null;
-    return { ok: false, error: friendly ? `${friendly} (${msg})` : msg };
+    cache.invalidate(workspaceId);
+    return { ok: false, error: mapConnectionError(err) };
   }
 }

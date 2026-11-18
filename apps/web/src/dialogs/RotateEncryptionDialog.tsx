@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
 import { Input } from "@dbhub/ui/components/ui/input";
@@ -17,9 +18,9 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
     try {
       const r = await api.rotateEncryption(next);
       close(id);
-      if (r.reencrypted > 0) console.log(JSON.stringify({ msg: "encryption_key_rotated", reencrypted: r.reencrypted }));
+      toast.success(`Re-encrypted ${r.reencrypted} workspace(s)`);
     }
-    catch (e) { setError(String((e as Error).message)); }
+    catch (e) { setError(e instanceof Error ? e.message : "Failed to rotate encryption key"); }
     finally { setPending(false); }
   };
   const mismatch = confirm && next !== confirm;

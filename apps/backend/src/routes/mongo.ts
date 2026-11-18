@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { listDatabasesHandler, listCollectionsHandler, describeCollectionHandler, findDocsHandler, exportDocsHandler, countDocsHandler, aggregateDocsHandler, writeDocsHandler } from "../controllers/mongo.controller.js";
+import { listDatabasesHandler, listCollectionsHandler, describeCollectionHandler, findDocsHandler, exportDocsHandler, countDocsHandler, aggregateDocsHandler, writeDocsHandler, roleScriptHandler } from "../controllers/mongo.controller.js";
 
 export const mongoRoute = new Hono();
 
@@ -11,3 +11,4 @@ mongoRoute.post("/mongo/find", findDocsHandler);
 mongoRoute.post("/mongo/count", countDocsHandler);
 mongoRoute.post("/mongo/aggregate", aggregateDocsHandler);
 mongoRoute.post("/mongo/write", writeDocsHandler);
+mongoRoute.get("/mongo/role-script", roleScriptHandler);

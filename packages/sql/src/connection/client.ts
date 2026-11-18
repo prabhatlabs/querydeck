@@ -1,8 +1,11 @@
 // PostgreSQL client (spec §7). Driver: `postgres` (porsager).
 // Supports local and cloud (Neon/Supabase/RDS) connections: SSL is enabled
 // automatically for non-local hosts and when `sslmode=require` is in the URI.
+// statement_timeout is set as a startup parameter so the SERVER cancels runaway
+// queries (the old client-side Promise.race abandoned the promise but left the
+// statement running, exhausting the 5-connection pool, and leaked its timer).
 import postgres from "postgres";
-import { parseConnectionUri } from "@dbhub/core";
+import { LIMITS, mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@dbhub/core";
 import type { ParsedConnectionUri, SslMode } from "@dbhub/types";
 
 export interface PgClientOptions {
@@ -41,15 +44,24 @@ export function createPgClient(url: string, opts: PgClientOptions = {}) {
       if (!Number.isNaN(p)) overrides.port = p;
     }
   }
-  return postgres(parsed.raw, { connect_timeout: 10, max: 5, idle_timeout: 20, ssl: sslOpt as any, ...overrides });
+  return postgres(parsed.raw, {
+    connect_timeout: 10,
+    max: 5,
+    idle_timeout: 20,
+    ssl: sslOpt,
+    connection: { application_name: "dbhub", statement_timeout: LIMITS.QUERY_TIMEOUT_MS },
+    ...overrides,
+  });
 }
 export type PgClient = ReturnType<typeof createPgClient>;
 
-const PG_ERROR_MAP: Record<string, string> = {
+// Engine-specific SQLSTATE/code mapping; generic matching lives in @dbhub/core.
+export const PG_ERROR_MAP: Record<string, string> = {
   "3D000": "database does not exist (check the database name in the URI)",
   "28P01": "password authentication failed (check user/password)",
   "28000": "invalid authorization (role may not exist)",
   "42501": "permission denied (role lacks the required privilege)",
+  "57014": "query canceled (statement timeout exceeded)",
   ECONNREFUSED: "connection refused — is the host/port reachable?",
   ENOTFOUND: "host not found — check the hostname in the URI",
   ETIMEDOUT: "connection timed out — host may be unreachable or firewalled",
@@ -57,22 +69,14 @@ const PG_ERROR_MAP: Record<string, string> = {
   SSL_NOT_SUPPORTED: "server does not support SSL — try sslmode=disable",
 };
 
-export async function testPgConnection(url: string, opts: PgClientOptions = {}): Promise<{ ok: boolean; user?: string; version?: string; error?: string }> {
-  let sql: PgClient;
-  try {
-    sql = createPgClient(url, opts);
-  } catch (e: any) {
-    return { ok: false, error: e?.message ?? String(e) };
-  }
-  try {
-    const rows: any = await sql`SELECT 1 AS ok, current_user AS user, version() AS version`;
-    await sql.end();
-    return { ok: true, user: rows[0].user, version: String(rows[0].version).slice(0, 80) };
-  } catch (e: any) {
-    await sql.end().catch(() => {});
-    const code = e?.code ?? e?.errno ?? e?.message;
-    const friendly = PG_ERROR_MAP[code] ?? PG_ERROR_MAP[e?.code] ?? null;
-    const detail = e?.message ?? String(e);
-    return { ok: false, error: friendly ? `${friendly} (${detail})` : detail };
-  }
+export function testPgConnection(url: string, opts: PgClientOptions = {}): Promise<ProbeResult<{ user?: string; version?: string }>> {
+  return probeConnection({
+    create: () => createPgClient(url, opts),
+    run: async (sql) => {
+      const rows = (await sql`SELECT current_user AS user, version() AS version`) as unknown as { user: string; version: string }[];
+      return { user: rows[0]?.user, version: String(rows[0]?.version ?? "").slice(0, 80) };
+    },
+    close: (sql) => sql.end({ timeout: 5 }),
+    mapError: (err) => mapConnectionError(err, PG_ERROR_MAP),
+  });
 }

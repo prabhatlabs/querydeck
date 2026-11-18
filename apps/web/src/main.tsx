@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
-import { ThemeProvider } from "./providers/theme-provider";
+import { ThemeProvider } from "next-themes";
 import router from "./router";
 import { useAuthStore } from "./store/auth";
 import "./index.css";
@@ -14,7 +14,7 @@ function AuthBootstrap() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="dbhub-ui-theme">
+    <ThemeProvider attribute="class" defaultTheme="dark" storageKey="dbhub-ui-theme" enableSystem disableTransitionOnChange>
       <AuthBootstrap />
       <RouterProvider router={router} />
     </ThemeProvider>

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Button } from "../components/ui/button";
 
 export function Page({ children }: { children: ReactNode }) {
   return <div className="h-full overflow-x-hidden overflow-y-auto bg-background p-6 text-foreground">{children}</div>;
@@ -39,5 +38,3 @@ export function LoadingState({ message = "Loading..." }: { message?: string }) {
 export function ErrorState({ error }: { error: unknown }) {
   return <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{String((error as Error)?.message ?? error)}</p>;
 }
-
-export { Button };

@@ -20,7 +20,6 @@
     "build:web": "bun run --filter @dbhub/web build",
     "typecheck": "bun run --filter '*' typecheck",
     "mcp:stdio": "bun run --filter @dbhub/mcp mcp:stdio",
-    "mcp:http": "bun run --filter @dbhub/mcp mcp:http",
     "spike:sql-parser": "bun run --filter @dbhub/sql spike:sql-parser",
     "spike:postgres": "bun run --filter @dbhub/sql spike:postgres",
     "spike:mongo": "bun run --filter @dbhub/mongo spike:mongo",

@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import { useWorkspacesStore } from "../../store/workspaces";
 import { useDialogStore } from "../../store/dialog";
 import {
@@ -18,12 +20,12 @@ import { Database, LayoutDashboard, Users, ScrollText, Plus, ChevronsUpDown, Set
 import { EngineBadge } from "../../components/EngineBadge";
 
 function WorkspaceSwitcher() {
-  const { items, status, fetch } = useWorkspacesStore();
+  const { items, status, fetch } = useWorkspacesStore(useShallow((s) => ({ items: s.items, status: s.status, fetch: s.fetch })));
   const navigate = useNavigate();
   const location = useLocation();
   const open = useDialogStore((s) => s.open);
 
-  if (status === "idle") fetch();
+  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
 
   // current workspace from URL
   const match = location.pathname.match(/\/workspaces\/([^/]+)/);
@@ -92,7 +94,6 @@ export function AppSidebar() {
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">DBHub</span>
-                {/*<span className="truncate text-xs text-muted-foreground">Your databases</span>*/}
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

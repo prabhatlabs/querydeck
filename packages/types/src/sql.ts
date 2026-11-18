@@ -2,6 +2,16 @@ export type ExportFormat = "csv" | "json";
 export interface SchemaRow { schema_name: string }
 export interface TableRow { table_schema: string; table_name: string; table_type: string }
 
+/** Query options for the paginated table data viewer. */
+export interface PageQuery {
+  page?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortDir?: import("./ui.js").SortDir;
+  filterCol?: string;
+  filterVal?: string;
+}
+
 export interface ColumnRow {
   column_name: string;
   data_type: string;

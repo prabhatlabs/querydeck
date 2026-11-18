@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
 import { Button } from "@dbhub/ui/components/ui/button";
@@ -7,16 +9,16 @@ import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
 import type { DialogPayloadMap } from "./types";
-import type { SslMode } from "@dbhub/types";
-
-// Use shared types instead of local interfaces.
+import type { Engine, SslMode } from "@dbhub/types";
+import { isEngine, isSslMode } from "@dbhub/types";
 
 export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
   const close = useDialogStore((s) => s.close);
-  const wsStore = useWorkspacesStore();
-  if (wsStore.status === "idle") wsStore.fetch();
+  const { status, fetch, items, detail, loadDetail, create, update } = useWorkspacesStore(useShallow((s) => ({
+    status: s.status, fetch: s.fetch, items: s.items, detail: s.detail, loadDetail: s.loadDetail, create: s.create, update: s.update,
+  })));
   const [name, setName] = useState("");
-  const [engine, setEngine] = useState("postgres");
+  const [engine, setEngine] = useState<Engine>("postgres");
   const [uri, setUri] = useState("");
   const [ssl, setSsl] = useState<SslMode>("prefer");
   const [loaded, setLoaded] = useState(false);
@@ -24,16 +26,18 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
   const isEdit = !!(payload && "workspaceId" in payload);
   const workspaceId = isEdit ? (payload as DialogPayloadMap["editWorkspace"]).workspaceId : null;
 
-  const current = wsStore.items.find((w) => w.id === workspaceId) ?? null;
+  const current = items.find((w) => w.id === workspaceId) ?? null;
+  // Detail is redacted server-side — the URI field starts empty on edit and the
+  // redacted URI is only a placeholder; blank keeps the stored connection.
+  const redactedUri = workspaceId ? detail[workspaceId]?.connection_uri_redacted ?? null : null;
 
-  // Detail (decrypted URI) fetched once via the store so it is cached for reuse.
-  const detail = workspaceId ? wsStore.detail[workspaceId] ?? null : null;
+  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
+
   useEffect(() => {
     if (isEdit && workspaceId && !loaded) {
-      wsStore.loadDetail(workspaceId).then((d) => {
+      loadDetail(workspaceId).then((d) => {
         setName(d.name);
         setEngine(d.engine);
-        if (d.connection_uri) setUri(d.connection_uri);
         setSsl(d.ssl_mode);
         setLoaded(true);
       }).catch(() => setLoaded(true));
@@ -41,18 +45,29 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
       setUri("postgres://dbhub:dbhub@127.0.0.1:5432/dbhub");
       setLoaded(true);
     }
-  }, [isEdit, workspaceId, loaded]);
+  }, [isEdit, workspaceId, loaded, loadDetail]);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const save = async () => {
     setSaving(true); setSaveError(null);
     try {
-      if (isEdit && workspaceId) await wsStore.update(workspaceId, { name, connectionUri: uri, ssl });
-      else await wsStore.create({ name, engine: engine as any, connectionUri: uri, ssl });
+      if (isEdit && workspaceId) {
+        const trimmed = uri.trim();
+        await update(workspaceId, { name, ssl, ...(trimmed ? { connectionUri: trimmed } : {}) });
+        toast.success("Workspace updated");
+      } else {
+        await create({ name, engine, connectionUri: uri.trim(), ssl });
+        toast.success("Workspace created");
+      }
       close(id);
-    } catch (e) { setSaveError(String((e as Error).message)); }
-    finally { setSaving(false); }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Failed to save workspace";
+      setSaveError(message);
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -69,7 +84,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         {!isEdit && (
           <div className="space-y-2">
             <Label htmlFor="ws-engine">Engine</Label>
-            <Select value={engine} onValueChange={setEngine}>
+            <Select value={engine} onValueChange={(v) => { if (isEngine(v)) setEngine(v); }}>
               <SelectTrigger id="ws-engine"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="postgres">PostgreSQL</SelectItem>
@@ -83,7 +98,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         )}
         <div className="space-y-2">
           <Label htmlFor="ws-ssl">SSL / TLS</Label>
-          <Select value={ssl} onValueChange={(v) => setSsl(v as SslMode)}>
+          <Select value={ssl} onValueChange={(v) => { if (isSslMode(v)) setSsl(v); }}>
             <SelectTrigger id="ws-ssl"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="disable">Disable (local)</SelectItem>
@@ -98,18 +113,21 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
           {isEdit && !loaded ? (
             <p className="text-xs text-muted-foreground">Loading current values…</p>
           ) : (
-            <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs" />
+            <>
+              <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs"
+                placeholder={isEdit ? redactedUri ?? "postgres://user:••••@host:5432/db" : undefined} />
+              {isEdit && <p className="text-xs text-muted-foreground">Leave blank to keep the current connection URI</p>}
+            </>
           )}
         </div>
         {saveError && <p className="text-sm text-destructive">{saveError}</p>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)}>Cancel</Button>
-        <Button disabled={saving || !name || !uri} onClick={save}>
+        <Button disabled={saving || !name || (!isEdit && !uri.trim())} onClick={save}>
           {saving ? "Saving..." : (isEdit ? "Save" : "Create")}
         </Button>
       </DialogFooter>
     </>
   );
 }
-

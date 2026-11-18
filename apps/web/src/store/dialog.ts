@@ -5,15 +5,9 @@ type DialogState = {
   stack: OpenDialog[];
   open: <T extends DialogType>(type: T, payload?: DialogPayloadMap[T]) => string;
   close: (id: string) => void;
-  closeTop: () => void;
-  closeAll: () => void;
-  closeType: (type: DialogType) => void;
-  isOpen: (type: DialogType) => boolean;
 };
 
-let seq = 0;
-
-export const useDialogStore = create<DialogState>((set, get) => ({
+export const useDialogStore = create<DialogState>((set) => ({
   stack: [],
   open: (type, payload) => {
     const id = crypto.randomUUID();
@@ -21,8 +15,4 @@ export const useDialogStore = create<DialogState>((set, get) => ({
     return id;
   },
   close: (id) => set((s) => ({ stack: s.stack.filter((d) => d.id !== id) })),
-  closeTop: () => set((s) => ({ stack: s.stack.slice(0, -1) })),
-  closeAll: () => set({ stack: [] }),
-  closeType: (type) => set((s) => ({ stack: s.stack.filter((d) => d.type !== type) })),
-  isOpen: (type) => get().stack.some((d) => d.type === type),
 }));

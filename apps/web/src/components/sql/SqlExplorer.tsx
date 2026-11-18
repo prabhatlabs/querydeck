@@ -1,0 +1,65 @@
+import { useState, useEffect } from "react";
+import { ChevronDown, ChevronRight, Eye, Table } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
+import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { SkeletonTree } from "@dbhub/ui";
+import { Button } from "@dbhub/ui/components/ui/button";
+
+export default function SqlExplorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (schema: string, table: string) => void }) {
+  const { schemas, fetchSchemas } = useSqlExplorerStore(useShallow((s) => ({ schemas: s.schemas, fetchSchemas: s.fetchSchemas })));
+  const [openSchema, setOpenSchema] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchSchemas(workspaceId);
+  }, [workspaceId, fetchSchemas]);
+
+  // Default open schema: "public" when present, else the first loaded schema.
+  useEffect(() => {
+    if (openSchema === null && schemas.items.length > 0) {
+      const names = schemas.items.map((s) => s.schema_name);
+      setOpenSchema(names.includes("public") ? "public" : names[0] ?? null);
+    }
+  }, [schemas.items, openSchema]);
+
+  if (schemas.status === "loading" && !schemas.items.length) return <SkeletonTree rows={6} className="p-3" />;
+  if (schemas.status === "error") return <p className="p-3 text-sm text-destructive">{schemas.error}</p>;
+  if (!schemas.items.length) return <p className="p-3 text-sm text-muted-foreground">No schemas. Check the connection URI.</p>;
+
+  return (
+    <div>
+      {schemas.items.map((s) => (
+        <SchemaNode key={s.schema_name} workspaceId={workspaceId} schema={s.schema_name} open={openSchema === s.schema_name}
+          onToggle={() => setOpenSchema(openSchema === s.schema_name ? null : s.schema_name)} onSelect={onSelect} />
+      ))}
+    </div>
+  );
+}
+
+function SchemaNode({ workspaceId, schema, open, onToggle, onSelect }: { workspaceId: string; schema: string; open: boolean; onToggle: () => void; onSelect: (s: string, t: string) => void }) {
+  const { entry, fetchTablesFor } = useSqlExplorerStore(useShallow((s) => ({ entry: s.tablesBySchema[schema], fetchTablesFor: s.fetchTablesFor })));
+
+  useEffect(() => {
+    if (open && (!entry || entry.status === "idle")) fetchTablesFor(workspaceId, schema);
+  }, [open, schema, workspaceId, entry, fetchTablesFor]);
+
+  return (
+    <div>
+      <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
+        {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} {schema}
+      </Button>
+      {open && (
+        <div className="ml-4">
+          {entry?.status === "error" && <p className="px-2 py-1 text-xs text-destructive">{entry.error}</p>}
+          {entry?.items.map((t) => (
+            <Button key={t.table_name} variant="ghost" className="w-full justify-start pl-2 text-muted-foreground hover:text-foreground"
+              onClick={() => onSelect(schema, t.table_name)}>
+              {t.table_type === "VIEW" ? <Eye className="size-3.5" /> : <Table className="size-3.5" />} {t.table_name}
+            </Button>
+          ))}
+          {entry?.status === "success" && entry.items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No tables</p>}
+          {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
+        </div>
+      )}
+    </div>
+  );
+}

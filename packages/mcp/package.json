@@ -7,7 +7,6 @@
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "mcp:http": "bun run src/transport/http.ts --http",
     "mcp:stdio": "bun run src/transport/stdio.ts",
     "spike:detached": "bun run spikes/detached.ts"
   },

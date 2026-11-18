@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { authApi } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "../store/auth";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
@@ -9,24 +9,24 @@ import { Label } from "@dbhub/ui/components/ui/label";
 
 export default function LoginPage() {
   const nav = useNavigate();
-  const auth = useAuthStore();
+  const { authStatus, fetchStatus, login } = useAuthStore(useShallow((s) => ({ authStatus: s.authStatus, fetchStatus: s.fetchStatus, login: s.login })));
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { auth.fetchStatus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
-  const status = auth.authStatus;
-  const showDefault = !!status?.mustChange;
+  // Initial-setup hint: only shown while the server reports an initial password.
+  const initialPassword = authStatus?.initialPassword ?? null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setPending(true); setError(null);
     try {
-      await auth.login(password);
+      await login(password);
       nav("/", { replace: true });
     } catch (err) {
-      setError(String((err as Error).message));
+      setError(err instanceof Error ? err.message : "Login failed");
     } finally {
       setPending(false);
     }
@@ -48,12 +48,12 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={showDefault ? status?.initialPassword ?? "admin@123" : "Enter your password"}
+                placeholder="Enter your password"
                 autoFocus
               />
-              {showDefault && (
+              {initialPassword && (
                 <p className="text-xs text-muted-foreground">
-                  Default password is <code>{status?.initialPassword ?? "admin@123"}</code> — change it after logging in. (Initial-setup hint; hidden once changed.)
+                  Default password is <code>{initialPassword}</code> — change it after logging in. (Initial-setup hint; hidden once changed.)
                 </p>
               )}
             </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
 import { useDialogStore } from "../store/dialog";
@@ -9,10 +10,12 @@ export function ConfirmDialog({ id, payload }: { id: string; payload: DialogPayl
   const [pending, setPending] = useState(false);
 
   const handleConfirm = async () => {
+    setPending(true);
     try {
-      setPending(true);
       await payload.onConfirm();
       close(id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Action failed");
     } finally {
       setPending(false);
     }
@@ -28,7 +31,7 @@ export function ConfirmDialog({ id, payload }: { id: string; payload: DialogPayl
         <Button variant="outline" onClick={() => close(id)} disabled={pending}>
           {payload.cancelLabel ?? "Cancel"}
         </Button>
-        <Button variant={payload.destructive === false ? "default" : "destructive"} onClick={handleConfirm} disabled={pending}>
+        <Button variant={payload.destructive ? "destructive" : "default"} onClick={handleConfirm} disabled={pending}>
           {pending ? "..." : (payload.confirmLabel ?? "Confirm")}
         </Button>
       </DialogFooter>
