@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
+import { NoData } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
@@ -27,6 +28,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const page = Math.floor((store.findParams.skip || 0) / pageSize) + 1;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const docs: Record<string, unknown>[] = data?.documents ?? [];
+  const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
 
   function applyJson() {
     try {
@@ -81,11 +83,14 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           {store.status !== "loading" && store.status !== "error" && (
             <div className="space-y-2">
               {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(d, null, 2)}</pre>)}
-              {docs.length === 0 && <p className="text-sm text-muted-foreground">No documents match.</p>}
+              {docs.length === 0 && <NoData message={hasFilter ? "No documents match." : "No documents."} />}
             </div>
           )}
         </TabsContent>
         <TabsContent value="table">
+          {docs.length === 0 && store.status !== "loading" && store.status !== "error" && (
+            <NoData message="No documents." />
+          )}
           {docs.length > 0 && (
             <div className="overflow-auto rounded-md border">
               <Table>
@@ -100,10 +105,14 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
         </TabsContent>
       </Tabs>
 
-      {described?.indexes && (
+      {described && (
         <div className="mt-4">
           <h3 className="text-sm font-medium">Indexes</h3>
-          <div className="mt-1 flex flex-wrap gap-1">{described.indexes.map((idx: any) => <Badge key={idx.name} variant="outline">{idx.name}</Badge>)}</div>
+          {described.indexes.length > 0 ? (
+            <div className="mt-1 flex flex-wrap gap-1">{described.indexes.map((idx: any) => <Badge key={idx.name} variant="outline">{idx.name}</Badge>)}</div>
+          ) : (
+            <p className="mt-1 text-sm text-muted-foreground">No indexes.</p>
+          )}
         </div>
       )}
     </div>

@@ -27,6 +27,11 @@ export function EmptyState({ title, description, actions }: { title: string; des
   );
 }
 
+/** Centered bordered "no data" message for data grids — one shared look across SQL and Mongo viewers. */
+export function NoData({ message }: { message: string }) {
+  return <div className="flex h-24 items-center justify-center border text-sm text-muted-foreground">{message}</div>;
+}
+
 export function LoadingState({ message = "Loading..." }: { message?: string }) {
   return <p className="text-sm text-muted-foreground">{message}</p>;
 }

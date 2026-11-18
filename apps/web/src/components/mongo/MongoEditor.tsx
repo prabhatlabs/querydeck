@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
+import { NoData } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
@@ -65,7 +66,11 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
         <div className="mt-4">
           <p className="text-sm text-muted-foreground">{result.duration_ms}ms · {result.total ?? result.count} docs</p>
           <Badge variant="secondary" className="mt-1">{result.total ?? result.count} docs</Badge>
-          <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(result.documents ?? result, null, 2)}</pre>
+          {result.documents.length === 0 ? (
+            <div className="mt-2"><NoData message="No documents." /></div>
+          ) : (
+            <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(result.documents ?? result, null, 2)}</pre>
+          )}
         </div>
       )}
     </div>

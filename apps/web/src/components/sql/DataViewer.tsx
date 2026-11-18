@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { NoData } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
@@ -73,30 +74,34 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         </div>
       </div>
 
-      <div className="mt-3 overflow-auto border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {cols.map((c: string) => (
-                <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
-                  {c}{p.sortBy === c ? (p.sortDir === "desc" ? " ▼" : " ▲") : ""}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row: any, i: number) => (
-              <TableRow key={i}>
+      {rows.length === 0 ? (
+        <div className="mt-3"><NoData message="No rows" /></div>
+      ) : (
+        <div className="mt-3 overflow-auto border">
+          <Table>
+            <TableHeader>
+              <TableRow>
                 {cols.map((c: string) => (
-                  <TableCell key={c} className="max-w-xs truncate font-mono text-xs">
-                    {row[c] === null || row[c] === undefined ? <span className="text-muted-foreground">NULL</span> : String(row[c]).slice(0, 200)}
-                  </TableCell>
+                  <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
+                    {c}{p.sortBy === c ? (p.sortDir === "desc" ? " ▼" : " ▲") : ""}
+                  </TableHead>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row: any, i: number) => (
+                <TableRow key={i}>
+                  {cols.map((c: string) => (
+                    <TableCell key={c} className="max-w-xs truncate font-mono text-xs">
+                      {row[c] === null || row[c] === undefined ? <span className="text-muted-foreground">NULL</span> : String(row[c]).slice(0, 200)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }

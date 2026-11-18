@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { NoData } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
@@ -67,7 +68,9 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
               <TabsTrigger value="json">JSON</TabsTrigger>
             </TabsList>
             <TabsContent value="table">
-              {result.columns?.length ? (
+              {result.rows.length === 0 ? (
+                <NoData message="No rows" />
+              ) : result.columns?.length ? (
                 <div className="overflow-auto rounded-md border">
                   <Table>
                     <TableHeader><TableRow>{result.columns.map((c: string) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
@@ -83,7 +86,11 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
               )}
             </TabsContent>
             <TabsContent value="json">
-              <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(result.rows ?? result, null, 2)}</pre>
+              {result.rows.length === 0 ? (
+                <NoData message="No rows" />
+              ) : (
+                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(result.rows ?? result, null, 2)}</pre>
+              )}
             </TabsContent>
           </Tabs>
         </div>
