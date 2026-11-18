@@ -54,6 +54,7 @@ export const TestWorkspaceSchema = z.object({
   connectionUri: z.string().trim().url().optional(),
   ssl: SslModeSchema.optional(),
 });
+export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
 export const DataQuerySchema = z.object({
   workspace: z.string().min(1),
   schema: z.string().min(1),

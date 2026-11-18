@@ -1,4 +1,4 @@
-export const DIALOGS = ["newWorkspace", "editWorkspace", "confirm", "changePassword"] as const;
+export const DIALOGS = ["newWorkspace", "editWorkspace", "confirm", "changePassword", "rotateEncryption"] as const;
 
 export type DialogType = (typeof DIALOGS)[number];
 
@@ -14,6 +14,7 @@ export type DialogPayloadMap = {
     onConfirm: () => void | Promise<void>;
   };
   changePassword: { force?: boolean };
+  rotateEncryption: undefined;
 };
 
 export type OpenDialog = {

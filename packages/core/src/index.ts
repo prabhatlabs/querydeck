@@ -3,6 +3,7 @@ export * from "./db/client.js";
 export * from "./db/log.js";
 export * from "./connections/uri.js";
 export * from "./crypto/credentials.js";
+export * from "./crypto/localKey.js";
 export * from "./workspaces/service.js";
 export * from "./limits/service.js";
 export * from "./agents/identity.js";

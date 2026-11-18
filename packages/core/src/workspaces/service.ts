@@ -3,17 +3,22 @@ import { randomUUID } from "node:crypto";
 import { openDb } from "../db/client.js";
 import type { WorkspaceRow as Workspace, Engine, WorkspacePublic, SslMode } from "@dbhub/types";
 import { encryptSecret, decryptSecret } from "../crypto/credentials.js";
+import { resolvePassphrase, DEV_PASSPHRASE, saveLocalPassphrase } from "../crypto/localKey.js";
 
 export type { WorkspacePublic } from "@dbhub/types";
 
-const DEV_PASSPHRASE = "dbhub-dev-passphrase-change-me";
-
 export function getPassphrase(): string {
-  const p = process.env.DBHUB_PASSPHRASE;
-  if (p) return p;
-  // Phase 1 dev fallback: warn loudly so users know to set a real passphrase.
-  console.warn(JSON.stringify({ warn: "DBHUB_PASSPHRASE not set — using dev passphrase for workspace encryption. Set DBHUB_PASSPHRASE in production." }));
-  return DEV_PASSPHRASE;
+  // Env override → app-managed key file (~/.dbhub/key.json, created on first use) → dev fallback.
+  return resolvePassphrase();
+}
+
+/** Decrypt or null — GCM auth failure means the blob was encrypted with a different passphrase. */
+function tryDecrypt(blobB64: string, passphrase: string): string | null {
+  try {
+    return decryptSecret(blobB64, passphrase);
+  } catch {
+    return null;
+  }
 }
 
 function toPublic(w: Workspace): WorkspacePublic {
@@ -61,7 +66,50 @@ export function deleteWorkspace(db: ReturnType<typeof openDb>, id: string): bool
 export function getConnectionUri(db: ReturnType<typeof openDb>, workspaceId: string): string | null {
   const w = getWorkspace(db, workspaceId);
   if (!w?.connection_uri_enc) return null;
-  return decryptSecret(w.connection_uri_enc, getPassphrase());
+  const passphrase = getPassphrase();
+  let uri = tryDecrypt(w.connection_uri_enc, passphrase);
+  if (uri === null) {
+    // Legacy rows created before the key file existed are dev-passphrase encrypted —
+    // self-heal: decrypt with the dev passphrase and re-encrypt under the current key.
+    uri = tryDecrypt(w.connection_uri_enc, DEV_PASSPHRASE);
+    if (uri !== null) {
+      db.prepare(`UPDATE workspaces SET connection_uri_enc = ? WHERE id = ?`).run(encryptSecret(uri, passphrase), w.id);
+      console.log(JSON.stringify({ msg: "workspace_encryption_migrated", workspace_id: w.id }));
+    }
+  }
+  if (uri === null) throw new Error(`failed to decrypt workspace "${w.name}" connection URI — encryption key mismatch`);
+  return uri;
+}
+
+/**
+ * Re-encrypt every saved connection URI under a new passphrase and persist it to the key
+ * file (Settings → rotation). Verifies all rows decrypt BEFORE mutating anything, so a
+ * wrong/lost key aborts with no changes.
+ */
+export function rotateWorkspacePassphrase(db: ReturnType<typeof openDb>, newPassphrase: string): { count: number } {
+  if (process.env.DBHUB_PASSPHRASE) {
+    throw new Error("encryption key is managed by DBHUB_PASSPHRASE — unset the env var to manage it from Settings");
+  }
+  const old = getPassphrase();
+  const rows = listWorkspaces(db).filter((w): w is Workspace & { connection_uri_enc: string } => !!w.connection_uri_enc);
+  const uris = new Map<string, string>();
+  for (const w of rows) {
+    const uri = tryDecrypt(w.connection_uri_enc, old) ?? tryDecrypt(w.connection_uri_enc, DEV_PASSPHRASE);
+    if (uri === null) throw new Error(`workspace "${w.name}" cannot be decrypted with the current key`);
+    uris.set(w.id, uri);
+  }
+  saveLocalPassphrase(newPassphrase);
+  db.exec("BEGIN");
+  try {
+    for (const [id, uri] of uris) {
+      db.prepare(`UPDATE workspaces SET connection_uri_enc = ? WHERE id = ?`).run(encryptSecret(uri, newPassphrase), id);
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return { count: uris.size };
 }
 
 export function getWorkspaceSslMode(db: ReturnType<typeof openDb>, workspaceId: string): "disable" | "prefer" | "require" {

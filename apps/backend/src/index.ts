@@ -5,6 +5,7 @@ import { serve } from "@hono/node-server";
 import { openDb, logQuery, serverAddress } from "@dbhub/core";
 import { hostOriginGuard, bodyLimitGuard, requireAuth } from "./middleware.js";
 import { authRoute } from "./routes/auth.js";
+import { settingsRoute } from "./routes/settings.js";
 import { workspacesRoute } from "./routes/workspaces.js";
 import { sqlRoute } from "./routes/sql.js";
 import { mongoRoute } from "./routes/mongo.js";
@@ -41,6 +42,7 @@ app.use("/api/*", bodyLimitGuard);
 app.use("/api/*", requireAuth); // /api/auth/* exempted inside requireAuth
 
 app.route("/api", authRoute);
+app.route("/api", settingsRoute);
 app.route("/api", workspacesRoute);
 app.route("/api", sqlRoute);
 app.route("/api", mongoRoute);

@@ -4,6 +4,7 @@ import type {
   WorkspaceTestResult, DatabaseRow, CollectionRow, DescribeCollection, FindResponse,
   MongoWriteOp, SortDir, ViewMode,
   AgentPublic, CreateAgentResponse, EffectivePermissions, AgentPolicy,
+  EncryptionStatus, RotateEncryptionResponse,
 } from "@dbhub/types";
 
 export type { WorkspacePublic as Workspace, LogListResponse, LogRow } from "@dbhub/types";
@@ -60,6 +61,11 @@ export const api = {
   mongoWrite: (b: { workspace: string; op: MongoWriteOp; db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown }) =>
     req<{ ok: boolean }>("/api/mongo/write", { method: "POST", body: JSON.stringify(b) }),
 
+  // settings
+  encryptionStatus: () => req<EncryptionStatus>("/api/settings/encryption"),
+  rotateEncryption: (passphrase: string) =>
+    req<RotateEncryptionResponse>("/api/settings/encryption/rotate", { method: "POST", body: JSON.stringify({ passphrase }) }),
+
   // agents
   agents: () => req<AgentPublic[]>("/api/agents"),
   createAgent: (b: { name: string; workspaceIds: string[] }) => req<CreateAgentResponse>("/api/agents", { method: "POST", body: JSON.stringify(b) }),
@@ -72,4 +78,8 @@ export const api = {
 
 export function exportUrl(workspace: string, schema: string, table: string, format: "csv" | "json") {
   return `/api/sql/export?workspace=${workspace}&schema=${schema}&table=${table}&format=${format}`;
+}
+
+export function exportMongoUrl(workspace: string, db: string, collection: string, format: "csv" | "json") {
+  return `/api/mongo/export?workspace=${encodeURIComponent(workspace)}&db=${encodeURIComponent(db)}&collection=${encodeURIComponent(collection)}&format=${format}`;
 }

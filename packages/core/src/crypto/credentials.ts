@@ -1,5 +1,6 @@
 // Spike 6 — Credential encryption (spec §9.1, §11). Passphrase-derived key (scrypt) + AES-256-GCM.
-// Key stored outside SQLite (DBHUB_PASSPHRASE / secret store). OS keychain can swap in later.
+// Key stored outside SQLite (DBHUB_PASSPHRASE env override, else app-managed ~/.dbhub/key.json —
+// see crypto/localKey.ts). OS keychain can swap in later.
 import { randomBytes, scryptSync, createCipheriv, createDecipheriv } from "node:crypto";
 
 const ALG = "aes-256-gcm";

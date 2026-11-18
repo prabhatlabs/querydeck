@@ -8,7 +8,7 @@
 - **Default deny.** Agents start with no access; workspace binding + per-workspace policy grant access.
 - **Fail closed.** Missing token, unbound workspace, policy denial, and malformed args all return 4xx and log a blocked entry.
 - **Tokens are hashed at rest** (SHA-256) and shown once. Revocation is immediate.
-- **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite (`DBHUB_PASSPHRASE`). URIs are redacted from every log/error.
+- **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `DBHUB_PASSPHRASE` env override, else an app-managed key file at `~/.dbhub/key.json` (0600, auto-generated on first use, changeable in Settings). URIs are redacted from every log/error.
 - **Limits enforced server-side:** max rows/docs, max result bytes, query timeout, per-agent rate limit (120/min).
 - **Database-native backstop.** Agents should connect via restricted roles (see below) — a policy bug cannot write when the role cannot write.
 

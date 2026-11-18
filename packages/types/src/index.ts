@@ -4,6 +4,7 @@ export * from "./ui.js";
 export * from "./workspace.js";
 export * from "./log.js";
 export * from "./auth.js";
+export * from "./settings.js";
 export * from "./policy.js";
 export * from "./agent.js";
 export * from "./connection.js";
