@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { NoData } from "@dbhub/ui";
+import { NoData, LimitSelect, SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Label } from "@dbhub/ui/components/ui/label";
@@ -24,11 +24,17 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const data = store.findResult;
   const described = store.describe;
   const total = store.countResult ?? data?.total ?? 0;
-  const pageSize = store.findParams.limit || 20;
+  const pageSize = store.findParams.limit || 100;
   const page = Math.floor((store.findParams.skip || 0) / pageSize) + 1;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const docs: Record<string, unknown>[] = data?.documents ?? [];
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
+
+  function setLimit(n: number) {
+    store.setFindParam({ limit: n, skip: 0 });
+    store.runFind(workspaceId, dbName, collection);
+    store.fetchCount(workspaceId, dbName, collection);
+  }
 
   function applyJson() {
     try {
@@ -69,38 +75,44 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       <div className="mt-2 flex items-center gap-2">
         <Button size="sm" onClick={applyJson}>Apply</Button>
         <div className="ml-auto flex items-center gap-2 text-sm">
+          <LimitSelect value={pageSize} onValueChange={setLimit} />
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => { store.setFindParam({ skip: (page - 2) * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Prev</Button>
           <span>Page {page} / {pageCount}</span>
           <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => { store.setFindParam({ skip: page * pageSize }); store.runFind(workspaceId, dbName, collection); }}>Next</Button>
         </div>
       </div>
 
-      {store.status === "loading" && <p className="mt-4 text-sm text-muted-foreground">Loading documents...</p>}
-      {store.status === "error" && <p className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
+      {store.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
 
       <Tabs value={view} onValueChange={setView} className="mt-3">
         <TabsContent value="json">
-          {store.status !== "loading" && store.status !== "error" && (
+          {store.status === "loading" ? (
+            <SkeletonRows rows={4} className="space-y-3" />
+          ) : store.status !== "error" && (
             <div className="space-y-2">
-              {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto rounded-md border bg-muted p-3 text-xs">{JSON.stringify(d, null, 2)}</pre>)}
+              {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto border bg-muted p-3 text-xs">{JSON.stringify(d, null, 2)}</pre>)}
               {docs.length === 0 && <NoData message={hasFilter ? "No documents match." : "No documents."} />}
             </div>
           )}
         </TabsContent>
         <TabsContent value="table">
-          {docs.length === 0 && store.status !== "loading" && store.status !== "error" && (
-            <NoData message="No documents." />
-          )}
-          {docs.length > 0 && (
-            <div className="overflow-auto rounded-md border">
-              <Table>
-                <TableHeader><TableRow>{cols.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>
-                  {docs.map((d, i) => <TableRow key={i}>{cols.map((c) => <TableCell key={c} className="max-w-xs truncate font-mono text-xs">{String((d as any)[c] ?? "NULL").slice(0, 120)}</TableCell>)}</TableRow>)}
-                </TableBody>
-              </Table>
-              <p className="p-2 text-xs text-muted-foreground">Columns inferred from the first document in this page — best-effort for schemaless data.</p>
-            </div>
+          {store.status === "loading" ? (
+            <SkeletonRows rows={4} className="space-y-3" />
+          ) : store.status !== "error" && (
+            <>
+              {docs.length === 0 && <NoData message="No documents." />}
+              {docs.length > 0 && (
+                <div className="overflow-auto border">
+                  <Table>
+                    <TableHeader><TableRow>{cols.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
+                    <TableBody>
+                      {docs.map((d, i) => <TableRow key={i}>{cols.map((c) => <TableCell key={c} className="max-w-xs truncate font-mono text-xs">{String((d as any)[c] ?? "NULL").slice(0, 120)}</TableCell>)}</TableRow>)}
+                    </TableBody>
+                  </Table>
+                  <p className="p-2 text-xs text-muted-foreground">Columns inferred from the first document in this page — best-effort for schemaless data.</p>
+                </div>
+              )}
+            </>
           )}
         </TabsContent>
       </Tabs>

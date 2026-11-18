@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function Explorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (schema: string, table: string) => void }) {
@@ -13,7 +14,7 @@ export default function Explorer({ workspaceId, onSelect }: { workspaceId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
 
-  if (status === "loading" && !schemas.length) return <p className="p-3 text-sm text-muted-foreground">Loading schemas...</p>;
+  if (status === "loading" && !schemas.length) return <SkeletonRows rows={6} className="p-3" />;
   if (status === "error") return <p className="p-3 text-sm text-destructive">{store.error}</p>;
   if (!schemas?.length) return <p className="p-3 text-sm text-muted-foreground">No schemas. Check the connection URI.</p>;
 
@@ -50,7 +51,7 @@ function SchemaNode({ workspaceId, schema, open, onToggle, onSelect }: { workspa
             </Button>
           ))}
           {tables && tables.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No tables</p>}
-          {!tables && <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>}
+          {!tables && <SkeletonRows rows={3} className="px-2 py-1.5" />}
         </div>
       )}
     </div>

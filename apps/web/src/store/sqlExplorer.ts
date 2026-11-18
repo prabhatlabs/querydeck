@@ -28,7 +28,7 @@ type SqlExplorerState = {
   clear: () => void;
 };
 
-const defaultPageParams = { page: 1, pageSize: 50, sortDir: "asc" as SortDir };
+const defaultPageParams = { page: 1, pageSize: 100, sortDir: "asc" as SortDir };
 
 export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   workspaceId: null,

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { NoData } from "@dbhub/ui";
+import { NoData, SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
@@ -52,6 +52,8 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       <div ref={mountRef} className="mt-3 overflow-hidden rounded-md border" style={{ height: 300 }} />
 
       {store.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
+
+      {running && !result && <SkeletonRows rows={5} className="mt-3" />}
 
       {result && (
         <div className="mt-4">

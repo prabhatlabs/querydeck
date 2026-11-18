@@ -30,7 +30,7 @@ export async function findDocs(
     logQuery(db, { duration_ms: Date.now() - started, actor_type: opts.actorType, actor_id: opts.actorId, workspace_id: opts.workspaceId, operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(filter).slice(0, 200)}`, policy_decision: "blocked", status: "blocked", summary: check.reason ?? "filter blocked" });
     throw Object.assign(new Error(check.reason), { code: "MONGO_FILTER_BLOCKED" });
   }
-  const limit = Math.min(clampPageSize(opts.req.limit ?? 50), LIMITS.MAX_ROWS);
+  const limit = Math.min(clampPageSize(opts.req.limit ?? 100), LIMITS.MAX_ROWS);
   const skip = Math.max(0, opts.req.skip ?? 0);
   const client = getMongoClientForWorkspace(opts.workspaceId, opts.uri);
   try {

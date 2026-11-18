@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { NoData } from "@dbhub/ui";
+import { NoData, SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
@@ -20,7 +20,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
       if (disposed || !mountRef.current) return;
       const initial = mode === "aggregate"
         ? { db: dbName, collection, pipeline: [{ $match: {} }, { $count: "n" }] }
-        : { db: dbName, collection, filter: {}, limit: 20 };
+        : { db: dbName, collection, filter: {}, limit: 100 };
       editorRef.current = monaco.editor.create(mountRef.current, {
         value: JSON.stringify(initial, null, 2),
         language: "json",
@@ -41,7 +41,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
       if (!Array.isArray(parsed.pipeline)) { alert("aggregate needs db, collection, pipeline[]"); return; }
       store.runAggregate(workspaceId, parsed.db, parsed.collection, parsed.pipeline);
     } else {
-      store.setFindParam({ filter: JSON.stringify(parsed.filter ?? {}), limit: parsed.limit ?? 20, skip: 0 });
+      store.setFindParam({ filter: JSON.stringify(parsed.filter ?? {}), limit: parsed.limit ?? 100, skip: 0 });
       store.runFind(workspaceId, parsed.db, parsed.collection);
     }
   }
@@ -62,6 +62,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
       <div ref={mountRef} className="mt-3 overflow-hidden rounded-md border" style={{ height: 260 }} />
 
       {store.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{store.error}</p>}
+      {running && !result && <SkeletonRows rows={5} className="mt-3" />}
       {result && (
         <div className="mt-4">
           <p className="text-sm text-muted-foreground">{result.duration_ms}ms · {result.total ?? result.count} docs</p>

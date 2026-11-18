@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { NoData } from "@dbhub/ui";
+import { NoData, LimitSelect, SkeletonTable } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
@@ -38,12 +38,15 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
     store.setPageParam({ filterVal: v || undefined, page: 1 });
     store.fetchData(workspaceId, schema, table);
   }
+  function setLimit(n: number) {
+    store.setPageParam({ pageSize: n, page: 1 });
+    store.fetchData(workspaceId, schema, table);
+  }
   function goPage(next: number) {
     store.setPageParam({ page: next });
     store.fetchData(workspaceId, schema, table);
   }
 
-  if (store.status === "loading" && !data) return <p className="text-sm text-muted-foreground">Loading {schema}.{table}...</p>;
   if (store.status === "error") return <p className="text-sm text-destructive">{store.error}</p>;
 
   return (
@@ -68,13 +71,18 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         <Input value={p.filterVal ?? ""} onChange={(e) => setFilterVal(e.target.value)} placeholder="contains..." className="w-40" />
         {p.filterVal && <Button variant="ghost" size="sm" onClick={() => { store.setPageParam({ filterVal: undefined, filterCol: undefined }); store.fetchData(workspaceId, schema, table); }}>Clear</Button>}
         <div className="ml-auto flex items-center gap-2 text-sm">
+          <LimitSelect value={p.pageSize} onValueChange={setLimit} />
           <Button variant="outline" size="sm" disabled={(data?.page ?? 1) <= 1} onClick={() => goPage((data?.page ?? 1) - 1)}>Prev</Button>
           <span>Page {data?.page ?? 1} / {data?.pageCount ?? 1}</span>
           <Button variant="outline" size="sm" disabled={(data?.page ?? 1) >= (data?.pageCount ?? 1)} onClick={() => goPage((data?.page ?? 1) + 1)}>Next</Button>
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {store.status === "loading" ? (
+        <div className="mt-3 overflow-auto border">
+          <SkeletonTable rows={8} cols={cols.length || 6} />
+        </div>
+      ) : rows.length === 0 ? (
         <div className="mt-3"><NoData message="No rows" /></div>
       ) : (
         <div className="mt-3 overflow-auto border">

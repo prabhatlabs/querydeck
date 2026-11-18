@@ -36,7 +36,7 @@ export async function readDataHandler(c: Context) {
     const page = await readTablePage(ctx.w.id, ctx.uri, {
       schema, table,
       page: Number(c.req.query("page") ?? 1),
-      pageSize: Number(c.req.query("pageSize") ?? 50),
+      pageSize: Number(c.req.query("pageSize") ?? 100),
       sortBy: c.req.query("sortBy") || undefined,
       sortDir: c.req.query("sortDir") === "desc" ? "desc" : "asc",
       filterCol: c.req.query("filterCol") || undefined,

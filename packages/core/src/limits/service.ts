@@ -3,7 +3,7 @@ export const LIMITS = {
   MAX_ROWS: 1000,
   MAX_RESULT_BYTES: 5_000_000, // ~5 MB cap per result payload
   QUERY_TIMEOUT_MS: 30_000,
-  MAX_PAGE_SIZE: 200,
+  MAX_PAGE_SIZE: 500,
   RATE_LIMIT_PER_MIN: 120, // per-actor, in-memory (Phase 3: persistent)
 } as const;
 

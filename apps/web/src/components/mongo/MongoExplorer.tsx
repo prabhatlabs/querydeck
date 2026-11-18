@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
+import { SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: string; onSelect: (db: string, collection: string) => void }) {
@@ -12,7 +13,7 @@ export default function MongoExplorer({ workspaceId, onSelect }: { workspaceId: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
 
-  if (store.status === "loading" && !dbs.length) return <p className="p-3 text-sm text-muted-foreground">Loading databases...</p>;
+  if (store.status === "loading" && !dbs.length) return <SkeletonRows rows={6} className="p-3" />;
   if (store.status === "error") return <p className="p-3 text-sm text-destructive">{store.error}</p>;
   if (!dbs?.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
 
@@ -49,7 +50,7 @@ function DbNode({ workspaceId, dbName, open, onToggle, onSelect }: { workspaceId
             </Button>
           ))}
           {cols && cols.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
-          {!cols && <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>}
+          {!cols && <SkeletonRows rows={3} className="px-2 py-1.5" />}
         </div>
       )}
     </div>

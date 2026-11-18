@@ -29,7 +29,7 @@ type MongoBrowserState = {
   clear: () => void;
 };
 
-const defaultFindParams = { filter: "{}", projection: "", sort: "", limit: 50, skip: 0 };
+const defaultFindParams = { filter: "{}", projection: "", sort: "", limit: 100, skip: 0 };
 
 export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   workspaceId: null,
