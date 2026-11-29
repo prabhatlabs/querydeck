@@ -105,19 +105,25 @@
 * Fix all type errors you introduce. **NEVER** suppress with `any`, `// @ts-ignore`, or `// @ts-expect-error` without a documented reason and asking first.
 * Keep strictness enabled (`tsconfig.json`). Do not loosen types to make a build pass.
 
-### 10. Security & Policy
+### 10. Code Organization (Lean Components)
+
+* **MUST** keep component files (`.tsx`) lean. If a component needs large helper functions, complex handlers, or sizable logic, **extract them to top-level functions or shared modules** (in the same file above the component, or a separate helper file) and call them from the component.
+* **NEVER** inline large functions, multi-step handlers, or bulky business logic inside JSX or inside the component body when it can be a named top-level function.
+* Prefer small, named functions over anonymous inline blocks; reuse them instead of duplicating.
+
+### 11. Security & Policy
 
 * **NEVER** hardcode secrets, tokens, passwords, or connection strings. **NEVER** log them.
 * All DB access and policy enforcement MUST be server-side (`apps/backend` / `packages/core`). **NEVER** trust client-side checks.
 * Agent access starts denied. Do not add an allow-rule without explicit policy code + tests.
 
-### 11. Dependencies
+### 12. Dependencies
 
 * Before adding any dependency, check existing `package.json` files and `bun.lock` — if it already exists in the workspace, reuse it.
 * **NEVER** add a new UI, state, or DB library without asking. Prefer what’s already installed.
 * New exact versions only via `bun add` from the root.
 
-### 12. Done Means Verified
+### 13. Done Means Verified
 
 * For any behavior change, run the relevant `build` + `typecheck` and report the commands + results.
 * **NEVER** claim “done” without verification output.

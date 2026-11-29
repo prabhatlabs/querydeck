@@ -1,15 +1,18 @@
 import { ExportMenu, LimitSelect, NoData, SkeletonTable } from "@dbhub/ui";
-import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { Input } from "@dbhub/ui/components/ui/input";
+import { Label } from "@dbhub/ui/components/ui/label";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@dbhub/ui/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
+import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
-import { Check, ChevronDown, ChevronUp, ChevronsUpDown, LayoutGrid, List, PenLine, Plus, RefreshCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Textarea } from "@dbhub/ui/components/ui/textarea";
+import { Check, ChevronDown, ChevronUp, ChevronsUpDown, LayoutGrid, List, Maximize2, PenLine, Plus, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../lib/api";
@@ -23,7 +26,58 @@ function cellText(v: unknown): string {
   return String(v);
 }
 
+interface RowDetailSidebarProps {
+  cols: string[];
+  colType: (col: string) => string;
+  detailView: "json" | "form";
+  setDetailView: (v: "json" | "form") => void;
+  detailJson: string;
+  setDetailJson: (v: string) => void;
+  detailFields: Record<string, string>;
+  setDetailFields: (v: Record<string, string>) => void;
+  detailPending: boolean;
+  onClose: () => void;
+  onSaveJson: () => void;
+  onSaveForm: () => void;
+}
+
+function RowDetailSidebar({
+  cols, colType, detailView, setDetailView, detailJson, setDetailJson, detailFields, setDetailFields, detailPending, onClose, onSaveJson, onSaveForm,
+}: RowDetailSidebarProps) {
+  return (
+    <div className="w-100 shrink-0 border bg-background p-4 overflow-auto">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">Row details</h3>
+        <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <Button variant={detailView === "form" ? "default" : "outline"} size="sm" onClick={() => setDetailView("form")}>Form</Button>
+        <Button variant={detailView === "json" ? "default" : "outline"} size="sm" onClick={() => setDetailView("json")}>JSON</Button>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+          <Button size="sm" disabled={detailPending} onClick={detailView === "json" ? onSaveJson : onSaveForm}>{detailPending ? "Saving..." : "Save"}</Button>
+        </div>
+      </div>
+      {detailView === "json" ? (
+        <Textarea className="mt-3 font-mono text-xs" rows={20} value={detailJson} onChange={(e) => setDetailJson(e.target.value)} />
+      ) : (
+        <div className="mt-3 space-y-2">
+          {cols.map((c) => (
+            <div key={c} className="grid items-center gap-0.5">
+              <Label className="text-xs">{c} <span className="text-muted-foreground">({colType(c)})</span></Label>
+              <Input className="col-span-2" value={detailFields[c] ?? ""} onChange={(e) => setDetailFields({ ...detailFields, [c]: e.target.value })} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DataViewer({ workspaceId, schema, table, exportUrl, exportJson }: { workspaceId: string; schema: string; table: string; exportUrl: string; exportJson: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonHoverRef = useRef(false);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data, setPageParam, fetchData, describe, fetchDescribe } = useSqlExplorerStore(useShallow((s) => ({ data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData, describe: s.describe, fetchDescribe: s.fetchDescribe })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
@@ -49,6 +103,25 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
   useEffect(() => { setSelected(new Set()); }, [page]);
   const [editing, setEditing] = useState<{ rowIndex: number; col: string } | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [hovered, setHovered] = useState<{ index: number; top: number; left: number } | null>(null);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [detailView, setDetailView] = useState<"json" | "form">("form");
+  const [detailJson, setDetailJson] = useState("");
+  const [detailFields, setDetailFields] = useState<Record<string, string>>({});
+  const [detailPending, setDetailPending] = useState(false);
+
+  useEffect(() => {
+    if (expandedIndex === null) return;
+    const row = rows[expandedIndex] as Record<string, unknown> | undefined;
+    if (!row) return;
+    setDetailJson(JSON.stringify(row, null, 2));
+    const fields: Record<string, string> = {};
+    for (const c of cols) {
+      const v = row[c];
+      fields[c] = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+    }
+    setDetailFields(fields);
+  }, [expandedIndex, rows, cols]);
 
   const colType = (col: string) => {
     const c = describe.item?.columns.find((x) => x.column_name === col);
@@ -162,13 +235,52 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
     open("sqlRenameColumn", { workspaceId, schema, table, from: col, onSuccess: () => { fetchDescribe(workspaceId, schema, table); fetchData(workspaceId, schema, table); } });
   }
 
+  const pkColsDetail = pkCols;
+  async function saveDetailJson() {
+    if (expandedIndex === null) return;
+    const row = rows[expandedIndex] as Record<string, unknown>;
+    let parsed: Record<string, unknown>;
+    try { parsed = JSON.parse(detailJson); } catch { toast.error("Invalid JSON"); return; }
+    const whereCols = pkColsDetail.length ? pkColsDetail : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    setDetailPending(true);
+    try {
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: parsed, where });
+      toast.success("Updated");
+      setExpandedIndex(null);
+      fetchData(workspaceId, schema, table);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
+    finally { setDetailPending(false); }
+  }
+
+  async function saveDetailForm() {
+    if (expandedIndex === null) return;
+    const row = rows[expandedIndex] as Record<string, unknown>;
+    const setObj: Record<string, unknown> = {};
+    for (const c of cols) {
+      const v = coerceValue(detailFields[c] ?? "", colType(c));
+      if (v !== undefined) setObj[c] = v;
+    }
+    const whereCols = pkColsDetail.length ? pkColsDetail : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    setDetailPending(true);
+    try {
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: setObj, where });
+      toast.success("Updated");
+      setExpandedIndex(null);
+      fetchData(workspaceId, schema, table);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
+    finally { setDetailPending(false); }
+  }
+
   if (data.status === "error") return <p className="text-sm text-destructive">{data.error}</p>;
 
   const currPage = page?.page ?? p.page ?? 1;
   const pageCount = page?.pageCount ?? 1;
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={rootRef} className="relative flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
       <div className="sticky top-0 z-10 shrink-0 bg-background">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">{schema}.{table}</h2>
@@ -229,7 +341,7 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         <div className="mt-2 min-h-0 flex-1 overflow-auto">
           <SkeletonTable rows={3} cols={cols.length || 5} />        </div>
       ) : rows.length === 0 && data.status !== "loading" && mode === "list" ? (
-        <div className="mt-3 min-h-0 flex-1"><NoData message="No rows" /></div>
+        <div className="mt-2 min-h-0 flex-1"><NoData message="No rows" /></div>
       ) : mode === "list" ? (
         <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-auto">
           {rows.map((row, i) => (
@@ -239,18 +351,19 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
             </div>
           ))}
         </div>
-      ) : (
-        <div className="mt-2 min-h-0 flex-1 overflow-auto [&_[data-slot=table-container]]:overflow-visible">
-          <Table className="border w-fit">
+            ) : (
+                <div className="flex gap-4 mt-2">
+        <div className="border min-h-0 overflow-auto [&_[data-slot=table-container]]:overflow-visible">
+          <Table className="w-fit border-b">
             <TableHeader className="sticky top-0 z-10 bg-muted/50">
               <TableRow>
-                <TableHead className="min-w-8.5">
+                <TableHead className="min-w-7.5">
                   <Checkbox checked={rows.length > 0 && selected.size === rows.length} onCheckedChange={(c) => toggleAll(c === true)} />
                 </TableHead>
                 {cols.map((c) => (
                   <TableHead key={c} className="group w-50 min-w-50 max-w-50 truncate">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-muted-foreground font-normal truncate max-w-47 text-ellipsis">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="text-muted-foreground font-normal truncate text-ellipsis">
                         <span className="cursor-text hover:underline" onClick={(e) => { e.stopPropagation(); openRenameColumn(c); }}>{c}</span>
                         <span className="ml-1 opacity-40">{colType(c)}</span>
                       </div>
@@ -260,6 +373,9 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
                     </div>
                   </TableHead>
                 ))}
+                <TableHead className="min-w-7.5">
+                  <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={openAddColumn}><Plus className="size-3.5" /></Button>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -272,15 +388,26 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
                         <Skeleton className="h-4 w-full" />
                       </TableCell>
                     ))}
+                    <TableCell className="w-10"><Skeleton className="h-4 w-4" /></TableCell>
                   </TableRow>
                 ))
               ) : displayRows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={cols.length + 1} className="text-center text-muted-foreground">No rows</TableCell>
+                  <TableCell colSpan={cols.length + 2} className="text-center text-muted-foreground">No rows</TableCell>
                 </TableRow>
               ) : (
                 displayRows.map(({ row, index: originalIndex }) => (
-                <TableRow key={originalIndex}>
+                <TableRow key={originalIndex} className={expandedIndex === originalIndex ? "bg-primary/10 outline outline-1 outline-primary" : ""} onMouseEnter={(e) => {
+                  if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
+                  const root = rootRef.current;
+                  if (!root) return;
+                  const tr = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setHovered({ index: originalIndex, top: tr.top + tr.height / 2 - 14, left: tr.left - 32 });
+                }} onMouseLeave={() => {
+                  hoverTimeoutRef.current = setTimeout(() => {
+                    if (!buttonHoverRef.current) setHovered(null);
+                  }, 120);
+                }}>
                   <TableCell className="w-8">
                     <Checkbox checked={selected.has(originalIndex)} onCheckedChange={() => toggleRow(originalIndex)} />
                   </TableCell>
@@ -305,12 +432,40 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
                       </TableCell>
                     );
                   })}
+                  <TableCell className="w-10" />
                 </TableRow>
               ))
             )}
             </TableBody>
           </Table>
         </div>
+        {expandedIndex !== null && (
+          <RowDetailSidebar
+            cols={cols}
+            colType={colType}
+            detailView={detailView}
+            setDetailView={setDetailView}
+            detailJson={detailJson}
+            setDetailJson={setDetailJson}
+            detailFields={detailFields}
+            setDetailFields={setDetailFields}
+            detailPending={detailPending}
+            onClose={() => setExpandedIndex(null)}
+            onSaveJson={saveDetailJson}
+            onSaveForm={saveDetailForm}
+          />
+                  )}
+                </div>
+      )}
+      </div>
+      {hovered && createPortal(
+        <Button variant="outline" size="icon-sm" className="z-[9999]" style={{ position: "fixed", top: hovered.top, left: hovered.left }}
+          onMouseEnter={() => { buttonHoverRef.current = true; if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; } }}
+          onMouseLeave={() => { buttonHoverRef.current = false; hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120); }}
+          onClick={() => setExpandedIndex(hovered.index)}>
+          <Maximize2 className="size-3.5" />
+        </Button>,
+        document.body
       )}
     </div>
   );
