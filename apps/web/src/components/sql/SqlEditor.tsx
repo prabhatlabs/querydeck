@@ -3,12 +3,13 @@ import { TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
+import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@dbhub/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { NoData, SkeletonRows } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Badge } from "@dbhub/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
+import TableDataBody from "./TableDataBody";
 
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return "NULL";
@@ -29,6 +30,72 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const explainResult = result && "analyze_executes" in result ? result : null;
   const queryResult = result && "writes" in result ? result : null;
   const running = query.status === "loading";
+
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<{ rowIndex: number; col: string } | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [detailView, setDetailView] = useState<"json" | "form">("form");
+  const [detailJson, setDetailJson] = useState("");
+  const [detailFields, setDetailFields] = useState<Record<string, string>>({});
+  const [detailPending, setDetailPending] = useState(false);
+  const [sortCol, setSortCol] = useState<string | undefined>(undefined);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  const cols = queryResult?.columns ?? [];
+  const rawRows = (queryResult?.rows ?? []).map((r) =>
+    typeof r === "object" && r !== null ? (r as Record<string, unknown>) : {},
+  );
+  const rows = [...rawRows].sort((a, b) => {
+    if (!sortCol) return 0;
+    const va = a[sortCol], vb = b[sortCol];
+    let cmp = 0;
+    if (va === null || va === undefined) cmp = (vb === null || vb === undefined) ? 0 : -1;
+    else if (vb === null || vb === undefined) cmp = 1;
+    else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
+    else cmp = String(va).localeCompare(String(vb));
+    return sortDir === "desc" ? -cmp : cmp;
+  });
+  const displayRows = rows.map((row, index) => ({ row, index }));
+  const p: PageQuery = { page: 1, pageSize: rows.length || 100, sortBy: sortCol, sortDir };
+  const data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery } = {
+    status: running ? "loading" : query.status === "error" ? "error" : queryResult ? "success" : "idle",
+    error: query.error ?? null,
+    page: queryResult
+      ? { rows, columns: cols, total: queryResult.row_count, page: 1, pageSize: rows.length || 100, pageCount: 1 }
+      : null,
+    params: p,
+  };
+
+  const toggleSort = (col: string) => {
+    if (sortCol !== col) { setSortCol(col); setSortDir("asc"); }
+    else if (sortDir === "asc") setSortDir("desc");
+    else setSortCol(undefined);
+  };
+  const toggleRow = (i: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  };
+  const toggleAll = (checked: boolean) => {
+    if (checked) setSelected(new Set(rows.map((_, i) => i)));
+    else setSelected(new Set());
+  };
+
+  useEffect(() => {
+    if (expandedIndex === null || expandedIndex < 0) return;
+    const row = rows[expandedIndex];
+    if (!row) return;
+    setDetailJson(JSON.stringify(row, null, 2));
+    const fields: Record<string, string> = {};
+    for (const c of cols) {
+      const v = row[c];
+      fields[c] = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+    }
+    setDetailFields(fields);
+  }, [expandedIndex, rows, cols]);
 
   useEffect(() => {
     let disposed = false;
@@ -100,19 +167,37 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
               {queryResult.rows.length === 0 ? (
                 <NoData message="No rows" />
               ) : queryResult.columns.length > 0 ? (
-                <div className="overflow-auto rounded-md border">
-                  <Table>
-                    <TableHeader><TableRow>{queryResult.columns.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
-                    <TableBody>
-                      {queryResult.rows.map((r, i) => {
-                        const row = (typeof r === "object" && r !== null ? r : {}) as Record<string, unknown>;
-                        return (
-                          <TableRow key={i}>{queryResult.columns.map((c) => <TableCell key={c} className="max-w-xs truncate font-mono text-xs">{cellText(row[c]).slice(0, 200)}</TableCell>)}</TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                <TableDataBody
+                  data={data}
+                  mode="grid"
+                  cols={cols}
+                  rows={rows}
+                  displayRows={displayRows}
+                  selected={selected}
+                  toggleRow={toggleRow}
+                  toggleAll={toggleAll}
+                  editing={null}
+                  setEditing={() => {}}
+                  editValue=""
+                  setEditValue={() => {}}
+                  saveCell={async () => {}}
+                  colType={() => "text"}
+                  expandedIndex={expandedIndex}
+                  setExpandedIndex={setExpandedIndex}
+                  openRenameColumn={() => {}}
+                  openAddColumn={() => {}}
+                  p={p}
+                  toggleSort={toggleSort}
+                  detailView={detailView}
+                  setDetailView={setDetailView}
+                  detailJson={detailJson}
+                  setDetailJson={setDetailJson}
+                  detailFields={detailFields}
+                  setDetailFields={setDetailFields}
+                  detailPending={detailPending}
+                  saveDetailJson={async () => {}}
+                  saveDetailForm={async () => {}}
+                />
               ) : (
                 <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(queryResult.rows, null, 2)}</pre>
               )}
