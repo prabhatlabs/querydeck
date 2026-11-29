@@ -1,21 +1,21 @@
 // Stdio MCP shim (spec §5): finds or auto-starts the backend, then FORWARDS JSON-RPC
 // between stdio and the backend's /mcp endpoint — a thin client, one policy surface
 // (the old shim ran the full server in-process against SQLite directly).
-// Agent token comes from DBHUB_AGENT_TOKEN / DBHUB_TOKEN (client config). Fail closed.
+// Agent token comes from QUERYDECK_AGENT_TOKEN / QUERYDECK_TOKEN (client config). Fail closed.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { VERSION } from "@dbhub/core";
+import { VERSION } from "@querydeck/core";
 
-const APP_DIR = join(homedir(), ".dbhub");
+const APP_DIR = join(homedir(), ".querydeck");
 const STATE_FILE = join(APP_DIR, "state.json");
-const DEFAULT_PORT = Number(process.env.DBHUB_PORT ?? 3101);
+const DEFAULT_PORT = Number(process.env.QUERYDECK_PORT ?? 3101);
 // Resolve the backend entry relative to THIS file — MCP clients launch the shim from
 // arbitrary working directories, so process.cwd() is not the repo root.
 const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
-const BACKEND_ENTRY = process.env.DBHUB_BACKEND_ENTRY ?? join(REPO_ROOT, "apps/backend/src/index.ts");
+const BACKEND_ENTRY = process.env.QUERYDECK_BACKEND_ENTRY ?? join(REPO_ROOT, "apps/backend/src/index.ts");
 
 interface State { port: number; pid: number; version: string; started_at: string }
 
@@ -43,7 +43,7 @@ async function ensureBackend(): Promise<number> {
   const child = spawn("bun", ["run", BACKEND_ENTRY], {
     detached: true,
     stdio: "ignore",
-    env: { ...process.env, DBHUB_PORT: String(DEFAULT_PORT) },
+    env: { ...process.env, QUERYDECK_PORT: String(DEFAULT_PORT) },
     cwd: REPO_ROOT,
   });
   child.unref();
@@ -67,7 +67,7 @@ async function forward(port: number, token: string, line: string): Promise<void>
   }
   const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-dbhub-token": token },
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-querydeck-token": token },
     body: line,
   });
   if (res.status === 202 || res.status === 204) return; // notification accepted — no response
@@ -79,7 +79,7 @@ async function forward(port: number, token: string, line: string): Promise<void>
       detail = body.message ?? body.error ?? detail;
     } catch { /* keep raw text */ }
     if (res.status === 401) {
-      console.error("QueryDeck MCP: invalid or missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
+      console.error("QueryDeck MCP: invalid or missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
     }
     if (msg.id !== undefined && msg.id !== null) {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: `QueryDeck backend (${res.status}): ${detail}` } }) + "\n");
@@ -98,9 +98,9 @@ async function forward(port: number, token: string, line: string): Promise<void>
 }
 
 export async function runShim(): Promise<void> {
-  const token = process.env.DBHUB_AGENT_TOKEN ?? process.env.DBHUB_TOKEN;
+  const token = process.env.QUERYDECK_AGENT_TOKEN ?? process.env.QUERYDECK_TOKEN;
   if (!token) {
-    console.error("QueryDeck MCP: missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
+    console.error("QueryDeck MCP: missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
     process.exit(1);
   }
   const port = await ensureBackend();

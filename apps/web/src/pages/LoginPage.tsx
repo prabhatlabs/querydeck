@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "../store/auth";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
 
 export default function LoginPage() {
   const nav = useNavigate();

@@ -1,6 +1,6 @@
 // Shared parsed connection-URI shape (spec §7, §8).
 // All percent-encoding (e.g. `%20` for space, `%40` for `@`) is decoded
-// by the parser in `@dbhub/core` so engine adapters never handle raw encoding.
+// by the parser in `@querydeck/core` so engine adapters never handle raw encoding.
 export interface ConnectionHost {
   /** Decoded hostname without IPv6 brackets (e.g. `::1` for `[::1]`). */
   hostname: string;

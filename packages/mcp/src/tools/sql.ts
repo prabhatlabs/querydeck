@@ -1,7 +1,7 @@
-// SQL MCP tools — thin adapters over @dbhub/sql services (same functions the REST
+// SQL MCP tools — thin adapters over @querydeck/sql services (same functions the REST
 // controllers call). Binding, rate limit, policy, limits and audit logging are
 // enforced inside the services for every caller.
-import { listSchemas, listTables, describeTable, executeQuery, insertRecord, updateRecord, deleteRecord } from "@dbhub/sql";
+import { listSchemas, listTables, describeTable, executeQuery, insertRecord, updateRecord, deleteRecord } from "@querydeck/sql";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
 export const sqlTools = {

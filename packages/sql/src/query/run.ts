@@ -3,7 +3,7 @@
 // statement_timeout (startup parameter); stricter per-agent policy timeouts use
 // transaction-local set_config. No client-side Promise.race (it never canceled the
 // statement and leaked a timer per query).
-import { LIMITS } from "@dbhub/core";
+import { LIMITS } from "@querydeck/core";
 import type { PgClient } from "../connection/client.js";
 
 export type SqlRow = Record<string, unknown>;

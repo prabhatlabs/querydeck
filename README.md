@@ -1,8 +1,8 @@
-# DBHub
+# QueryDeck
 
 > Your databases. Your agents. Your rules.
 
-Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing MCP gateway for AI agents. See `DBHub-Specification.md` for the full spec and `REPORT.md` for the per-phase change report.
+Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing MCP gateway for AI agents. See `QueryDeck-Specification.md` for the full spec and `REPORT.md` for the per-phase change report.
 
 Bun workspaces monorepo:
 
@@ -23,13 +23,13 @@ bun run dev:web    # frontend :5173 (second terminal)
 
 First login: password is `admin@123` (shown on the login page until you change it). Change it in-app via the **Password** button — the default hint disappears after the first change.
 
-Try it: New workspace → `postgres://dbhub:dbhub@127.0.0.1:5432/dbhub` → browse `public.users` → run `SELECT * FROM public.users LIMIT 5;` → check Query Log.
+Try it: New workspace → `postgres://querydeck:querydeck@127.0.0.1:5432/querydeck` → browse `public.users` → run `SELECT * FROM public.users LIMIT 5;` → check Query Log.
 
 DB containers:
 
 ```bash
-docker run -d --name dbhub-pg -e POSTGRES_USER=dbhub -e POSTGRES_PASSWORD=dbhub -e POSTGRES_DB=dbhub -p 5432:5432 postgres:16
-docker run -d --name dbhub-mongo -p 27017:27017 mongo:7
+docker run -d --name querydeck-pg -e POSTGRES_USER=querydeck -e POSTGRES_PASSWORD=querydeck -e POSTGRES_DB=querydeck -p 5432:5432 postgres:16
+docker run -d --name querydeck-mongo -p 27017:27017 mongo:7
 ```
 
 Spikes (Phase 0): `bun run spike:sql-parser`, `spike:crypto`, `spike:postgres`, `spike:mongo`, `spike:detached`

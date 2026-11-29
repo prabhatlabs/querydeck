@@ -4,7 +4,7 @@
 // re-parsing with `new URL` or regex — drivers decode username/password but the
 // Postgres driver leaves the pathname/database verbatim, so `my%20db` would be
 // sent literally without the decoded `database` override.
-import type { ConnectionHost, ParsedConnectionUri } from "@dbhub/types";
+import type { ConnectionHost, ParsedConnectionUri } from "@querydeck/types";
 
 /** Decode a single URI component, returning the original on malformed `%` sequences. */
 export function safeDecodeComponent(value: string): string {

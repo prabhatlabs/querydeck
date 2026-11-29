@@ -1,10 +1,10 @@
-// SQL controllers (spec §7, §12.1). THIN over @dbhub/sql services — the services run
+// SQL controllers (spec §7, §12.1). THIN over @querydeck/sql services — the services run
 // the full pipeline (workspace/engine resolution, policy, limits, logging) for humans
-// and agents alike. Errors are DbhubErrors mapped by app.onError.
+// and agents alike. Errors are QueryDeckErrors mapped by app.onError.
 import type { Context } from "hono";
-import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, DbhubError } from "@dbhub/core";
-import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord, addColumn, renameColumn, describeSchemaGraph } from "@dbhub/sql";
-import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema, SqlAddColumnSchema, SqlRenameColumnSchema, SqlSchemaGraphQuerySchema } from "@dbhub/types/zod";
+import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, QueryDeckError } from "@querydeck/core";
+import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord, addColumn, renameColumn, describeSchemaGraph } from "@querydeck/sql";
+import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema, SqlAddColumnSchema, SqlRenameColumnSchema, SqlSchemaGraphQuerySchema } from "@querydeck/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -42,7 +42,7 @@ export async function exportDataHandler(c: Context) {
   const payload = await exportTable(db, HUMAN_ACTOR, q.workspace, q);
   c.header("Content-Type", payload.contentType);
   c.header("Content-Disposition", `attachment; filename="${payload.filename}"`);
-  if (payload.truncated) c.header("X-DBHub-Truncated", "true");
+  if (payload.truncated) c.header("X-QueryDeck-Truncated", "true");
   return c.body(payload.body);
 }
 
@@ -50,14 +50,14 @@ export async function sqlWriteHandler(c: Context) {
   const body = await parseBody(c, SqlWriteSchema);
   const { workspace, op, schema, table } = body;
   if (op === "insert") {
-    if (!body.record) throw new DbhubError("record is required for insert", "INVALID_WRITE", 400);
+    if (!body.record) throw new QueryDeckError("record is required for insert", "INVALID_WRITE", 400);
     return c.json(await insertRecord(db, HUMAN_ACTOR, workspace, { schema, table, record: body.record as Record<string, unknown> }));
   }
   if (op === "update") {
-    if (!body.set || !body.where) throw new DbhubError("set and where are required for update", "INVALID_WRITE", 400);
+    if (!body.set || !body.where) throw new QueryDeckError("set and where are required for update", "INVALID_WRITE", 400);
     return c.json(await updateRecord(db, HUMAN_ACTOR, workspace, { schema, table, set: body.set as Record<string, unknown>, where: body.where as Record<string, unknown> }));
   }
-  if (!body.where) throw new DbhubError("where is required for delete", "INVALID_WRITE", 400);
+  if (!body.where) throw new QueryDeckError("where is required for delete", "INVALID_WRITE", 400);
   return c.json(await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }));
 }
 
@@ -82,7 +82,7 @@ export async function schemaGraphHandler(c: Context) {
 }
 
 // Database-native enforcement helper (spec §10): generates a restricted-role script
-// for the user to run with their OWN admin credentials — DBHub never executes it.
+// for the user to run with their OWN admin credentials — QueryDeck never executes it.
 export async function roleScriptHandler(c: Context) {
   const q = parseQuery(c, RoleScriptQuerySchema);
   const { uri } = resolveWorkspaceForEngine(db, q.workspace, "postgres");

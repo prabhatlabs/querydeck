@@ -2,7 +2,7 @@
 
 Two transports, same tokens + policy pipeline (spec §5.2).
 
-## 1. Create the agent profile (DBHub UI or API)
+## 1. Create the agent profile (QueryDeck UI or API)
 
 Agents tab → New agent → choose workspaces → **copy the token immediately** (shown once).
 
@@ -12,7 +12,7 @@ Or API:
 curl -X POST http://127.0.0.1:3101/api/agents \
   -H 'Content-Type: application/json' \
   -d '{"name":"claude-code-main","workspaceIds":["<workspace-id>"]}'
-# → {"agent": {...}, "token": "dbhub_..."}   # save the token
+# → {"agent": {...}, "token": "querydeck_..."}   # save the token
 ```
 
 ## 2a. Stdio (most MCP clients — Claude Code, Codex, OpenCode)
@@ -20,10 +20,10 @@ curl -X POST http://127.0.0.1:3101/api/agents \
 ```json
 {
   "mcpServers": {
-    "dbhub": {
+    "querydeck": {
       "command": "npx",
-      "args": ["-y", "dbhub-mcp"],
-      "env": { "DBHUB_AGENT_TOKEN": "dbhub_..." }
+      "args": ["-y", "querydeck-mcp"],
+      "env": { "QUERYDECK_AGENT_TOKEN": "querydeck_..." }
     }
   }
 }
@@ -32,19 +32,19 @@ curl -X POST http://127.0.0.1:3101/api/agents \
 Global install recommended for startup latency:
 
 ```bash
-npm i -g dbhub-mcp   # or bun add -g
+npm i -g querydeck-mcp   # or bun add -g
 ```
 
-`dbhub-mcp` finds a running backend (`~/.dbhub/state.json`) or starts one headless.
+`querydeck-mcp` finds a running backend (`~/.querydeck/state.json`) or starts one headless.
 
 ## 2b. Streamable HTTP
 
 ```json
 {
   "mcpServers": {
-    "dbhub": {
+    "querydeck": {
       "url": "http://127.0.0.1:3101/mcp",
-      "headers": { "x-dbhub-token": "dbhub_..." }
+      "headers": { "x-querydeck-token": "querydeck_..." }
     }
   }
 }

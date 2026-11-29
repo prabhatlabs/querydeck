@@ -14,8 +14,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@dbhub/ui/components/ui/sidebar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+} from "@querydeck/ui/components/ui/sidebar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { Database, LayoutDashboard, Users, ScrollText, Plus, ChevronsUpDown, Settings } from "lucide-react";
 import { EngineBadge } from "../../components/EngineBadge";
 

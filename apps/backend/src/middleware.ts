@@ -2,7 +2,7 @@
 // single-user auth gate.
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { openDb, validateSession, parseSessionCookie } from "@dbhub/core";
+import { openDb, validateSession, parseSessionCookie } from "@querydeck/core";
 
 export async function hostOriginGuard(c: Context, next: Next) {
   const host = c.req.header("host") ?? "";

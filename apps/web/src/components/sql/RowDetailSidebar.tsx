@@ -1,8 +1,8 @@
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
-import { Textarea } from "@dbhub/ui/components/ui/textarea";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { Textarea } from "@querydeck/ui/components/ui/textarea";
 
 export interface RowDetailSidebarProps {
   cols: string[];

@@ -1,5 +1,5 @@
 {
-  "name": "@dbhub/web",
+  "name": "@querydeck/web",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
@@ -9,8 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dbhub/types": "workspace:*",
-    "@dbhub/ui": "workspace:*",
+    "@querydeck/types": "workspace:*",
+    "@querydeck/ui": "workspace:*",
     "@fontsource-variable/outfit": "^5.3.0",
     "@xyflow/react": "^13.0.3",
     "lucide-react": "^1.70.0",

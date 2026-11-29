@@ -1,4 +1,4 @@
-import { Button } from "@dbhub/ui/components/ui/button";
+import { Button } from "@querydeck/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,7 +7,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@dbhub/ui/components/ui/dropdown-menu";
+} from "@querydeck/ui/components/ui/dropdown-menu";
 import { ChevronsUpDown, Database, Plus, ScrollText, Settings, Users } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";

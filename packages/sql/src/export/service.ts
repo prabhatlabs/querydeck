@@ -1,8 +1,8 @@
 // Table export (spec §7.1) through the shared pipeline: policy-gated, capped at the
 // effective row limit (explicit truncation flag), logged as ONE export operation.
 // The old controller exported a silent 200-row page with no logging.
-import { LIMITS, guardSql, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, ExportFormat, ExportPayload } from "@dbhub/types";
+import { LIMITS, guardSql, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, ExportFormat, ExportPayload } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql, type SqlRow } from "../query/run.js";

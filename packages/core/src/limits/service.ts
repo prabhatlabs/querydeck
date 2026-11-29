@@ -1,8 +1,8 @@
 // Shared limits service (spec §9.4, §7.3). Server-side only; agents can't override.
 // Effective limits = min(global caps, per-agent policy limits) — policy.limits used to
 // be advertised in types/UI but never enforced anywhere.
-import type { EffectiveLimits } from "@dbhub/types";
-import { DbhubError } from "../errors.js";
+import type { EffectiveLimits } from "@querydeck/types";
+import { QueryDeckError } from "../errors.js";
 
 export const LIMITS = {
   MAX_ROWS: 1000,
@@ -35,7 +35,7 @@ export function effectiveLimits(policyLimits?: { maxRows?: number; maxDocs?: num
 /** Byte cap enforcement — one shared check used by every engine operation. */
 export function assertResultBytes(jsonBytes: number, maxBytes: number): void {
   if (jsonBytes > maxBytes) {
-    throw DbhubError.blocked(`result exceeds ${maxBytes} bytes limit`, "RESULT_TOO_LARGE", 413);
+    throw QueryDeckError.blocked(`result exceeds ${maxBytes} bytes limit`, "RESULT_TOO_LARGE", 413);
   }
 }
 

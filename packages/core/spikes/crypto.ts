@@ -1,7 +1,7 @@
 // Spike 6 — Credential encryption round-trip
 import { encryptSecret, decryptSecret } from "../src/crypto/credentials.js";
 
-const PASS = process.env.DBHUB_PASSPHRASE ?? "spike-passphrase-change-me";
+const PASS = process.env.QUERYDECK_PASSPHRASE ?? "spike-passphrase-change-me";
 const SECRET = "postgres://user:super-secret-password@127.0.0.1/db";
 const enc = encryptSecret(SECRET, PASS);
 const dec = decryptSecret(enc, PASS);

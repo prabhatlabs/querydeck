@@ -4,12 +4,12 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspaceActions } from "../hooks/use-workspace-actions";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@dbhub/ui/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Card, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { EngineBadge } from "../components/EngineBadge";
 import { MoreHorizontal } from "lucide-react";
-import { Page, PageHeader, EmptyState, LoadingState } from "@dbhub/ui";
+import { Page, PageHeader, EmptyState, LoadingState } from "@querydeck/ui";
 
 export default function HomePage() {
   const { workspaces, status, fetch } = useWorkspacesStore(useShallow((s) => ({ workspaces: s.items, status: s.status, fetch: s.fetch })));

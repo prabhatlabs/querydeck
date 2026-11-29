@@ -1,8 +1,8 @@
 // Collection export (spec §8 parity with SQL export) through the shared pipeline:
 // policy-gated, capped with an explicit truncation flag, logged as ONE operation.
-// CSV assembly/escaping lives in @dbhub/core (shared with the SQL slice).
-import { guardMongo, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, ExportFormat, ExportPayload } from "@dbhub/types";
+// CSV assembly/escaping lives in @querydeck/core (shared with the SQL slice).
+import { guardMongo, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, ExportFormat, ExportPayload } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { serialize } from "../query/executor.js";
 

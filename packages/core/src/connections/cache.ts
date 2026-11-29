@@ -3,7 +3,7 @@
 // by workspaceId: URI/SSL changes were silently ignored and deleted workspaces leaked
 // their pools. This cache detects configuration changes via `key`, closes stale
 // clients, and supports explicit invalidation wired into workspace update/delete.
-import type { Engine } from "@dbhub/types";
+import type { Engine } from "@querydeck/types";
 
 export class ConnectionCache<T> {
   private entries = new Map<string, { key: string; client: T }>();

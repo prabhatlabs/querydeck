@@ -14,8 +14,8 @@ bun run build:web
 
 Publishable entry points:
 
-- `apps/backend` is the `dbhub` server binary (`bun run src/index.ts` / `node dist`).
-- `packages/mcp` is the `dbhub-mcp` shim binary (bin: `dbhub-mcp`).
+- `apps/backend` is the `querydeck` server binary (`bun run src/index.ts` / `node dist`).
+- `packages/mcp` is the `querydeck-mcp` shim binary (bin: `querydeck-mcp`).
 
 Publish with provenance (requires npm 2FA + provenance token):
 
@@ -24,7 +24,7 @@ cd apps/backend && npm publish --provenance
 cd ../../packages/mcp && npm publish --provenance
 ```
 
-After publishing, verify `docs/SETUP.md` snipets (`npx -y dbhub-mcp`) work from a clean directory.
+After publishing, verify `docs/SETUP.md` snipets (`npx -y querydeck-mcp`) work from a clean directory.
 
 ## Checklist
 

@@ -4,12 +4,12 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import type { TableFilter } from "@dbhub/types";
+import type { TableFilter } from "@querydeck/types";
 import { api } from "../../lib/api";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useViewModeStore } from "../../store/viewMode";
-import { Tabs, TabsContent } from "@dbhub/ui/components/ui/tabs";
+import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
 import TableFilters from "./TableFilters";
 import TableStructure from "./TableStructure";

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useWorkspacesStore } from "../../store/workspaces";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@dbhub/ui/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@querydeck/ui/components/ui/tooltip";
 
 type Status = "ok" | "down" | "checking" | "idle";
 

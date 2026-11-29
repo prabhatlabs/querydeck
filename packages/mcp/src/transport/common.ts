@@ -5,7 +5,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { openDb, resolveAgent, logQuery, VERSION, type AgentPublic } from "@dbhub/core";
+import { openDb, resolveAgent, logQuery, VERSION, type AgentPublic } from "@querydeck/core";
 import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
 import { getPermissions } from "../tools/permissions.js";
@@ -22,7 +22,7 @@ export function extractToken(req: { headers?: HeaderSource }): string | null {
     if (Array.isArray(v)) return v[0] ?? null;
     return null;
   };
-  const direct = get("x-dbhub-token");
+  const direct = get("x-querydeck-token");
   if (direct) return direct;
   const auth = get("authorization");
   if (auth && /^bearer\s+/i.test(auth)) return auth.replace(/^bearer\s+/i, "").trim() || null;
@@ -40,13 +40,13 @@ export function getAgentFromRequest(req: { headers?: HeaderSource }): AgentPubli
 }
 
 export function makeMcpServer(agent: AgentPublic): McpServer {
-  const server = new McpServer({ name: "dbhub", version: VERSION });
+  const server = new McpServer({ name: "querydeck", version: VERSION });
   const ctx = { agent };
 
-  server.registerTool("dbhub_ping", {
+  server.registerTool("querydeck_ping", {
     title: "QueryDeck ping", description: "Read-only health check. Returns agent id and bound workspace count.",
     inputSchema: z.object({}),
-  }, async () => ({ content: [{ type: "text" as const, text: JSON.stringify({ ok: true, service: "dbhub", agent: agent.id, workspaces: agent.workspaceIds.length }) }] }));
+  }, async () => ({ content: [{ type: "text" as const, text: JSON.stringify({ ok: true, service: "querydeck", agent: agent.id, workspaces: agent.workspaceIds.length }) }] }));
 
   server.registerTool("list_workspaces", {
     title: "List my workspaces", description: "Read-only. Lists workspaces this agent is bound to. No credentials exposed.",

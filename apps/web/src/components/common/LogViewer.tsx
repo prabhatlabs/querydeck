@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useLogsStore } from "../../store/logs";
 import { useAgentsStore } from "../../store/agents";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
-import { StatusBadge, PolicyBadge, LoadingState } from "@dbhub/ui";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
+import { StatusBadge, PolicyBadge, LoadingState } from "@querydeck/ui";
 
 export default function LogViewer() {
   const { data, status, error, actor, fetch, setActor } = useLogsStore(useShallow((s) => ({

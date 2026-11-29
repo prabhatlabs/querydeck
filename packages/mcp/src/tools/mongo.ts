@@ -1,8 +1,8 @@
-// Mongo MCP tools — thin adapters over @dbhub/mongo services. The write tool calls
+// Mongo MCP tools — thin adapters over @querydeck/mongo services. The write tool calls
 // writeDocs (the old local writeDocsCompat bypassed filter validation, the
 // broad-filter guard and failure logging — deleted).
-import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs } from "@dbhub/mongo";
-import type { MongoWriteOp } from "@dbhub/types";
+import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs } from "@querydeck/mongo";
+import type { MongoWriteOp } from "@querydeck/types";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
 export const mongoTools = {

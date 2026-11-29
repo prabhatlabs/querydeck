@@ -3,20 +3,20 @@
 // `blocked` marks policy/limit/safety refusals — withQueryLog records them as
 // policy_decision "blocked" instead of mislabeling them "allowed".
 
-export interface DbhubErrorOptions {
+export interface QueryDeckErrorOptions {
   blocked?: boolean;
   issues?: unknown;
 }
 
-export class DbhubError extends Error {
+export class QueryDeckError extends Error {
   readonly code: string;
   readonly status: number;
   readonly blocked: boolean;
   readonly issues?: unknown;
 
-  constructor(message: string, code: string, status = 500, opts: DbhubErrorOptions = {}) {
+  constructor(message: string, code: string, status = 500, opts: QueryDeckErrorOptions = {}) {
     super(message);
-    this.name = "DbhubError";
+    this.name = "QueryDeckError";
     this.code = code;
     this.status = status;
     this.blocked = opts.blocked ?? (status === 403 || status === 429);
@@ -24,13 +24,13 @@ export class DbhubError extends Error {
   }
 
   /** A safety/policy refusal: audited as blocked, never as an allowed failure. */
-  static blocked(message: string, code: string, status = 403): DbhubError {
-    return new DbhubError(message, code, status, { blocked: true });
+  static blocked(message: string, code: string, status = 403): QueryDeckError {
+    return new QueryDeckError(message, code, status, { blocked: true });
   }
 }
 
-export function isDbhubError(err: unknown): err is DbhubError {
-  return err instanceof DbhubError;
+export function isQueryDeckError(err: unknown): err is QueryDeckError {
+  return err instanceof QueryDeckError;
 }
 
 /** Normalize unknown thrown values to a message string (no secrets beyond what the driver said). */

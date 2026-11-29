@@ -5,10 +5,10 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useDialogStore } from "../store/dialog";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Textarea } from "@dbhub/ui/components/ui/textarea";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Textarea } from "@querydeck/ui/components/ui/textarea";
 import type { DialogPayloadMap } from "./types";
 
 const OP_TITLES = { insert: "Insert document", update: "Update documents", delete: "Delete documents" } as const;

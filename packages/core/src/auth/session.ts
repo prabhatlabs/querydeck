@@ -46,7 +46,7 @@ export function parseSessionCookie(cookieHeader: string | null | undefined): str
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(";")) {
     const [k, v] = part.trim().split("=");
-    if (k === "dbhub_session" && v) return decodeURIComponent(v);
+    if (k === "querydeck_session" && v) return decodeURIComponent(v);
   }
   return null;
 }

@@ -3,7 +3,7 @@ import { api } from "../lib/api";
 import type {
   AsyncStatus, DatabaseRow, CollectionRow, DescribeCollection,
   FindResponse, AggregateResponse, CountResponse, WriteResult, MongoWriteOp, MongoSortDir,
-} from "@dbhub/types";
+} from "@querydeck/types";
 
 // Per-operation state so concurrent ops never clobber one shared status.
 type ListOp<T> = { status: AsyncStatus; error: string | null; items: T[] };

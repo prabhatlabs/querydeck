@@ -1,5 +1,5 @@
 import LogViewer from "../components/common/LogViewer";
-import { Page, PageHeader } from "@dbhub/ui";
+import { Page, PageHeader } from "@querydeck/ui";
 
 export default function LogPage() {
   return (

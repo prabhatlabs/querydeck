@@ -1,10 +1,10 @@
 // Unified query log (spec §9.3). withQueryLog is the ONE logging path for engine
 // operations: it times the op, logs success/failure/blocked exactly once, and derives
-// policy_decision from DbhubError.blocked — fixing double-logs, skipped failure logs,
+// policy_decision from QueryDeckError.blocked — fixing double-logs, skipped failure logs,
 // and blocks mislabeled "allowed".
-import type { Actor, LogRow } from "@dbhub/types";
+import type { Actor, LogRow } from "@querydeck/types";
 import type { Db } from "./client.js";
-import { DbhubError, errorMessage } from "../errors.js";
+import { QueryDeckError, errorMessage } from "../errors.js";
 
 export function logQuery(
   db: Db,
@@ -55,7 +55,7 @@ export async function withQueryLog<T>(
     });
     return result;
   } catch (err) {
-    const blocked = err instanceof DbhubError && err.blocked;
+    const blocked = err instanceof QueryDeckError && err.blocked;
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
@@ -66,9 +66,9 @@ export async function withQueryLog<T>(
       status: blocked ? "blocked" : "failure",
       summary: errorMessage(err).slice(0, 200),
     });
-    // Driver/runtime failures become DbhubError so the HTTP layer can return the
+    // Driver/runtime failures become QueryDeckError so the HTTP layer can return the
     // (user-facing) database message with a stable code — and nothing is logged twice.
-    throw err instanceof DbhubError ? err : new DbhubError(errorMessage(err), "OPERATION_FAILED", 500);
+    throw err instanceof QueryDeckError ? err : new QueryDeckError(errorMessage(err), "OPERATION_FAILED", 500);
   }
 }
 

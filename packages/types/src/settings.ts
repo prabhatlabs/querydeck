@@ -3,7 +3,7 @@
 export type EncryptionSource = "env" | "local-key" | "dev-fallback";
 
 export interface EncryptionStatus {
-  /** "env" = DBHUB_PASSPHRASE override, "local-key" = app-managed ~/.dbhub/key.json, "dev-fallback" = legacy dev passphrase. */
+  /** "env" = QUERYDECK_PASSPHRASE override, "local-key" = app-managed ~/.querydeck/key.json, "dev-fallback" = legacy dev passphrase. */
   source: EncryptionSource;
   createdAt: string | null;
   updatedAt: string | null;

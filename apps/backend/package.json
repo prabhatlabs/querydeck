@@ -1,5 +1,5 @@
 {
-  "name": "@dbhub/backend",
+  "name": "@querydeck/backend",
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
@@ -10,11 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dbhub/core": "workspace:*",
-    "@dbhub/mcp": "workspace:*",
-    "@dbhub/mongo": "workspace:*",
-    "@dbhub/sql": "workspace:*",
-    "@dbhub/types": "workspace:*",
+    "@querydeck/core": "workspace:*",
+    "@querydeck/mcp": "workspace:*",
+    "@querydeck/mongo": "workspace:*",
+    "@querydeck/sql": "workspace:*",
+    "@querydeck/types": "workspace:*",
     "@hono/node-server": "^1.13.8",
     "@modelcontextprotocol/sdk": "^1.17.4",
     "hono": "^4.7.0",

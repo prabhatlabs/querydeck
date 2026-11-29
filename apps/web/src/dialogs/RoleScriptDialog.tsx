@@ -6,14 +6,14 @@ import { Copy } from "lucide-react";
 import { useWorkspacesStore } from "../store/workspaces";
 import { useDialogStore } from "../store/dialog";
 import { api, type RoleScriptMode } from "../lib/api";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
-import { SkeletonRows } from "@dbhub/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { SkeletonRows } from "@querydeck/ui";
 import type { DialogPayloadMap } from "./types";
-import type { AsyncStatus } from "@dbhub/types";
+import type { AsyncStatus } from "@querydeck/types";
 
 export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogPayloadMap["roleScript"] }) {
   const close = useDialogStore((s) => s.close);
@@ -22,7 +22,7 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
   const fetchWorkspaces = useWorkspacesStore((s) => s.fetch);
   const isPg = workspace?.engine !== "mongodb";
   const [mode, setMode] = useState<RoleScriptMode>("read");
-  const [role, setRole] = useState("dbhub_agent_ro");
+  const [role, setRole] = useState("querydeck_agent_ro");
   const [schema, setSchema] = useState("public");
   const [script, setScript] = useState<string | null>(null);
   const [status, setStatus] = useState<AsyncStatus>("idle");

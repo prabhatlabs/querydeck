@@ -1,5 +1,5 @@
 {
-  "name": "@dbhub/mongo",
+  "name": "@querydeck/mongo",
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
@@ -9,8 +9,8 @@
     "spike:mongo": "bun run spikes/mongo-check.ts"
   },
   "dependencies": {
-    "@dbhub/core": "workspace:*",
-    "@dbhub/types": "workspace:*",
+    "@querydeck/core": "workspace:*",
+    "@querydeck/types": "workspace:*",
     "mongodb": "^6.16.0"
   }
 }

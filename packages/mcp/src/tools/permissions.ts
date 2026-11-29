@@ -1,5 +1,5 @@
 // get_permissions tool — effective per-workspace policies + the limits actually enforced.
-import { LIMITS, getEffectivePermissions } from "@dbhub/core";
+import { LIMITS, getEffectivePermissions } from "@querydeck/core";
 import { db, type AgentCtx } from "./context.js";
 
 export function getPermissions(ctx: AgentCtx): string {

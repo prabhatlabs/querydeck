@@ -1,10 +1,10 @@
-// DBHub backend — Hono on 127.0.0.1. Serves API + MCP + prebuilt web UI (spec §4, §5.2, §11).
+// QueryDeck backend — Hono on 127.0.0.1. Serves API + MCP + prebuilt web UI (spec §4, §5.2, §11).
 // Routes are mounted from routes/*; controllers live in controllers/*. Keep index lean.
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { openDb, logQuery, pruneLog, serverAddress, isDbhubError, VERSION } from "@dbhub/core";
+import { openDb, logQuery, pruneLog, serverAddress, isQueryDeckError, VERSION } from "@querydeck/core";
 import { hostOriginGuard, bodyLimitGuard, requireAuth } from "./middleware.js";
 import { authRoute } from "./routes/auth.js";
 import { settingsRoute } from "./routes/settings.js";
@@ -28,17 +28,17 @@ function isMonitorClosedNoise(reason: unknown): boolean {
 }
 process.on("unhandledRejection", (reason) => {
   if (isMonitorClosedNoise(reason)) return;
-  console.error("[dbhub] unhandled rejection:", reason);
+  console.error("[querydeck] unhandled rejection:", reason);
 });
 process.on("uncaughtException", (err) => {
   if (isMonitorClosedNoise(err)) return;
-  console.error("[dbhub] uncaught exception:", err instanceof Error ? err.stack : err);
+  console.error("[querydeck] uncaught exception:", err instanceof Error ? err.stack : err);
 });
 
 const db = openDb();
 const app = new Hono();
 
-app.get("/health", (c) => c.json({ ok: true, service: "dbhub", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }));
+app.get("/health", (c) => c.json({ ok: true, service: "querydeck", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }));
 
 app.use("*", hostOriginGuard);
 app.use("/api/*", bodyLimitGuard);
@@ -54,22 +54,22 @@ app.route("/api", agentsRoute);
 app.route("/api", logRoute);
 app.route("/", mcpRoute); // /mcp + /mcp-health
 
-// ONE error path: DbhubError carries code/status/issues (operation failures are already
+// ONE error path: QueryDeckError carries code/status/issues (operation failures are already
 // audited by withQueryLog). Unexpected errors are logged server-side with the stack and
 // returned WITHOUT internal details.
 app.onError((err, c) => {
-  if (isDbhubError(err)) {
+  if (isQueryDeckError(err)) {
     return c.json({ error: err.code, message: err.message, ...(err.issues !== undefined ? { issues: err.issues } : {}) }, err.status as ContentfulStatusCode);
   }
-  console.error("[dbhub] unhandled error:", err instanceof Error ? err.stack : err);
-  logQuery(db, { duration_ms: null, actor_type: "system", actor_id: "dbhub", workspace_id: null, operation: `server_error: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`, policy_decision: "n/a", status: "failure", summary: null });
+  console.error("[querydeck] unhandled error:", err instanceof Error ? err.stack : err);
+  logQuery(db, { duration_ms: null, actor_type: "system", actor_id: "querydeck", workspace_id: null, operation: `server_error: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`, policy_decision: "n/a", status: "failure", summary: null });
   return c.json({ error: "internal", message: "internal server error" }, 500);
 });
 
 // Prebuilt web UI: static assets + SPA deep-link fallback (spec §4.1). In dev, Vite
 // serves the UI and proxies /api here. serveStatic rejects traversal and falls through
 // to the SPA handler for client-side routes.
-const WEB_DIST = process.env.DBHUB_WEB_DIST ?? join(process.cwd(), "apps/web/dist");
+const WEB_DIST = process.env.QUERYDECK_WEB_DIST ?? join(process.cwd(), "apps/web/dist");
 if (existsSync(join(WEB_DIST, "index.html"))) {
   app.use("/*", serveStatic({ root: WEB_DIST }));
   app.get("/*", async (c) => {
@@ -87,5 +87,5 @@ pruneLog(db);
 const pruneTimer = setInterval(() => pruneLog(db), 24 * 60 * 60 * 1000);
 pruneTimer.unref?.();
 
-console.log(JSON.stringify({ msg: "dbhub_listening", host: HOST, port: PORT, pid: process.pid }));
+console.log(JSON.stringify({ msg: "querydeck_listening", host: HOST, port: PORT, pid: process.pid }));
 serve({ fetch: app.fetch, port: PORT, hostname: HOST });

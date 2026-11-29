@@ -1,5 +1,5 @@
 import { Badge } from "./ui/badge";
-import type { RecordStatus } from "@dbhub/types";
+import type { RecordStatus } from "@querydeck/types";
 
 const variant: Record<RecordStatus, "default" | "destructive" | "secondary" | "outline"> = {
   success: "default",

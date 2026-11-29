@@ -2,11 +2,11 @@
 // quoteIdent() with a third divergent variant in roles). Proper PostgreSQL quoting:
 // double embedded quotes, reject empty/NUL. The old ASCII whitelist rejected legal
 // identifiers (unicode, spaces, $, leading digits) and pushed users toward raw SQL.
-import { DbhubError } from "@dbhub/core";
+import { QueryDeckError } from "@querydeck/core";
 
 export function quoteIdentifier(name: string): string {
   if (typeof name !== "string" || name.length === 0 || name.includes("\0")) {
-    throw new DbhubError(`invalid identifier: ${JSON.stringify(name)}`, "INVALID_IDENTIFIER", 400);
+    throw new QueryDeckError(`invalid identifier: ${JSON.stringify(name)}`, "INVALID_IDENTIFIER", 400);
   }
   return `"${name.replace(/"/g, '""')}"`;
 }

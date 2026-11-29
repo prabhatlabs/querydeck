@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AuthStatus } from "@dbhub/types";
+import type { AuthStatus } from "@querydeck/types";
 
 export type SessionStatus = "idle" | "loading" | "authenticated" | "unauthenticated";
 

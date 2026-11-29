@@ -2,8 +2,8 @@
 // Cloud (Atlas) requires TLS; enable it when the URI uses mongodb+srv or ssl=true.
 // The workspace SSL mode is honored: disable→off, require→on, prefer→URI/heuristic.
 import { MongoClient } from "mongodb";
-import { mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@dbhub/core";
-import type { SslMode } from "@dbhub/types";
+import { mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@querydeck/core";
+import type { SslMode } from "@querydeck/types";
 
 export interface MongoClientOptions {
   ssl?: SslMode;

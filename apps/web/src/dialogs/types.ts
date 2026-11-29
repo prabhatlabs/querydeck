@@ -1,4 +1,4 @@
-import type { MongoWriteOp, SqlWriteOp } from "@dbhub/types";
+import type { MongoWriteOp, SqlWriteOp } from "@querydeck/types";
 
 export const DIALOGS = ["newWorkspace", "editWorkspace", "confirm", "changePassword", "rotateEncryption", "alert", "roleScript", "mongoWrite", "sqlWrite", "sqlAddColumn", "sqlRenameColumn", "schemaView"] as const;
 

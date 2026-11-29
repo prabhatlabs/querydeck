@@ -3,14 +3,14 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
-import { Textarea } from "@dbhub/ui/components/ui/textarea";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { Textarea } from "@querydeck/ui/components/ui/textarea";
 import type { DialogPayloadMap } from "./types";
-import type { ColumnRow } from "@dbhub/types";
+import type { ColumnRow } from "@querydeck/types";
 
 const OP_TITLES = { insert: "Insert row", update: "Update rows", delete: "Delete rows" } as const;
 

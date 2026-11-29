@@ -2,8 +2,8 @@
 // is never returned; rotation re-encrypts every saved URI server-side (two-phase key
 // file — see core rotateWorkspacePassphrase).
 import type { Context } from "hono";
-import { openDb, HUMAN_ACTOR, encryptionStatus, rotateWorkspacePassphrase, withQueryLog } from "@dbhub/core";
-import { RotateEncryptionSchema } from "@dbhub/types/zod";
+import { openDb, HUMAN_ACTOR, encryptionStatus, rotateWorkspacePassphrase, withQueryLog } from "@querydeck/core";
+import { RotateEncryptionSchema } from "@querydeck/types/zod";
 import { parseBody } from "../http.js";
 
 const db = openDb();

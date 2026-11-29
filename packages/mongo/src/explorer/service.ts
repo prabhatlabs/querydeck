@@ -2,8 +2,8 @@
 // stats, indexes, sampled shape. Policy-gated (find) and logged for humans AND agents.
 // Indexes come from listIndexes() — collStats returns nindexes/indexSizes, NOT an
 // indexes array, so the old code always produced an empty list.
-import { guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, DatabaseRow, CollectionRow, DescribeCollection, MongoSchemaGraph, MongoSchemaCollection, MongoSchemaField } from "@dbhub/types";
+import { guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, DatabaseRow, CollectionRow, DescribeCollection, MongoSchemaGraph, MongoSchemaCollection, MongoSchemaField } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { serialize } from "../query/executor.js";
 

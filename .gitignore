@@ -4,14 +4,14 @@ dist/
 build/
 *.tsbuildinfo
 
-# Local runtime data (DB lives outside repo at ~/.dbhub too — never commit secrets/state)
+# Local runtime data (DB lives outside repo at ~/.querydeck too — never commit secrets/state)
 data/
 # Source directory that happens to be named "data" (SQL pagination service).
 !packages/sql/src/data/
 *.db
 *.db-shm
 *.db-wal
-.dbhub/
+.querydeck/
 .env
 .env.*
 !.env.example
@@ -21,4 +21,4 @@ data/
 
 # Local docs kept out of git (report + spec)
 REPORT.md
-DBHub-Specification.md
+QueryDeck-Specification.md

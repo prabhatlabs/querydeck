@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight, Network } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { SkeletonTree } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
+import { SkeletonTree } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, selectedDb = null, selectedCollection = null, onSelect, onDeselect }: { workspaceId: string; selectedDb?: string | null; selectedCollection?: string | null; onSelect: (db: string, collection: string) => void; onDeselect?: () => void }) {
   const navigate = useNavigate();

@@ -3,13 +3,13 @@
 // schema/db > workspace) regardless of array order — the old implementation was
 // first-match-in-array-order, which contradicted the documented precedence.
 import type { Db } from "../db/client.js";
-import type { SqlPolicy, MongoPolicy, SqlOperation, MongoOperation, EffectivePermissions } from "@dbhub/types";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@dbhub/types";
-import { SqlPolicySchema, MongoPolicySchema } from "@dbhub/types/zod";
+import type { SqlPolicy, MongoPolicy, SqlOperation, MongoOperation, EffectivePermissions } from "@querydeck/types";
+import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
+import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { getAgentPublic } from "./identity.js";
 
-export type { SqlPolicy, MongoPolicy } from "@dbhub/types";
-export { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@dbhub/types";
+export type { SqlPolicy, MongoPolicy } from "@querydeck/types";
+export { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 
 export function getPolicy(db: Db, agentId: string, workspaceId: string): unknown {
   const row = db.prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`).get(agentId, workspaceId) as { policy_json: string } | undefined;

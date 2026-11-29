@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 import type {
   AsyncStatus, SchemaRow, TableRow, DescribeTable, PageQuery, PageResult, QueryResult, ExplainResult,
-} from "@dbhub/types";
+} from "@querydeck/types";
 
 // Per-operation state so concurrent ops never clobber one shared status.
 type ListOp<T> = { status: AsyncStatus; error: string | null; items: T[] };

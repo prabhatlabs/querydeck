@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AsyncStatus, AgentPublic, CreateAgentResponse, EffectivePermissions, AgentPolicy } from "@dbhub/types";
+import type { AsyncStatus, AgentPublic, CreateAgentResponse, EffectivePermissions, AgentPolicy } from "@querydeck/types";
 
 type AgentPolicies = { workspaceId: string; policy: AgentPolicy | null }[];
 

@@ -1,6 +1,6 @@
-// App-managed encryption key (spec §9.1). DBHub is a local single-user app, so the user
+// App-managed encryption key (spec §9.1). QueryDeck is a local single-user app, so the user
 // never configures env files: on first use we generate a random passphrase and store it in
-// ~/.dbhub/key.json (0600, outside SQLite). DBHUB_PASSPHRASE env still overrides for
+// ~/.querydeck/key.json (0600, outside SQLite). QUERYDECK_PASSPHRASE env still overrides for
 // power users / CI. Key is shared by every process (backend, MCP stdio/http) via the file.
 //
 // Rotation safety: while a rotation is in flight the file keeps `previous_passphrase`
@@ -12,9 +12,9 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 
 /** Legacy Phase-1 fallback, only used when the key file cannot be created. */
-export const DEV_PASSPHRASE = "dbhub-dev-passphrase-change-me";
+export const DEV_PASSPHRASE = "querydeck-dev-passphrase-change-me";
 
-const KEY_PATH = process.env.DBHUB_KEY_PATH ?? join(homedir(), ".dbhub", "key.json");
+const KEY_PATH = process.env.QUERYDECK_KEY_PATH ?? join(homedir(), ".querydeck", "key.json");
 
 type KeyFile = { v: 1; passphrase: string; previous_passphrase?: string; created_at: string; updated_at?: string };
 
@@ -63,13 +63,13 @@ export function loadOrCreateLocalPassphrase(): string | null {
 
 /** Passphrase for workspace credential encryption: env override → app-managed key file → dev fallback. */
 export function resolvePassphrase(): string {
-  const p = process.env.DBHUB_PASSPHRASE;
+  const p = process.env.QUERYDECK_PASSPHRASE;
   if (p) return p;
   const local = loadOrCreateLocalPassphrase();
   if (local) return local;
   console.warn(
     JSON.stringify({
-      warn: "DBHUB_PASSPHRASE not set and key file unavailable — using dev passphrase for workspace encryption. Set DBHUB_PASSPHRASE in production.",
+      warn: "QUERYDECK_PASSPHRASE not set and key file unavailable — using dev passphrase for workspace encryption. Set QUERYDECK_PASSPHRASE in production.",
     }),
   );
   return DEV_PASSPHRASE;
@@ -77,7 +77,7 @@ export function resolvePassphrase(): string {
 
 /** Previous passphrase retained during rotation (null when env-managed or none retained). */
 export function readPreviousPassphrase(): string | null {
-  if (process.env.DBHUB_PASSPHRASE) return null;
+  if (process.env.QUERYDECK_PASSPHRASE) return null;
   return readKeyFile()?.previous_passphrase ?? null;
 }
 
@@ -88,7 +88,7 @@ export function encryptionStatus(): {
   updatedAt: string | null;
   keyPath: string;
 } {
-  if (process.env.DBHUB_PASSPHRASE) return { source: "env", createdAt: null, updatedAt: null, keyPath: KEY_PATH };
+  if (process.env.QUERYDECK_PASSPHRASE) return { source: "env", createdAt: null, updatedAt: null, keyPath: KEY_PATH };
   const file = readKeyFile();
   if (file) return { source: "local-key", createdAt: file.created_at, updatedAt: file.updated_at ?? null, keyPath: KEY_PATH };
   return { source: "dev-fallback", createdAt: null, updatedAt: null, keyPath: KEY_PATH };

@@ -3,14 +3,14 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import type { DialogPayloadMap } from "./types";
-import type { Engine, SslMode } from "@dbhub/types";
-import { isEngine, isSslMode } from "@dbhub/types";
+import type { Engine, SslMode } from "@querydeck/types";
+import { isEngine, isSslMode } from "@querydeck/types";
 
 export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
   const close = useDialogStore((s) => s.close);
@@ -42,7 +42,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         setLoaded(true);
       }).catch(() => setLoaded(true));
     } else if (!isEdit && !loaded) {
-      setUri("postgres://dbhub:dbhub@127.0.0.1:5432/dbhub");
+      setUri("postgres://querydeck:querydeck@127.0.0.1:5432/querydeck");
       setLoaded(true);
     }
   }, [isEdit, workspaceId, loaded, loadDetail]);

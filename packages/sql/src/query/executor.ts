@@ -3,8 +3,8 @@
 // referenced tables) → effective limits → execute with server-side timeout → caps →
 // ONE audit log entry via withQueryLog. REST and MCP call this same function.
 import { randomUUID } from "node:crypto";
-import { DbhubError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, QueryResult } from "@dbhub/types";
+import { QueryDeckError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, QueryResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "./run.js";
@@ -14,7 +14,7 @@ export async function executeQuery(db: Db, actor: Actor, workspaceId: string, sq
   return withQueryLog(db, { actor, workspaceId, operation: `sql:query ${sql.slice(0, 500)}` }, async () => {
     const { types, writes, tables, scopes } = classifySql(sql);
     if (actor.type === "agent" && writes) {
-      throw DbhubError.blocked(
+      throw QueryDeckError.blocked(
         "raw SQL writes are not allowed for agents — use the structured sql_insert_record / sql_update_record / sql_delete_record tools (policy-gated)",
         "AGENT_WRITE_BLOCKED",
         403,

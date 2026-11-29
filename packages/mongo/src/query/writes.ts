@@ -2,8 +2,8 @@
 // function (it used to bypass it with a local re-implementation that skipped filter
 // validation, the broad-filter guard and failure logging). The old "Phase 2" agent
 // block is gone: agent writes are policy-gated by guardMongo like every other op.
-import { DbhubError, guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, MongoWriteOp, WriteResult } from "@dbhub/types";
+import { QueryDeckError, guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, MongoWriteOp, WriteResult } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validateFilter, validateUpdate, validateDocument, isBroadFilter } from "../validation/pipeline.js";
 import { serialize } from "./executor.js";
@@ -22,7 +22,7 @@ export async function writeDocs(
     const filter = req.filter ?? {};
     validateFilter(filter);
     if ((op === "update" || op === "delete") && isBroadFilter(filter)) {
-      throw DbhubError.blocked(`refusing ${op} with empty filter — would affect every document`, "BROAD_FILTER", 400);
+      throw QueryDeckError.blocked(`refusing ${op} with empty filter — would affect every document`, "BROAD_FILTER", 400);
     }
     if (op === "insert") validateDocument(req.document);
     if (op === "update") validateUpdate(req.update);

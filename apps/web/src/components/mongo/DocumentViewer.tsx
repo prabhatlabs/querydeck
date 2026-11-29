@@ -6,17 +6,17 @@ import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { api, exportMongoUrl } from "../../lib/api";
 import { toast } from "sonner";
-import { NoData, LimitSelect, ExportMenu } from "@dbhub/ui";
-import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
-import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
+import { NoData, LimitSelect, ExportMenu } from "@querydeck/ui";
+import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
+import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import DocumentCards from "./DocumentCard";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@dbhub/ui/components/ui/pagination";
-import type { MongoWriteOp } from "@dbhub/types";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
+import type { MongoWriteOp } from "@querydeck/types";
 
 export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
   const { describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount } = useMongoBrowserStore(useShallow((s) => ({

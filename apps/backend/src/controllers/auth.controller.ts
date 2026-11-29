@@ -4,11 +4,11 @@
 // every other session.
 import type { Context } from "hono";
 import {
-  openDb, logQuery, HUMAN_ACTOR, DbhubError, checkRateLimit,
+  openDb, logQuery, HUMAN_ACTOR, QueryDeckError, checkRateLimit,
   ensureDefaultUser, getUser, checkLogin, changePassword,
   createSession, validateSession, destroySession, parseSessionCookie, DEFAULT_PASSWORD,
-} from "@dbhub/core";
-import { LoginSchema, ChangePasswordSchema } from "@dbhub/types/zod";
+} from "@querydeck/core";
+import { LoginSchema, ChangePasswordSchema } from "@querydeck/types/zod";
 import { parseBody } from "../http.js";
 
 const db = openDb();
@@ -16,12 +16,12 @@ ensureDefaultUser(db);
 
 function sessionCookie(token: string, expiresAt: string): string {
   const maxAge = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-  return `dbhub_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}`;
+  return `querydeck_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 function requireSession(c: Context): string | null {
   const token = parseSessionCookie(c.req.header("cookie"));
-  if (!validateSession(db, token)) throw new DbhubError("sign in required", "UNAUTHORIZED", 401);
+  if (!validateSession(db, token)) throw new QueryDeckError("sign in required", "UNAUTHORIZED", 401);
   return token;
 }
 
@@ -35,11 +35,11 @@ export async function loginHandler(c: Context) {
   const { password } = await parseBody(c, LoginSchema);
   if (!checkRateLimit("human:login", 10)) {
     logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "login", policy_decision: "blocked", status: "blocked", summary: "rate limited" });
-    throw new DbhubError("too many login attempts — retry in a minute", "RATE_LIMITED", 429);
+    throw new QueryDeckError("too many login attempts — retry in a minute", "RATE_LIMITED", 429);
   }
   if (!checkLogin(db, password)) {
     logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "login_failed", policy_decision: "blocked", status: "blocked", summary: "wrong password" });
-    throw new DbhubError("invalid_password", "INVALID_PASSWORD", 401);
+    throw new QueryDeckError("invalid_password", "INVALID_PASSWORD", 401);
   }
   db.prepare(`UPDATE app_user SET last_login = CURRENT_TIMESTAMP WHERE id = 1`).run();
   const { token, expiresAt } = createSession(db);
@@ -59,7 +59,7 @@ export async function changePasswordHandler(c: Context) {
   const token = requireSession(c);
   const input = await parseBody(c, ChangePasswordSchema);
   const res = changePassword(db, input.currentPassword, input.newPassword, token);
-  if (!res.ok) throw new DbhubError(res.error ?? "change failed", "CHANGE_PASSWORD_FAILED", 400);
+  if (!res.ok) throw new QueryDeckError(res.error ?? "change failed", "CHANGE_PASSWORD_FAILED", 400);
   logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "change_password", policy_decision: "n/a", status: "success", summary: "password changed; other sessions revoked" });
   return c.json({ ok: true, mustChange: false });
 }
@@ -67,6 +67,6 @@ export async function changePasswordHandler(c: Context) {
 export function logoutHandler(c: Context) {
   const token = parseSessionCookie(c.req.header("cookie"));
   destroySession(db, token);
-  c.header("Set-Cookie", "dbhub_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0");
+  c.header("Set-Cookie", "querydeck_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0");
   return c.json({ ok: true });
 }

@@ -1,7 +1,7 @@
 // SQL explorer (spec §7.1) through the shared pipeline: schemas, tables, views,
 // columns, indexes, constraints. Policy-gated (read) and logged for humans AND agents.
-import { guardSql, resolveWorkspaceForEngine, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, SchemaRow, TableRow, DescribeTable, SqlSchemaGraph, SqlSchemaTable, SqlSchemaColumn, SqlSchemaForeignKey } from "@dbhub/types";
+import { guardSql, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, SchemaRow, TableRow, DescribeTable, SqlSchemaGraph, SqlSchemaTable, SqlSchemaColumn, SqlSchemaForeignKey } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 
 export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Promise<SchemaRow[]> {

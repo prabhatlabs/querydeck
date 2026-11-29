@@ -1,13 +1,13 @@
-import { NoData, SkeletonTable } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
+import { NoData, SkeletonTable } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import { Check, ChevronDown, ChevronUp, ChevronsUpDown, Maximize2, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@dbhub/types";
+import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import RowDetailSidebar from "./RowDetailSidebar";
 
 function cellText(v: unknown): string {

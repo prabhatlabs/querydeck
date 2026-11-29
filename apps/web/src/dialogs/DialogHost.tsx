@@ -1,5 +1,5 @@
-import { Dialog, DialogContent } from "@dbhub/ui/components/ui/dialog";
-import { AlertDialog, AlertDialogContent } from "@dbhub/ui/components/ui/alert-dialog";
+import { Dialog, DialogContent } from "@querydeck/ui/components/ui/dialog";
+import { AlertDialog, AlertDialogContent } from "@querydeck/ui/components/ui/alert-dialog";
 import { useDialogStore } from "../store/dialog";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { ConfirmDialog } from "./ConfirmDialog";

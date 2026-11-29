@@ -6,7 +6,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@dbhub/ui/components/ui/alert-dialog";
+} from "@querydeck/ui/components/ui/alert-dialog";
 import type { DialogPayloadMap } from "./types";
 
 export function AlertInfo({ payload }: { payload: DialogPayloadMap["alert"] }) {

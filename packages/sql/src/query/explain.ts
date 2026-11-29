@@ -2,8 +2,8 @@
 // EXPLAIN ANALYZE EXECUTES the inner statement — agents are blocked from it entirely;
 // humans get the warning (spec §7.1). The old version had no timeout, no caps, no
 // logging and no actor parameters.
-import { DbhubError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, ExplainResult } from "@dbhub/types";
+import { QueryDeckError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, ExplainResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "./run.js";
@@ -13,7 +13,7 @@ export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sq
   return withQueryLog(db, { actor, workspaceId, operation: `sql:explain ${sql.slice(0, 500)}` }, async () => {
     const c = classifySql(sql);
     if (actor.type === "agent" && (c.writes || c.explainAnalyze)) {
-      throw DbhubError.blocked("EXPLAIN ANALYZE / write statements are not allowed for agents", "AGENT_EXPLAIN_BLOCKED", 403);
+      throw QueryDeckError.blocked("EXPLAIN ANALYZE / write statements are not allowed for agents", "AGENT_EXPLAIN_BLOCKED", 403);
     }
     const op = opOf(c.types);
     const checks = c.scopes.length > 0 ? c.scopes.map((s) => ({ op, schema: s.schema, table: s.table })) : [{ op }];

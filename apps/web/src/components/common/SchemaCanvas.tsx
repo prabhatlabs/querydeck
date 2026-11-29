@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ReactFlow, Background, Controls, MiniMap, Handle, Position } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { api } from "../../lib/api";
-import type { SqlSchemaGraph, MongoSchemaGraph } from "@dbhub/types";
+import type { SqlSchemaGraph, MongoSchemaGraph } from "@querydeck/types";
 
 function TableNode({ data }: { data: any }) {
   return (

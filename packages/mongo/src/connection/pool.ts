@@ -1,8 +1,8 @@
 // Pooled MongoDB clients — shared ConnectionCache from core (config-change detection
 // + invalidation on workspace update/delete). SSL mode is honored for pooled clients,
 // not just the test path.
-import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@dbhub/core";
-import type { SslMode } from "@dbhub/types";
+import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@querydeck/core";
+import type { SslMode } from "@querydeck/types";
 import { createMongoClient, type MongoClientHandle } from "./client.js";
 
 const cache = new ConnectionCache<MongoClientHandle>((c) => c.close());

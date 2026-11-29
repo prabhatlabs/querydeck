@@ -1,5 +1,5 @@
 import AgentsPanel from "../components/agents/AgentsPanel";
-import { Page } from "@dbhub/ui";
+import { Page } from "@querydeck/ui";
 
 export default function AgentsPage() {
   return (

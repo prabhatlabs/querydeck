@@ -1,5 +1,5 @@
 {
-  "name": "@dbhub/core",
+  "name": "@querydeck/core",
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
@@ -9,6 +9,6 @@
     "spike:crypto": "bun run spikes/crypto.ts"
   },
   "dependencies": {
-    "@dbhub/types": "workspace:*"
+    "@querydeck/types": "workspace:*"
   }
 }

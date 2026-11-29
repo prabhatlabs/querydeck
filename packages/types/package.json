@@ -1,5 +1,5 @@
 {
-  "name": "@dbhub/types",
+  "name": "@querydeck/types",
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",

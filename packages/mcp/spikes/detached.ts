@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 
-const STATE = join(homedir(), ".dbhub", "spike-detached.json");
+const STATE = join(homedir(), ".querydeck", "spike-detached.json");
 mkdirSync(dirname(STATE), { recursive: true, mode: 0o700 });
 const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
 child.unref();

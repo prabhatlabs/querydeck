@@ -2,8 +2,8 @@
 // validate → policy gate → effective limits (maxTimeMS on EVERY operation — the old
 // slice had no execution timeout at all) → caps → ONE audit log entry.
 import { randomUUID } from "node:crypto";
-import { assertResultBytes, clampPageSize, guardMongo, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, FindInput, FindResponse, AggregateInput, AggregateResponse, CountResponse } from "@dbhub/types";
+import { assertResultBytes, clampPageSize, guardMongo, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, FindInput, FindResponse, AggregateInput, AggregateResponse, CountResponse } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validatePipeline, validateFilter } from "../validation/pipeline.js";
 

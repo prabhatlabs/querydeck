@@ -5,7 +5,7 @@
 // ALTER / DO $$…DELETE…$$ / SET role through the read path. Unknown forms are
 // writes; unparseable SQL throws (callers reject).
 import { parse } from "pgsql-ast-parser";
-import type { SqlOperation } from "@dbhub/types";
+import type { SqlOperation } from "@querydeck/types";
 
 type AST = ReturnType<typeof parse>[number];
 type Node = { type?: string; [key: string]: unknown };

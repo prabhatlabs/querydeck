@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AsyncStatus, LogListResponse } from "@dbhub/types";
+import type { AsyncStatus, LogListResponse } from "@querydeck/types";
 
 type LogsState = {
   data: LogListResponse | null;

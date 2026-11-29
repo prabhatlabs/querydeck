@@ -9,7 +9,7 @@ import { DialogProvider } from "../providers/dialog-provider";
 //   SidebarProvider,
 //   SidebarInset,
 //   SidebarTrigger,
-// } from "@dbhub/ui/components/ui/sidebar";
+// } from "@querydeck/ui/components/ui/sidebar";
 // import { AppSidebar } from "./components/AppSidebar";
 import { TopNavbar } from "./components/TopNavbar";
 

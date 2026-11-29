@@ -2,8 +2,8 @@
 // per operation+table, parameterized values, shared identifier quoting, effective
 // row/byte/time caps on RETURNING *, ONE audit log entry. REST never exposes these;
 // MCP tools call them with the agent actor — same code path, same guarantees.
-import { DbhubError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, SqlOperation, WriteResult } from "@dbhub/types";
+import { QueryDeckError, assertResultBytes, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, SqlOperation, WriteResult } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "../query/run.js";
@@ -40,7 +40,7 @@ async function runWrite(
 
 function columnsOf(record: Record<string, unknown>, what: string): string[] {
   const cols = Object.keys(record);
-  if (cols.length === 0) throw new DbhubError(`${what} must have at least one field`, "INVALID_WRITE", 400);
+  if (cols.length === 0) throw new QueryDeckError(`${what} must have at least one field`, "INVALID_WRITE", 400);
   return cols;
 }
 

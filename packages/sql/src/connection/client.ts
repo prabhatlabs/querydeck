@@ -5,8 +5,8 @@
 // queries (the old client-side Promise.race abandoned the promise but left the
 // statement running, exhausting the 5-connection pool, and leaked its timer).
 import postgres from "postgres";
-import { LIMITS, mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@dbhub/core";
-import type { ParsedConnectionUri, SslMode } from "@dbhub/types";
+import { LIMITS, mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@querydeck/core";
+import type { ParsedConnectionUri, SslMode } from "@querydeck/types";
 
 export interface PgClientOptions {
   ssl?: SslMode;
@@ -49,13 +49,13 @@ export function createPgClient(url: string, opts: PgClientOptions = {}) {
     max: 5,
     idle_timeout: 20,
     ssl: sslOpt,
-    connection: { application_name: "dbhub", statement_timeout: LIMITS.QUERY_TIMEOUT_MS },
+    connection: { application_name: "querydeck", statement_timeout: LIMITS.QUERY_TIMEOUT_MS },
     ...overrides,
   });
 }
 export type PgClient = ReturnType<typeof createPgClient>;
 
-// Engine-specific SQLSTATE/code mapping; generic matching lives in @dbhub/core.
+// Engine-specific SQLSTATE/code mapping; generic matching lives in @querydeck/core.
 export const PG_ERROR_MAP: Record<string, string> = {
   "3D000": "database does not exist (check the database name in the URI)",
   "28P01": "password authentication failed (check user/password)",

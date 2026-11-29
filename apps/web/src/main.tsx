@@ -14,7 +14,7 @@ function AuthBootstrap() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="dark" storageKey="dbhub-ui-theme" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="dark" storageKey="querydeck-ui-theme" enableSystem disableTransitionOnChange>
       <AuthBootstrap />
       <RouterProvider router={router} />
     </ThemeProvider>

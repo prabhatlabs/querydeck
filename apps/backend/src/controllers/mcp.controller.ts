@@ -4,8 +4,8 @@
 // themselves — no blanket "allowed/success" entry here (that used to mask denials).
 import type { Context } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { DbhubError, serverAddress } from "@dbhub/core";
-import { makeMcpServer, getAgentFromRequest } from "@dbhub/mcp";
+import { QueryDeckError, serverAddress } from "@querydeck/core";
+import { makeMcpServer, getAgentFromRequest } from "@querydeck/mcp";
 
 const { address } = serverAddress();
 
@@ -15,7 +15,7 @@ export function mcpHealthHandler(c: Context) {
 
 export async function mcpPostHandler(c: Context) {
   const agent = getAgentFromRequest(c.req.raw);
-  if (!agent) throw new DbhubError("unauthorized", "UNAUTHORIZED", 401);
+  if (!agent) throw new QueryDeckError("unauthorized", "UNAUTHORIZED", 401);
   const body = await c.req.json().catch(() => null);
   const server = makeMcpServer(agent);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });

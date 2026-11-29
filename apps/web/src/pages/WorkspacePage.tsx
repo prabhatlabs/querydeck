@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ErrorState, LoadingState, Page } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
+import { ErrorState, LoadingState, Page } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { MoreHorizontal } from "lucide-react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { EngineBadge } from "../components/EngineBadge";

@@ -4,17 +4,17 @@
 // engine connection pools are invalidated on update/delete/rotation.
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db/client.js";
-import type { WorkspaceRow, Engine, WorkspacePublic, SslMode } from "@dbhub/types";
-import { DbhubError, errorMessage } from "../errors.js";
+import type { WorkspaceRow, Engine, WorkspacePublic, SslMode } from "@querydeck/types";
+import { QueryDeckError, errorMessage } from "../errors.js";
 import { encryptSecret, decryptSecret } from "../crypto/credentials.js";
 import { resolvePassphrase, DEV_PASSPHRASE, readPreviousPassphrase, saveLocalPassphrase } from "../crypto/localKey.js";
 import { invalidateWorkspaceConnections } from "../connections/cache.js";
 import { parseConnectionUri } from "../connections/uri.js";
 
-export type { WorkspacePublic } from "@dbhub/types";
+export type { WorkspacePublic } from "@querydeck/types";
 
 export function getPassphrase(): string {
-  // Env override → app-managed key file (~/.dbhub/key.json, created on first use) → dev fallback.
+  // Env override → app-managed key file (~/.querydeck/key.json, created on first use) → dev fallback.
   return resolvePassphrase();
 }
 
@@ -36,7 +36,7 @@ export function assertValidConnectionUri(uri: string): void {
   try {
     parseConnectionUri(uri);
   } catch (err) {
-    throw new DbhubError(errorMessage(err), "INVALID_URI", 400);
+    throw new QueryDeckError(errorMessage(err), "INVALID_URI", 400);
   }
 }
 
@@ -128,7 +128,7 @@ export function getConnectionUri(db: Db, workspaceId: string): string | null {
     }
   }
   if (uri === null) {
-    throw new DbhubError(`failed to decrypt workspace "${w.name}" connection URI — encryption key mismatch`, "DECRYPT_FAILED", 500);
+    throw new QueryDeckError(`failed to decrypt workspace "${w.name}" connection URI — encryption key mismatch`, "DECRYPT_FAILED", 500);
   }
   uriCache.set(workspaceId, { enc: w.connection_uri_enc, uri });
   return uri;
@@ -137,10 +137,10 @@ export function getConnectionUri(db: Db, workspaceId: string): string | null {
 /** Resolve workspace + engine + decrypted URI for an engine service (uniform errors). */
 export function resolveWorkspaceForEngine(db: Db, workspaceId: string, engine: Engine): { w: WorkspaceRow; uri: string; ssl: SslMode } {
   const w = getWorkspace(db, workspaceId);
-  if (!w) throw new DbhubError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
-  if (w.engine !== engine) throw new DbhubError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
+  if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
+  if (w.engine !== engine) throw new QueryDeckError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
   const uri = getConnectionUri(db, workspaceId);
-  if (!uri) throw new DbhubError("workspace has no saved URI — update it first", "NO_URI", 400);
+  if (!uri) throw new QueryDeckError("workspace has no saved URI — update it first", "NO_URI", 400);
   return { w, uri, ssl: w.ssl_mode };
 }
 
@@ -150,8 +150,8 @@ export function resolveWorkspaceForEngine(db: Db, workspaceId: string, engine: E
  * (or crash mid-rotation) can never lock the user out of their credentials.
  */
 export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { count: number } {
-  if (process.env.DBHUB_PASSPHRASE) {
-    throw new DbhubError("encryption key is managed by DBHUB_PASSPHRASE — unset the env var to manage it from Settings", "ENV_MANAGED_KEY", 409);
+  if (process.env.QUERYDECK_PASSPHRASE) {
+    throw new QueryDeckError("encryption key is managed by QUERYDECK_PASSPHRASE — unset the env var to manage it from Settings", "ENV_MANAGED_KEY", 409);
   }
   const old = getPassphrase();
   const previous = readPreviousPassphrase();
@@ -161,7 +161,7 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
     const uri = tryDecrypt(w.connection_uri_enc, old)
       ?? (previous ? tryDecrypt(w.connection_uri_enc, previous) : null)
       ?? tryDecrypt(w.connection_uri_enc, DEV_PASSPHRASE);
-    if (uri === null) throw new DbhubError(`workspace "${w.name}" cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
+    if (uri === null) throw new QueryDeckError(`workspace "${w.name}" cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
     uris.set(w.id, uri);
   }
   // Phase 1: new key active, old key retained as fallback for readers.

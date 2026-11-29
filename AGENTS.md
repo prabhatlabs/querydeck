@@ -1,4 +1,4 @@
-# AGENTS.md — Build Agent Rules for DBHub
+# AGENTS.md — Build Agent Rules for QueryDeck
 
 > These are **hard rules**, not guidelines. **MUST / MUST NOT / ALWAYS / NEVER** means every agent MUST follow them without exception. If a rule conflicts with a quick fix, follow the rule or stop and ask. Do not bypass, reinterpret, or silently skip a rule.
 
@@ -24,9 +24,9 @@
 
 * Before creating any utility, hook, type, service, or component, **search `packages/*` first** (especially `packages/core`, `packages/types`, `packages/ui`).
 * If logic is needed in 2+ places, it **MUST** live in a shared package:
-  * Shared types → `packages/types` (`@dbhub/types`)
-  * Shared core logic (connections, identity, logging, limits, policy) → `packages/core` (`@dbhub/core`)
-  * Shared UI primitives/components/hooks → `packages/ui` (`@dbhub/ui`)
+  * Shared types → `packages/types` (`@querydeck/types`)
+  * Shared core logic (connections, identity, logging, limits, policy) → `packages/core` (`@querydeck/core`)
+  * Shared UI primitives/components/hooks → `packages/ui` (`@querydeck/ui`)
 * **NEVER** copy-paste a file, function, or component into `apps/web` and `apps/backend` separately. Extract it to the correct shared package and import via the workspace dependency (`workspace:*`).
 * **NEVER** fork a shared component into a local one-off variant (e.g. `MyButton`) when `packages/ui` already has one.
 
@@ -34,13 +34,13 @@
 
 **MUST** preserve the existing project structure, architecture, and conventions.
 
-* Long-term architecture boundaries (see `DBHub-Specification.md`):
+* Long-term architecture boundaries (see `QueryDeck-Specification.md`):
   * Human (UI) and Agent (MCP) paths MUST pass through the same services and same policy pipeline (**human/agent parity**).
   * SQL and MongoDB remain separate slices (separate endpoints/tools/schemas). Only core concerns are shared.
   * Access is **safe by default** — denied unless explicitly allowed, enforced server-side.
 * Keep existing naming, folder layout, import style, and `package.json` script conventions (e.g. `bun run --filter <package> <script>`).
 * **NEVER** introduce a new layer, framework, or architectural pattern (e.g. MVC, microservices, Redux, Zustand, custom router) without asking first.
-* **NEVER** change `workspaces` in the root `package.json` or rename workspace packages (`@dbhub/*`) without asking.
+* **NEVER** change `workspaces` in the root `package.json` or rename workspace packages (`@querydeck/*`) without asking.
 
 ## 4. UI — TailwindCSS ONLY
 
@@ -60,7 +60,7 @@
   2. `packages/ui/src/components/` (shared custom components)
   3. `apps/web/src/components/` (app-specific components)
 * If it exists there, **MUST reuse it** via import. **NEVER** rebuild it.
-* **Step 2 — If missing:** Load the component via **shadcn** (`components.json` in `apps/web`) into `packages/ui/src/components/ui/`, then import from `@dbhub/ui`. **NEVER** hand-roll a custom replacement for a shadcn primitive.
+* **Step 2 — If missing:** Load the component via **shadcn** (`components.json` in `apps/web`) into `packages/ui/src/components/ui/`, then import from `@querydeck/ui`. **NEVER** hand-roll a custom replacement for a shadcn primitive.
 * **NEVER** install a new UI library to get one component — prefer shadcn first.
 
 ## 6. Colors & Design Tokens — From `index.css` Only
@@ -135,7 +135,7 @@
 
 ```
 apps/backend      → API server, REST endpoints, services, policy enforcement
-apps/web          → Vite + React 19 UI (imports from @dbhub/ui, @dbhub/types)
+apps/web          → Vite + React 19 UI (imports from @querydeck/ui, @querydeck/types)
 packages/core     → shared connections, identity, logging, crypto, limits
 packages/sql      → PostgreSQL/SQL adapter (schema explorer, query exec)
 packages/mongo    → MongoDB adapter (explorer, query exec)

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Check, X } from "lucide-react";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
-import { Input } from "@dbhub/ui/components/ui/input";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
+import { Input } from "@querydeck/ui/components/ui/input";
 
 const KEY = "text-doc-key";
 const STRING = "text-doc-string";

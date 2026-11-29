@@ -1,8 +1,8 @@
 // Paginated table data viewer (spec §7.1) through the shared pipeline.
 // SECURITY: filter values are PARAMETERIZED — never interpolated into SQL.
 // Filter columns go through the shared quoteIdentifier; LIMIT/OFFSET are parameters.
-import { assertResultBytes, clampPageSize, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, PageQuery, PageResult, TableFilter } from "@dbhub/types";
+import { assertResultBytes, clampPageSize, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import type { Actor, PageQuery, PageResult, TableFilter } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "../query/run.js";

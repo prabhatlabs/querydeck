@@ -19,7 +19,7 @@ export const MongoSortDirSchema = z.union([z.literal(1), z.literal(-1)]);
 
 // Connection URIs: scheme check only. `new URL()` (and zod's .url()) rejects valid
 // multi-host URIs like postgres://u:p@h1:5432,h2:5432/db — full parsing/validation
-// happens server-side via parseConnectionUri (@dbhub/core), which supports them.
+// happens server-side via parseConnectionUri (@querydeck/core), which supports them.
 export const ConnectionUriSchema = z
   .string()
   .trim()
@@ -161,7 +161,7 @@ export const RoleNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{2,62}$/, 
 export const RoleScriptQuerySchema = z.object({
   workspace: z.string().min(1),
   mode: z.enum(["read", "write"]).default("read"),
-  role: RoleNameSchema.default("dbhub_agent_ro"),
+  role: RoleNameSchema.default("querydeck_agent_ro"),
   schema: z.string().min(1).default("public"),
 });
 

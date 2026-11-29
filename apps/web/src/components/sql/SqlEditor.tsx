@@ -3,12 +3,12 @@ import { TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
-import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@dbhub/types";
+import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { NoData, SkeletonRows } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
+import { NoData, SkeletonRows } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
 
 function cellText(v: unknown): string {

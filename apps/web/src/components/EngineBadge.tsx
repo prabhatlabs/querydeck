@@ -1,5 +1,5 @@
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import type { Engine } from "@dbhub/types";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import type { Engine } from "@querydeck/types";
 
 export function EngineBadge({ engine, className }: { engine: Engine; className?: string }) {
   const colorClass =

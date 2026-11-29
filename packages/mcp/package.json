@@ -1,9 +1,9 @@
 {
-  "name": "@dbhub/mcp",
+  "name": "@querydeck/mcp",
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
-  "bin": { "dbhub-mcp": "./src/transport/stdio.ts" },
+  "bin": { "querydeck-mcp": "./src/transport/stdio.ts" },
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
@@ -11,10 +11,10 @@
     "spike:detached": "bun run spikes/detached.ts"
   },
   "dependencies": {
-    "@dbhub/core": "workspace:*",
-    "@dbhub/types": "workspace:*",
-    "@dbhub/sql": "workspace:*",
-    "@dbhub/mongo": "workspace:*",
+    "@querydeck/core": "workspace:*",
+    "@querydeck/types": "workspace:*",
+    "@querydeck/sql": "workspace:*",
+    "@querydeck/mongo": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.17.4",
     "zod": "^3.25.74"
   }

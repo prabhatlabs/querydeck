@@ -2,25 +2,25 @@
 // Agent ids are name-derived; duplicate names are rejected explicitly (the old
 // INSERT OR REPLACE silently rotated tokens or died on an FK constraint).
 import { createHash, randomBytes } from "node:crypto";
-import type { AgentPublic, AgentRow } from "@dbhub/types";
+import type { AgentPublic, AgentRow } from "@querydeck/types";
 import type { Db } from "../db/client.js";
-import { DbhubError } from "../errors.js";
+import { QueryDeckError } from "../errors.js";
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "./policy.js";
 
-export type { AgentPublic } from "@dbhub/types";
+export type { AgentPublic } from "@querydeck/types";
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
 export function generateToken(): string {
-  return `dbhub_${randomBytes(24).toString("base64url")}`;
+  return `querydeck_${randomBytes(24).toString("base64url")}`;
 }
 
 function assertWorkspacesExist(db: Db, workspaceIds: string[]): void {
   for (const wid of workspaceIds) {
     const w = db.prepare(`SELECT id FROM workspaces WHERE id = ?`).get(wid);
-    if (!w) throw new DbhubError(`workspace ${wid} not found`, "WORKSPACE_NOT_FOUND", 400);
+    if (!w) throw new QueryDeckError(`workspace ${wid} not found`, "WORKSPACE_NOT_FOUND", 400);
   }
 }
 
@@ -39,9 +39,9 @@ function insertDefaultPolicies(db: Db, agentId: string, workspaceIds: string[], 
 
 export function createAgent(db: Db, name: string, workspaceIds: string[]): { agent: AgentPublic; token: string } {
   const id = name.replace(/[^a-zA-Z0-9_-]/g, "-").toLowerCase();
-  if (!id) throw new DbhubError("invalid agent name", "INVALID_AGENT_NAME", 400);
+  if (!id) throw new QueryDeckError("invalid agent name", "INVALID_AGENT_NAME", 400);
   const existing = db.prepare(`SELECT id FROM agents WHERE id = ?`).get(id);
-  if (existing) throw new DbhubError(`agent "${id}" already exists — choose a different name`, "AGENT_EXISTS", 409);
+  if (existing) throw new QueryDeckError(`agent "${id}" already exists — choose a different name`, "AGENT_EXISTS", 409);
   assertWorkspacesExist(db, workspaceIds);
   const token = generateToken();
   db.exec("BEGIN");
@@ -84,7 +84,7 @@ export function resolveAgent(db: Db, token: string | null | undefined): AgentPub
 
 export function setWorkspaceBinding(db: Db, agentId: string, workspaceIds: string[]): void {
   const agent = getAgentPublic(db, agentId);
-  if (!agent) throw new DbhubError(`agent ${agentId} not found`, "AGENT_NOT_FOUND", 404);
+  if (!agent) throw new QueryDeckError(`agent ${agentId} not found`, "AGENT_NOT_FOUND", 404);
   assertWorkspacesExist(db, workspaceIds);
   db.exec("BEGIN");
   try {

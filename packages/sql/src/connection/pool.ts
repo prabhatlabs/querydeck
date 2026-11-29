@@ -2,8 +2,8 @@
 // detection + invalidation on workspace update/delete; the old Map ignored URI
 // changes and leaked pools forever). The workspace SSL mode is now honored here,
 // not just in the test-connection path.
-import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@dbhub/core";
-import type { SslMode } from "@dbhub/types";
+import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@querydeck/core";
+import type { SslMode } from "@querydeck/types";
 import { createPgClient, PG_ERROR_MAP, type PgClient } from "./client.js";
 
 const cache = new ConnectionCache<PgClient>((c) => c.end({ timeout: 5 }));

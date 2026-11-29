@@ -1,7 +1,7 @@
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
-import type { AsyncStatus, DescribeTable } from "@dbhub/types";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
+import type { AsyncStatus, DescribeTable } from "@querydeck/types";
 
 interface TableStructureProps {
   schema: string;

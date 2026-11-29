@@ -6,7 +6,7 @@
 // $function/$accumulator), CROSS-COLLECTION reads ($lookup/$unionWith/$graphLookup —
 // policy is evaluated against the target collection only, so these would escape it)
 // and metadata/admin stages ($collStats/$indexStats/$currentOp/…).
-import { DbhubError } from "@dbhub/core";
+import { QueryDeckError } from "@querydeck/core";
 
 export const BLOCKED_STAGES = new Set([
   "$out", "$merge", "$where", "$function", "$accumulator",
@@ -26,7 +26,7 @@ const MAX_DEPTH = 64;
 
 function findBanned(value: unknown, banned: Set<string>, depth = 0): string | null {
   if (depth > MAX_DEPTH) {
-    throw DbhubError.blocked("query JSON is nested too deeply", "MONGO_QUERY_TOO_DEEP", 400);
+    throw QueryDeckError.blocked("query JSON is nested too deeply", "MONGO_QUERY_TOO_DEEP", 400);
   }
   if (Array.isArray(value)) {
     for (const v of value) {
@@ -47,30 +47,30 @@ function findBanned(value: unknown, banned: Set<string>, depth = 0): string | nu
 
 export function validateFilter(filter: Record<string, unknown>): void {
   if (!filter || typeof filter !== "object" || Array.isArray(filter)) {
-    throw DbhubError.blocked("filter must be a JSON object", "MONGO_FILTER_BLOCKED", 400);
+    throw QueryDeckError.blocked("filter must be a JSON object", "MONGO_FILTER_BLOCKED", 400);
   }
   const hit = findBanned(filter, JS_OPS);
-  if (hit) throw DbhubError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
+  if (hit) throw QueryDeckError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
 }
 
 export function validatePipeline(pipeline: Record<string, unknown>[]): void {
   if (!Array.isArray(pipeline)) {
-    throw DbhubError.blocked("pipeline must be an array of stage objects", "MONGO_PIPELINE_BLOCKED", 400);
+    throw QueryDeckError.blocked("pipeline must be an array of stage objects", "MONGO_PIPELINE_BLOCKED", 400);
   }
   for (const stage of pipeline) {
     if (!stage || typeof stage !== "object" || Array.isArray(stage)) {
-      throw DbhubError.blocked("pipeline stage must be an object", "MONGO_PIPELINE_BLOCKED", 400);
+      throw QueryDeckError.blocked("pipeline stage must be an object", "MONGO_PIPELINE_BLOCKED", 400);
     }
     const keys = Object.keys(stage);
     if (keys.length !== 1) {
-      throw DbhubError.blocked("pipeline stage must have exactly one operator", "MONGO_PIPELINE_BLOCKED", 400);
+      throw QueryDeckError.blocked("pipeline stage must have exactly one operator", "MONGO_PIPELINE_BLOCKED", 400);
     }
     const op = keys[0]!;
     if (BLOCKED_STAGES.has(op)) {
-      throw DbhubError.blocked(`aggregation stage ${op} is blocked (write-capable, server-side JS, cross-collection or metadata)`, "MONGO_PIPELINE_BLOCKED", 400);
+      throw QueryDeckError.blocked(`aggregation stage ${op} is blocked (write-capable, server-side JS, cross-collection or metadata)`, "MONGO_PIPELINE_BLOCKED", 400);
     }
     const hit = findBanned(stage, JS_OPS);
-    if (hit) throw DbhubError.blocked(`banned operator ${hit} in pipeline`, "MONGO_PIPELINE_BLOCKED", 400);
+    if (hit) throw QueryDeckError.blocked(`banned operator ${hit} in pipeline`, "MONGO_PIPELINE_BLOCKED", 400);
   }
 }
 
@@ -85,33 +85,33 @@ export function validateUpdate(update: unknown): void {
     return;
   }
   if (!update || typeof update !== "object") {
-    throw DbhubError.blocked("update must be a JSON object or an aggregation pipeline", "MONGO_UPDATE_BLOCKED", 400);
+    throw QueryDeckError.blocked("update must be a JSON object or an aggregation pipeline", "MONGO_UPDATE_BLOCKED", 400);
   }
   const keys = Object.keys(update as Record<string, unknown>);
   if (keys.length === 0) {
-    throw DbhubError.blocked("update must not be empty", "MONGO_UPDATE_BLOCKED", 400);
+    throw QueryDeckError.blocked("update must not be empty", "MONGO_UPDATE_BLOCKED", 400);
   }
   const dollarKeys = keys.filter((k) => k.startsWith("$"));
   if (dollarKeys.length > 0) {
     if (dollarKeys.length !== keys.length) {
-      throw DbhubError.blocked("update cannot mix $-operators and plain fields", "MONGO_UPDATE_BLOCKED", 400);
+      throw QueryDeckError.blocked("update cannot mix $-operators and plain fields", "MONGO_UPDATE_BLOCKED", 400);
     }
     for (const k of dollarKeys) {
       if (!UPDATE_OPS.has(k)) {
-        throw DbhubError.blocked(`update operator ${k} is not allowed`, "MONGO_UPDATE_BLOCKED", 400);
+        throw QueryDeckError.blocked(`update operator ${k} is not allowed`, "MONGO_UPDATE_BLOCKED", 400);
       }
     }
   }
   const hit = findBanned(update, JS_OPS);
-  if (hit) throw DbhubError.blocked(`banned operator ${hit} in update`, "MONGO_UPDATE_BLOCKED", 400);
+  if (hit) throw QueryDeckError.blocked(`banned operator ${hit} in update`, "MONGO_UPDATE_BLOCKED", 400);
 }
 
 export function validateDocument(document: unknown): void {
   if (!document || typeof document !== "object" || Array.isArray(document)) {
-    throw DbhubError.blocked("document must be a JSON object", "MONGO_DOCUMENT_BLOCKED", 400);
+    throw QueryDeckError.blocked("document must be a JSON object", "MONGO_DOCUMENT_BLOCKED", 400);
   }
   const hit = findBanned(document, JS_OPS);
-  if (hit) throw DbhubError.blocked(`banned operator ${hit} in document`, "MONGO_DOCUMENT_BLOCKED", 400);
+  if (hit) throw QueryDeckError.blocked(`banned operator ${hit} in document`, "MONGO_DOCUMENT_BLOCKED", 400);
 }
 
 export function isBroadFilter(filter: Record<string, unknown>): boolean {

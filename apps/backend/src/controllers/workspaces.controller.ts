@@ -4,14 +4,14 @@
 // uses the pooled client (no fresh connection per poll).
 import type { Context } from "hono";
 import {
-  openDb, logQuery, HUMAN_ACTOR, DbhubError,
+  openDb, logQuery, HUMAN_ACTOR, QueryDeckError,
   createWorkspace, listWorkspacesPublic, getWorkspace, updateWorkspace, deleteWorkspace,
   getConnectionUri, redactUri, parseConnectionUri,
-} from "@dbhub/core";
-import { testPgConnection, pingPgConnection } from "@dbhub/sql";
-import { testMongoConnection, pingMongoConnection } from "@dbhub/mongo";
-import { CreateWorkspaceSchema, UpdateWorkspaceSchema, TestWorkspaceSchema } from "@dbhub/types/zod";
-import type { WorkspaceDetail } from "@dbhub/types";
+} from "@querydeck/core";
+import { testPgConnection, pingPgConnection } from "@querydeck/sql";
+import { testMongoConnection, pingMongoConnection } from "@querydeck/mongo";
+import { CreateWorkspaceSchema, UpdateWorkspaceSchema, TestWorkspaceSchema } from "@querydeck/types/zod";
+import type { WorkspaceDetail } from "@querydeck/types";
 import { parseBody } from "../http.js";
 
 const db = openDb();
@@ -27,7 +27,7 @@ function safeHost(uri: string): string | undefined {
 
 function needWorkspace(id: string) {
   const w = getWorkspace(db, id);
-  if (!w) throw new DbhubError(`workspace ${id} not found`, "WORKSPACE_NOT_FOUND", 404);
+  if (!w) throw new QueryDeckError(`workspace ${id} not found`, "WORKSPACE_NOT_FOUND", 404);
   return w;
 }
 
@@ -59,7 +59,7 @@ export async function createWorkspaceHandler(c: Context) {
 export async function updateWorkspaceHandler(c: Context) {
   const input = await parseBody(c, UpdateWorkspaceSchema);
   const w = updateWorkspace(db, c.req.param("id")!, input);
-  if (!w) throw new DbhubError("workspace not found", "WORKSPACE_NOT_FOUND", 404);
+  if (!w) throw new QueryDeckError("workspace not found", "WORKSPACE_NOT_FOUND", 404);
   logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: w.id, operation: `update_workspace:${w.name}`, policy_decision: "n/a", status: "success", summary: input.connectionUri !== undefined ? "connection updated" : "settings updated" });
   return c.json(w);
 }

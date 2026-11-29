@@ -2,11 +2,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dbhub/ui/components/ui/dialog";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Label } from "@dbhub/ui/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Label } from "@querydeck/ui/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import type { DialogPayloadMap } from "./types";
 
 const TYPES = ["text", "varchar(255)", "integer", "bigint", "boolean", "timestamp", "date", "numeric", "jsonb", "uuid"];

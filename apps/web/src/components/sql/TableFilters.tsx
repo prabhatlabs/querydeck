@@ -1,15 +1,15 @@
-import { LimitSelect } from "@dbhub/ui";
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Input } from "@dbhub/ui/components/ui/input";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@dbhub/ui/components/ui/pagination";
-import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
+import { LimitSelect } from "@querydeck/ui";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Input } from "@querydeck/ui/components/ui/input";
+import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
+import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { ArrowUpDown, ChevronDown, ChevronUp, Columns3, Filter, LayoutGrid, List, Plus, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
-import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@dbhub/types";
+import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
 import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilters";
 
 interface TableFiltersProps {

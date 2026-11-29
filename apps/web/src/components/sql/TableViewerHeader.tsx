@@ -1,8 +1,8 @@
-import { ExportMenu } from "@dbhub/ui";
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
-import { TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
+import { ExportMenu } from "@querydeck/ui";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { PenLine, Plus } from "lucide-react";
 
 export type TableViewerView = "data" | "structure";

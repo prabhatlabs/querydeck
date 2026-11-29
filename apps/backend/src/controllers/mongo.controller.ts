@@ -1,10 +1,10 @@
-// Mongo controllers (spec §8, §12.1). THIN over @dbhub/mongo services — separate from
+// Mongo controllers (spec §8, §12.1). THIN over @querydeck/mongo services — separate from
 // SQL (no forced-uniform layer), same pipeline guarantees. All validation uses the
-// shared schemas from @dbhub/types/zod (no inline re-declarations).
+// shared schemas from @querydeck/types/zod (no inline re-declarations).
 import type { Context } from "hono";
-import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine } from "@dbhub/core";
-import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, exportDocs, generateMongoReadOnlyUser, generateMongoWriteUser, describeSchemaGraph } from "@dbhub/mongo";
-import { MongoFindSchema, MongoCountSchema, MongoAggregateSchema, MongoWriteSchema, MongoExportQuerySchema, WorkspaceQuerySchema, MongoDbQuerySchema, MongoCollectionQuerySchema, RoleScriptQuerySchema, MongoSchemaGraphQuerySchema } from "@dbhub/types/zod";
+import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine } from "@querydeck/core";
+import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, exportDocs, generateMongoReadOnlyUser, generateMongoWriteUser, describeSchemaGraph } from "@querydeck/mongo";
+import { MongoFindSchema, MongoCountSchema, MongoAggregateSchema, MongoWriteSchema, MongoExportQuerySchema, WorkspaceQuerySchema, MongoDbQuerySchema, MongoCollectionQuerySchema, RoleScriptQuerySchema, MongoSchemaGraphQuerySchema } from "@querydeck/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -49,7 +49,7 @@ export async function exportDocsHandler(c: Context) {
   const payload = await exportDocs(db, HUMAN_ACTOR, q.workspace, q);
   c.header("Content-Type", payload.contentType);
   c.header("Content-Disposition", `attachment; filename="${payload.filename}"`);
-  if (payload.truncated) c.header("X-DBHub-Truncated", "true");
+  if (payload.truncated) c.header("X-QueryDeck-Truncated", "true");
   return c.body(payload.body);
 }
 

@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import type { EncryptionStatus } from "@dbhub/types";
+import type { EncryptionStatus } from "@querydeck/types";
 import { useTheme } from "next-themes";
 import { useDialogStore } from "../store/dialog";
 import { useAuthStore } from "../store/auth";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { KeyRound, LogOut, Palette, ShieldCheck } from "lucide-react";
-import { Page, PageHeader } from "@dbhub/ui";
+import { Page, PageHeader } from "@querydeck/ui";
 import { api } from "../lib/api";
 
 function sourceText(s: EncryptionStatus): string {
-  if (s.source === "env") return "Key comes from the DBHUB_PASSPHRASE environment variable. Unset it to manage the key here.";
+  if (s.source === "env") return "Key comes from the QUERYDECK_PASSPHRASE environment variable. Unset it to manage the key here.";
   if (s.source === "local-key") {
     const created = s.createdAt ? ` Created ${new Date(s.createdAt).toLocaleString()}.` : "";
     return `App-managed key file at ${s.keyPath} — created automatically, no setup needed.${created}`;

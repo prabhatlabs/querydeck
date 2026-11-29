@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight, Eye, Table, Network } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { SkeletonTree } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
+import { SkeletonTree } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
 
 export default function SqlExplorer({ workspaceId, selectedSchema = null, selectedTable = null, onSelect, onDeselect }: { workspaceId: string; selectedSchema?: string | null; selectedTable?: string | null; onSelect: (schema: string, table: string) => void; onDeselect?: () => void }) {
   const navigate = useNavigate();

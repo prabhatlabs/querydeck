@@ -1,4 +1,4 @@
-import type { FilterOperator, TableFilter } from "@dbhub/types";
+import type { FilterOperator, TableFilter } from "@querydeck/types";
 
 export const FILTER_OPERATORS: { value: FilterOperator; label: string }[] = [
   { value: "contains", label: "contains" },

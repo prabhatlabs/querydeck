@@ -2,12 +2,12 @@ import { useRef, useState, useEffect } from "react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
-import type { FindResponse, AggregateResponse } from "@dbhub/types";
+import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { NoData, SkeletonRows } from "@dbhub/ui";
-import { Button } from "@dbhub/ui/components/ui/button";
-import { Badge } from "@dbhub/ui/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@dbhub/ui/components/ui/tabs";
+import { NoData, SkeletonRows } from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 
 // Explicit guard: FindResponse is a structural subtype of AggregateResponse, so
 // an inferred union would subtype-reduce and `in`-narrowing would lose `total`.
