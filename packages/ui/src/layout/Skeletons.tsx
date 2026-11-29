@@ -5,11 +5,11 @@ import { Skeleton } from "../components/ui/skeleton";
 const BAR_WIDTHS = ["w-full", "w-11/12", "w-5/6", "w-3/4"];
 
 /** Vertical stack of skeleton bars — sidebar trees, document lists, editor results. */
-export function SkeletonRows({ rows = 4, className }: { rows?: number; className?: string }) {
+export function SkeletonRows({ rows = 4, className, color }: { rows?: number; className?: string, color?: string }) {
   return (
     <div className={cn("space-y-2.5", className)}>
       {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className={cn("h-4", BAR_WIDTHS[i % BAR_WIDTHS.length])} />
+        <Skeleton key={i} className={color ? cn("h-4", color, BAR_WIDTHS[i % BAR_WIDTHS.length]) : cn("h-4", BAR_WIDTHS[i % BAR_WIDTHS.length])} />
       ))}
     </div>
   );

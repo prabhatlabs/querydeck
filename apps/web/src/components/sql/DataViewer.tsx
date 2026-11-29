@@ -96,8 +96,8 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         {(filterText || p.filterCol) && <Button variant="ghost" size="sm" onClick={clearFilter}>Clear</Button>}
         <div className="ml-auto flex items-center gap-2 text-sm">
           <div className="flex items-center gap-1">
-            <Button variant={mode === "grid" ? "default" : "outline"} size="sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
-            <Button variant={mode === "list" ? "default" : "outline"} size="sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
+            <Button variant={mode === "grid" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
+            <Button variant={mode === "list" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
           </div>
           <LimitSelect value={p.pageSize ?? 100} onValueChange={setLimit} />
           <Pagination className="mx-0 w-auto justify-end">
@@ -115,15 +115,14 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
               </PaginationItem>
             </PaginationContent>
           </Pagination>
-          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={() => fetchData(workspaceId, schema, table)}><RefreshCw className="size-4" /></Button>
+          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={() => fetchData(workspaceId, schema, table)}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
       </div>
 
       {data.status === "loading" ? (
         <div className="mt-3 min-h-0 flex-1 overflow-auto border">
-          <SkeletonTable rows={8} cols={cols.length || 6} />
-        </div>
+          <SkeletonTable rows={3} cols={cols.length || 6} />        </div>
       ) : rows.length === 0 ? (
         <div className="mt-3 min-h-0 flex-1"><NoData message="No rows" /></div>
       ) : mode === "list" ? (
@@ -133,8 +132,8 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
           ))}
         </div>
       ) : (
-        <div className="mt-3 min-h-0 flex-1 overflow-auto border [&_[data-slot=table-container]]:overflow-visible">
-          <Table>
+        <div className="mt-3 min-h-0 flex-1 overflow-auto [&_[data-slot=table-container]]:overflow-visible">
+          <Table className="border">
             <TableHeader className="sticky top-0 z-10 bg-muted/50">
               <TableRow>
                 {cols.map((c) => (

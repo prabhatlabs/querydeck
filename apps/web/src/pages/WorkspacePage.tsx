@@ -38,6 +38,25 @@ export default function WorkspacePage() {
   );
 
   const isPg = ws.engine === "postgres";
+
+  // Derive the currently selected table/collection from the URL so the explorer
+  // can highlight it and toggle it off on a second click.
+  const sqlSelMatch = currLocation.pathname.match(/\/table\/([^/]+)\/([^/]+)/);
+  const selectedSchema = sqlSelMatch ? decodeURIComponent(sqlSelMatch[1]) : null;
+  const selectedTable = sqlSelMatch ? decodeURIComponent(sqlSelMatch[2]) : null;
+  const docSelMatch = currLocation.pathname.match(/\/docs\/([^/]+)\/([^/]+)/);
+  const editorSelMatch = currLocation.pathname.match(/\/editor\/([^/]+)\/([^/]+)/);
+  const selectedDb = docSelMatch
+    ? decodeURIComponent(docSelMatch[1])
+    : editorSelMatch
+      ? decodeURIComponent(editorSelMatch[1])
+      : null;
+  const selectedCollection = docSelMatch
+    ? decodeURIComponent(docSelMatch[2])
+    : editorSelMatch
+      ? decodeURIComponent(editorSelMatch[2])
+      : null;
+
   const hasMongoSel = !isPg && !!mongoSel.db && !!mongoSel.collection;
 
   // Editor deep-links carry the Mongo selection so the editor opens on the
@@ -60,9 +79,21 @@ export default function WorkspacePage() {
         </div>
         <div className="overflow-auto">
           {isPg ? (
-            <SqlExplorer workspaceId={ws.id} onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)} />
+            <SqlExplorer
+              workspaceId={ws.id}
+              selectedSchema={selectedSchema}
+              selectedTable={selectedTable}
+              onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
+              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+            />
           ) : (
-            <MongoExplorer workspaceId={ws.id} onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)} />
+            <MongoExplorer
+              workspaceId={ws.id}
+              selectedDb={selectedDb}
+              selectedCollection={selectedCollection}
+              onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
+              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+            />
           )}
         </div>
       </aside>

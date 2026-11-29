@@ -5,7 +5,8 @@ import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { exportMongoUrl } from "../../lib/api";
-import { NoData, LimitSelect, SkeletonRows, ExportMenu } from "@dbhub/ui";
+import { NoData, LimitSelect, ExportMenu } from "@dbhub/ui";
+import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
 import DocumentCards from "./DocumentCard";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
@@ -88,8 +89,8 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           </DropdownMenu>
           <ExportMenu csvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")} jsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")} />
           <div className="flex items-center gap-1">
-            <Button variant={mode === "grid" ? "default" : "outline"} size="sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
-            <Button variant={mode === "list" ? "default" : "outline"} size="sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
+            <Button variant={mode === "grid" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
+            <Button variant={mode === "list" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
           </div>
         </div>
       </div>
@@ -123,7 +124,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
               </PaginationItem>
             </PaginationContent>
           </Pagination>
-          <Button variant="outline" size="sm" className="px-2" aria-label="Refresh" onClick={refresh}><RefreshCw className="size-4" /></Button>
+          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={refresh}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
 
@@ -134,8 +135,10 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
 
       <div className="mt-3 min-h-0 flex-1 overflow-auto">
         {find.status === "loading" ? (
-          <SkeletonRows rows={4} className="space-y-3" />
-        ) : find.status !== "error" && (
+          <div className="space-y-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>        ) : find.status !== "error" && (
           docs.length === 0 ? (
             <NoData message={hasFilter ? "No documents match." : "No documents."} />
           ) : mode === "grid" ? (

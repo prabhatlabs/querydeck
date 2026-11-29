@@ -74,7 +74,7 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
           Point the workspace URI at the restricted role for database-native enforcement.
         </DialogDescription>
       </DialogHeader>
-      <div className="space-y-3">
+      <div className="space-y-3 overflow-hidden">
         <div className="grid gap-2 sm:grid-cols-3">
           <div className="space-y-1">
             <Label htmlFor="rs-mode">Mode</Label>
@@ -97,11 +97,11 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
             </div>
           )}
         </div>
-        {status === "loading" && <SkeletonRows rows={5} />}
-        {status === "error" && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-        {status === "success" && script && (
-          <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{script}</pre>
-        )}
+         <pre className="max-h-80 overflow-auto border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+          {status === "loading" && <SkeletonRows color="bg-background" rows={5} />}
+          {status === "error" && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          {status === "success" && script && <span>{script}</span>}
+         </pre>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)}>Close</Button>
