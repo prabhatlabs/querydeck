@@ -42,10 +42,10 @@ export default function LogViewer() {
           </Select>
         </div>
       </div>
-      {status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-      <div className="mt-3 overflow-auto border">
-        <Table>
-          <TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Status</TableHead><TableHead>Actor</TableHead><TableHead>Policy</TableHead><TableHead>Operation</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead></TableRow></TableHeader>
+      {status === "error" && <p className="mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      <div className="mt-3 min-h-0 min-w-0 border overflow-auto max-h-[80vh] [&_[data-slot=table-container]]:overflow-visible">
+        <Table className="w-full border-b">
+          <TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead>Time</TableHead><TableHead>Status</TableHead><TableHead>Actor</TableHead><TableHead>Policy</TableHead><TableHead>Operation</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead></TableRow></TableHeader>
           <TableBody>
             {data?.rows.map((r) => (
               <TableRow key={r.id}>
