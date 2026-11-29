@@ -6,6 +6,8 @@ build/
 
 # Local runtime data (DB lives outside repo at ~/.dbhub too — never commit secrets/state)
 data/
+# Source directory that happens to be named "data" (SQL pagination service).
+!packages/sql/src/data/
 *.db
 *.db-shm
 *.db-wal

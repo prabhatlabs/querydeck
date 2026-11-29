@@ -1,0 +1,389 @@
+// SQL table workspace: Data (filter builder + grid/list) and Structure (columns,
+// constraints, indexes). State and data fetching live here; each visual section
+// is a focused component in this folder.
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
+import type { TableFilter } from "@dbhub/types";
+import { api } from "../../lib/api";
+import { useDialogStore } from "../../store/dialog";
+import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { useViewModeStore } from "../../store/viewMode";
+import { Tabs, TabsContent } from "@dbhub/ui/components/ui/tabs";
+import TableDataBody from "./TableDataBody";
+import TableFilters from "./TableFilters";
+import TableStructure from "./TableStructure";
+import TableViewerHeader, { type TableViewerView } from "./TableViewerHeader";
+import { activeFilters, createEmptyFilter, sameFilters } from "./tableFilters";
+
+interface SqlTableViewerProps {
+  workspaceId: string;
+  schema: string;
+  table: string;
+  exportUrl: string;
+  exportJson: string;
+}
+
+export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, exportJson }: SqlTableViewerProps) {
+  const { data, setPageParam, fetchData, describe, fetchDescribe } = useSqlExplorerStore(useShallow((s) => ({
+    data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData, describe: s.describe, fetchDescribe: s.fetchDescribe,
+  })));
+  const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
+  const open = useDialogStore((s) => s.open);
+
+  const [view, setView] = useState<TableViewerView>("data");
+  const [filters, setFilters] = useState<TableFilter[]>(() => [createEmptyFilter()]);
+  const [columnOrder, setColumnOrder] = useState<string[]>([]);
+  const [hiddenCols, setHiddenCols] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<{ rowIndex: number; col: string } | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [detailView, setDetailView] = useState<"json" | "form">("form");
+  const [detailJson, setDetailJson] = useState("");
+  const [detailFields, setDetailFields] = useState<Record<string, string>>({});
+  const [detailPending, setDetailPending] = useState(false);
+
+  const p = data.params;
+  const page = data.page;
+  const cols = (page?.columns && page.columns.length > 0) ? page.columns : (describe.item?.columns.map((c) => c.column_name) ?? []);
+  const rows = page?.rows ?? [];
+  const displayRows = rows.map((row, index) => ({ row, index }));
+  if (p.sortBy) {
+    const col = p.sortBy;
+    displayRows.sort((a, b) => {
+      const va = a.row[col];
+      const vb = b.row[col];
+      let cmp = 0;
+      if (va === null || va === undefined) cmp = (vb === null || vb === undefined) ? 0 : -1;
+      else if (vb === null || vb === undefined) cmp = 1;
+      else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
+      else cmp = String(va).localeCompare(String(vb));
+      return p.sortDir === "desc" ? -cmp : cmp;
+    });
+  }
+
+  useEffect(() => { setSelected(new Set()); }, [page]);
+
+  useEffect(() => {
+    if (expandedIndex === null || expandedIndex < 0) return;
+    const row = rows[expandedIndex];
+    if (!row) return;
+    setDetailJson(JSON.stringify(row, null, 2));
+    const fields: Record<string, string> = {};
+    for (const c of cols) {
+      const v = row[c];
+      fields[c] = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+    }
+    setDetailFields(fields);
+  }, [expandedIndex, rows, cols]);
+
+  // Keep an expanded sidebar usable across table changes: clamp to the nearest
+  // row, or show a "no record selected" placeholder when the table is empty.
+  useEffect(() => {
+    if (expandedIndex === null) return;
+    if (rows.length === 0) {
+      setExpandedIndex(-1);
+      return;
+    }
+    if (expandedIndex === -1) {
+      setExpandedIndex(0);
+      return;
+    }
+    const clamped = Math.min(expandedIndex, rows.length - 1);
+    if (clamped !== expandedIndex) setExpandedIndex(clamped);
+  }, [rows, expandedIndex]);
+
+  useEffect(() => {
+    setPageParam({ page: 1, sortBy: undefined, sortDir: "asc", filters: undefined, filterCol: undefined, filterVal: undefined });
+    setFilters([createEmptyFilter()]);
+    fetchDescribe(workspaceId, schema, table);
+    fetchData(workspaceId, schema, table);
+  }, [workspaceId, schema, table, setPageParam, fetchData, fetchDescribe]);
+
+  // Debounced filter draft -> store params + fetch. Incomplete rows are ignored.
+  useEffect(() => {
+    const next = activeFilters(filters);
+    const current = p.filters ?? [];
+    const t = setTimeout(() => {
+      if (!sameFilters(next, current)) {
+        setPageParam({ filters: next.length > 0 ? next : undefined, filterCol: undefined, filterVal: undefined, page: 1 });
+        fetchData(workspaceId, schema, table);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [filters, p.filters, workspaceId, schema, table, setPageParam, fetchData]);
+
+  const colsKey = cols.join("\u0000");
+  useEffect(() => {
+    setColumnOrder(cols);
+    setHiddenCols(new Set());
+  }, [colsKey]);
+  const visibleCols = columnOrder.filter((c) => !hiddenCols.has(c));
+
+  const colType = (col: string) => {
+    const c = describe.item?.columns.find((x) => x.column_name === col);
+    if (!c) return "text";
+    if (c.data_type === "USER-DEFINED" && c.udt_name) return c.udt_name;
+    return c.data_type;
+  };
+  const pkCols = (describe.item?.constraints ?? []).filter((c) => c.constraint_type === "PRIMARY KEY").map((c) => c.column_name).filter(Boolean) as string[];
+
+  function coerceValue(text: string, dataType: string): unknown {
+    const t = text.trim();
+    if (t === "") return null;
+    if (t.toLowerCase() === "null") return null;
+    if (/int|numeric|decimal|real|double|float|serial/i.test(dataType)) {
+      const n = Number(t); if (!Number.isNaN(n)) return n;
+    }
+    if (/bool/i.test(dataType)) {
+      if (t === "true") return true; if (t === "false") return false;
+    }
+    if (/json/i.test(dataType)) { try { return JSON.parse(t); } catch { /* fallthrough */ } }
+    return t;
+  }
+
+  async function saveCell(rowIndex: number, col: string) {
+    const row = rows[rowIndex];
+    const whereCols = pkCols.length ? pkCols : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    const value = coerceValue(editValue, colType(col));
+    try {
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: { [col]: value }, where });
+      toast.success("Updated");
+      setEditing(null);
+      fetchData(workspaceId, schema, table);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  function toggleSort(col: string) {
+    if (p.sortBy !== col) {
+      setPageParam({ sortBy: col, sortDir: "asc", page: 1 });
+    } else if (p.sortDir === "asc") {
+      setPageParam({ sortBy: col, sortDir: "desc", page: 1 });
+    } else {
+      setPageParam({ sortBy: undefined, sortDir: "asc", page: 1 });
+    }
+    fetchData(workspaceId, schema, table);
+  }
+
+  function addFilter() {
+    setFilters((prev) => [...prev, createEmptyFilter()]);
+  }
+  function removeFilter(index: number) {
+    setFilters((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      return next.length > 0 ? next : [createEmptyFilter()];
+    });
+  }
+  function updateFilter(index: number, patch: Partial<TableFilter>) {
+    setFilters((prev) => prev.map((filter, i) => (i === index ? { ...filter, ...patch } : filter)));
+  }
+  function clearFilters() {
+    setFilters([createEmptyFilter()]);
+    setPageParam({ filters: undefined, filterCol: undefined, filterVal: undefined, page: 1 });
+    fetchData(workspaceId, schema, table);
+  }
+
+  function toggleColumn(col: string) {
+    setHiddenCols((prev) => {
+      const next = new Set(prev);
+      if (next.has(col)) next.delete(col); else next.add(col);
+      return next;
+    });
+  }
+  function moveColumn(col: string, dir: -1 | 1) {
+    setColumnOrder((prev) => {
+      const idx = prev.indexOf(col);
+      if (idx < 0) return prev;
+      const newIdx = idx + dir;
+      if (newIdx < 0 || newIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
+      return next;
+    });
+  }
+  function handleSort(col: string) {
+    if (p.sortBy !== col) {
+      setPageParam({ sortBy: col, sortDir: "asc", page: 1 });
+    } else if (p.sortDir === "asc") {
+      setPageParam({ sortBy: col, sortDir: "desc", page: 1 });
+    } else {
+      setPageParam({ sortBy: undefined, sortDir: "asc", page: 1 });
+    }
+    fetchData(workspaceId, schema, table);
+  }
+  function clearSort() {
+    setPageParam({ sortBy: undefined, sortDir: "asc", page: 1 });
+    fetchData(workspaceId, schema, table);
+  }
+
+  function setLimit(n: number) {
+    setPageParam({ pageSize: n, page: 1 });
+    fetchData(workspaceId, schema, table);
+  }
+  function goPage(next: number) {
+    setPageParam({ page: next });
+    fetchData(workspaceId, schema, table);
+  }
+
+  const selectedRows = [...selected].map((i) => rows[i]).filter(Boolean) as Record<string, unknown>[];
+  function toggleRow(i: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  }
+  function toggleAll(checked: boolean) {
+    if (checked) setSelected(new Set(rows.map((_, i) => i)));
+    else setSelected(new Set());
+  }
+  function openWrite(op: "insert" | "update" | "delete") {
+    const where = selectedRows.length > 0 ? selectedRows[0] : undefined;
+    open("sqlWrite", {
+      workspaceId, schema, table, op,
+      initialWhere: where,
+      onSuccess: () => { setSelected(new Set()); fetchData(workspaceId, schema, table); },
+    });
+  }
+  function openAddColumn() {
+    open("sqlAddColumn", { workspaceId, schema, table, onSuccess: () => { fetchDescribe(workspaceId, schema, table); fetchData(workspaceId, schema, table); } });
+  }
+  function openRenameColumn(col: string) {
+    open("sqlRenameColumn", { workspaceId, schema, table, from: col, onSuccess: () => { fetchDescribe(workspaceId, schema, table); fetchData(workspaceId, schema, table); } });
+  }
+
+  async function saveDetailJson() {
+    if (expandedIndex === null || expandedIndex < 0) return;
+    const row = rows[expandedIndex];
+    let parsed: Record<string, unknown>;
+    try { parsed = JSON.parse(detailJson); } catch { toast.error("Invalid JSON"); return; }
+    const whereCols = pkCols.length ? pkCols : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    setDetailPending(true);
+    try {
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: parsed, where });
+      toast.success("Updated");
+      setExpandedIndex(null);
+      fetchData(workspaceId, schema, table);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
+    finally { setDetailPending(false); }
+  }
+
+  async function saveDetailForm() {
+    if (expandedIndex === null || expandedIndex < 0) return;
+    const row = rows[expandedIndex];
+    const setObj: Record<string, unknown> = {};
+    for (const c of cols) {
+      const v = coerceValue(detailFields[c] ?? "", colType(c));
+      if (v !== undefined) setObj[c] = v;
+    }
+    const whereCols = pkCols.length ? pkCols : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    setDetailPending(true);
+    try {
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: setObj, where });
+      toast.success("Updated");
+      setExpandedIndex(null);
+      fetchData(workspaceId, schema, table);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
+    finally { setDetailPending(false); }
+  }
+
+  const currPage = page?.page ?? p.page ?? 1;
+  const pageCount = page?.pageCount ?? 1;
+
+  return (
+    <div className="relative flex h-full">
+      <Tabs value={view} onValueChange={(v) => setView(v as TableViewerView)} className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden">
+        <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
+          <TableViewerHeader
+            schema={schema}
+            table={table}
+            rowCount={page?.total ?? 0}
+            view={view}
+            openWrite={openWrite}
+            openAddColumn={openAddColumn}
+            exportUrl={exportUrl}
+            exportJson={exportJson}
+          />
+          {view === "data" && (
+            <TableFilters
+              cols={cols}
+              filters={filters}
+              onAddFilter={addFilter}
+              onRemoveFilter={removeFilter}
+              onUpdateFilter={updateFilter}
+              onClearFilters={clearFilters}
+              mode={mode}
+              setMode={setMode}
+              pageSize={p.pageSize ?? 100}
+              setLimit={setLimit}
+              currPage={currPage}
+              pageCount={pageCount}
+              goPage={goPage}
+              onRefresh={() => fetchData(workspaceId, schema, table)}
+              p={p}
+              columnOrder={columnOrder}
+              hiddenCols={hiddenCols}
+              onToggleColumn={toggleColumn}
+              onMoveColumn={moveColumn}
+              onSort={handleSort}
+              onClearSort={clearSort}
+            />
+          )}
+        </div>
+        <TabsContent value="data" className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {data.status === "error" ? (
+            <p className="mt-4 text-sm text-destructive">{data.error}</p>
+          ) : (
+            <TableDataBody
+              data={data}
+              mode={mode}
+              cols={visibleCols}
+              rows={rows}
+              displayRows={displayRows}
+              selected={selected}
+              toggleRow={toggleRow}
+              toggleAll={toggleAll}
+              editing={editing}
+              setEditing={setEditing}
+              editValue={editValue}
+              setEditValue={setEditValue}
+              saveCell={saveCell}
+              colType={colType}
+              expandedIndex={expandedIndex}
+              setExpandedIndex={setExpandedIndex}
+              openRenameColumn={openRenameColumn}
+              openAddColumn={openAddColumn}
+              p={p}
+              toggleSort={toggleSort}
+              detailView={detailView}
+              setDetailView={setDetailView}
+              detailJson={detailJson}
+              setDetailJson={setDetailJson}
+              detailFields={detailFields}
+              setDetailFields={setDetailFields}
+              detailPending={detailPending}
+              saveDetailJson={saveDetailJson}
+              saveDetailForm={saveDetailForm}
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">
+          <TableStructure
+            schema={schema}
+            table={table}
+            describe={describe.item}
+            status={describe.status}
+            error={describe.error}
+            onAddColumn={openAddColumn}
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

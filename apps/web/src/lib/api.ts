@@ -109,7 +109,9 @@ export const api = {
     const q = qs({
       workspace: w, schema, table,
       page: p.page ?? 1, pageSize: p.pageSize ?? 100, sortDir: p.sortDir ?? ("asc" as SortDir),
-      sortBy: p.sortBy, filterCol: p.filterCol, filterVal: p.filterVal,
+      sortBy: p.sortBy,
+      filters: p.filters && p.filters.length > 0 ? JSON.stringify(p.filters) : undefined,
+      filterCol: p.filterCol, filterVal: p.filterVal,
     });
     return req<PageResult>(`/api/sql/data?${q}`, { signal });
   },

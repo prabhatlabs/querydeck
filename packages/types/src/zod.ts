@@ -4,6 +4,14 @@ export const EngineSchema = z.enum(["postgres", "mongodb"]);
 export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
 export const ViewModeSchema = z.enum(["grid", "list"]);
 export const SortDirSchema = z.enum(["asc", "desc"]);
+export const FilterOperatorSchema = z.enum([
+  "contains", "equals", "not_equals", "starts_with", "ends_with", "is_null", "is_not_null",
+]);
+export const TableFilterSchema = z.object({
+  column: z.string().min(1).max(128),
+  operator: FilterOperatorSchema,
+  value: z.string().max(1000).optional(),
+});
 export const ExportFormatSchema = z.enum(["csv", "json"]);
 export const MongoWriteOpSchema = z.enum(["insert", "update", "delete"]);
 export const SqlWriteOpSchema = z.enum(["insert", "update", "delete"]);
@@ -103,6 +111,21 @@ export const DataQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(500).default(100),
   sortBy: z.string().optional(),
   sortDir: SortDirSchema.default("asc"),
+  // Sent as a JSON string so a GET request can carry multiple filter rows.
+  filters: z.string().optional().transform((raw, ctx) => {
+    if (!raw) return undefined;
+    try {
+      const parsed = z.array(TableFilterSchema).max(20).safeParse(JSON.parse(raw));
+      if (!parsed.success) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid filters" });
+        return z.NEVER;
+      }
+      return parsed.data;
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "filters must be valid JSON" });
+      return z.NEVER;
+    }
+  }),
   filterCol: z.string().optional(),
   filterVal: z.string().optional(),
 });

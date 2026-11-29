@@ -69,7 +69,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
         {explainResult?.analyze_executes && <Badge variant="destructive" className="ml-auto gap-1"><TriangleAlert className="size-3.5" /> EXPLAIN ANALYZE executes the query!</Badge>}
       </div>
 
-      <div ref={mountRef} className="mt-3 h-[300px] overflow-hidden rounded-md border" />
+      <div ref={mountRef} className="mt-3 h-75 overflow-hidden border" />
 
       {query.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{query.error}</p>}
 
