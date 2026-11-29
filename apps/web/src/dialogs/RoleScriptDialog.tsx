@@ -1,5 +1,5 @@
 // Generates a least-privilege database role script for a workspace (read-only by
-// default). DBHub never executes it — the admin runs it with their own credentials.
+// default). QueryDeck never executes it — the admin runs it with their own credentials.
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
@@ -70,7 +70,7 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
       <DialogHeader>
         <DialogTitle>Database role script{workspace ? ` — ${workspace.name}` : ""}</DialogTitle>
         <DialogDescription>
-          Run this script with your admin credentials. DBHub never executes it — it only generates it.
+          Run this script with your admin credentials. QueryDeck never executes it — it only generates it.
           Point the workspace URI at the restricted role for database-native enforcement.
         </DialogDescription>
       </DialogHeader>

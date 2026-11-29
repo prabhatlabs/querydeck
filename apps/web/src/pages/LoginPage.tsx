@@ -36,7 +36,7 @@ export default function LoginPage() {
     <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">DBHub</CardTitle>
+          <CardTitle className="text-xl">QueryDeck</CardTitle>
           <CardDescription>Your databases. Your agents. Your rules.</CardDescription>
         </CardHeader>
         <CardContent>

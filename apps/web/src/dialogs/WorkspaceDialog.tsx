@@ -74,7 +74,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
     <>
       <DialogHeader>
         <DialogTitle>{isEdit ? "Edit workspace" : "New workspace"}</DialogTitle>
-        <DialogDescription>The URI is encrypted at rest and never logged. Agents never see it — they get a DBHub token only.</DialogDescription>
+        <DialogDescription>The URI is encrypted at rest and never logged. Agents never see it — they get a QueryDeck token only.</DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
         <div className="space-y-2">

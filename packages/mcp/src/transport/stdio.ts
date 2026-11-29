@@ -37,7 +37,7 @@ async function ensureBackend(): Promise<number> {
     try { unlinkSync(STATE_FILE); } catch { /* ignore */ }
   }
   if (!existsSync(BACKEND_ENTRY)) {
-    throw new Error(`DBHub backend entry not found at ${BACKEND_ENTRY}. Start DBHub manually (e.g. "bun run dev"), then retry.`);
+    throw new Error(`QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`);
   }
   mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
   const child = spawn("bun", ["run", BACKEND_ENTRY], {
@@ -52,7 +52,7 @@ async function ensureBackend(): Promise<number> {
     if (await health(DEFAULT_PORT)) return DEFAULT_PORT;
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`DBHub backend did not become ready on port ${DEFAULT_PORT}. Start DBHub manually (e.g. "bun run dev"), then retry.`);
+  throw new Error(`QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`);
 }
 
 interface JsonRpcMessage { id?: string | number | null; method?: string }
@@ -79,10 +79,10 @@ async function forward(port: number, token: string, line: string): Promise<void>
       detail = body.message ?? body.error ?? detail;
     } catch { /* keep raw text */ }
     if (res.status === 401) {
-      console.error("DBHub MCP: invalid or missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the DBHub UI (Agents tab).");
+      console.error("QueryDeck MCP: invalid or missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
     }
     if (msg.id !== undefined && msg.id !== null) {
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: `DBHub backend (${res.status}): ${detail}` } }) + "\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: `QueryDeck backend (${res.status}): ${detail}` } }) + "\n");
     }
     return;
   }
@@ -100,7 +100,7 @@ async function forward(port: number, token: string, line: string): Promise<void>
 export async function runShim(): Promise<void> {
   const token = process.env.DBHUB_AGENT_TOKEN ?? process.env.DBHUB_TOKEN;
   if (!token) {
-    console.error("DBHub MCP: missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the DBHub UI (Agents tab).");
+    console.error("QueryDeck MCP: missing agent token. Set DBHUB_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
     process.exit(1);
   }
   const port = await ensureBackend();

@@ -13,14 +13,14 @@ export function generatePgReadOnlyRole(username: string, dbName: string, schema 
   const role = quoteIdentifier(username);
   const dbq = quoteIdentifier(dbName);
   const schemaq = quoteIdentifier(schema);
-  return `-- DBHub read-only role for agents (run as superuser in ${commentSafe(dbName)})
+  return `-- QueryDeck read-only role for agents (run as superuser in ${commentSafe(dbName)})
 CREATE ROLE ${role} LOGIN PASSWORD 'CHANGE_ME';
 GRANT CONNECT ON DATABASE ${dbq} TO ${role};
 GRANT USAGE ON SCHEMA ${schemaq} TO ${role};
 GRANT SELECT ON ALL TABLES IN SCHEMA ${schemaq} TO ${role};
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA ${schemaq} TO ${role};
 ALTER DEFAULT PRIVILEGES IN SCHEMA ${schemaq} GRANT SELECT ON TABLES TO ${role};
--- Writes are intentionally NOT granted. If an agent can reach raw creds elsewhere it can bypass DBHub
+-- Writes are intentionally NOT granted. If an agent can reach raw creds elsewhere it can bypass QueryDeck
 -- (see docs/SECURITY.md) — keep the admin URI out of the agent's reach.`;
 }
 
@@ -28,7 +28,7 @@ export function generatePgWriteRole(username: string, dbName: string, schema = "
   const role = quoteIdentifier(username);
   const dbq = quoteIdentifier(dbName);
   const schemaq = quoteIdentifier(schema);
-  return `-- DBHub scoped-write role (run as superuser in ${commentSafe(dbName)})
+  return `-- QueryDeck scoped-write role (run as superuser in ${commentSafe(dbName)})
 CREATE ROLE ${role} LOGIN PASSWORD 'CHANGE_ME';
 GRANT CONNECT ON DATABASE ${dbq} TO ${role};
 GRANT USAGE ON SCHEMA ${schemaq} TO ${role};

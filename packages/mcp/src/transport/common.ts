@@ -44,7 +44,7 @@ export function makeMcpServer(agent: AgentPublic): McpServer {
   const ctx = { agent };
 
   server.registerTool("dbhub_ping", {
-    title: "DBHub ping", description: "Read-only health check. Returns agent id and bound workspace count.",
+    title: "QueryDeck ping", description: "Read-only health check. Returns agent id and bound workspace count.",
     inputSchema: z.object({}),
   }, async () => ({ content: [{ type: "text" as const, text: JSON.stringify({ ok: true, service: "dbhub", agent: agent.id, workspaces: agent.workspaceIds.length }) }] }));
 

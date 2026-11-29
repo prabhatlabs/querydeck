@@ -93,7 +93,7 @@ export function AppSidebar() {
                 <span className="text-lg font-bold">D</span>
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">DBHub</span>
+                <span className="truncate font-semibold">QueryDeck</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

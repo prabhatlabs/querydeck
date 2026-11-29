@@ -39,7 +39,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-4 p-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-medium"><Palette className="size-4" /> Theme</div>
-            <p className="text-sm text-muted-foreground">Choose how DBHub looks.</p>
+            <p className="text-sm text-muted-foreground">Choose how QueryDeck looks.</p>
           </div>
           <div className="w-fit shrink-0">
             <Select value={theme ?? "dark"} onValueChange={(v) => setTheme(v)}>
@@ -78,7 +78,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-4 p-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-medium"><LogOut className="size-4" /> Session</div>
-            <p className="text-sm text-muted-foreground">Sign out of DBHub.</p>
+            <p className="text-sm text-muted-foreground">Sign out of QueryDeck.</p>
           </div>
           <div className="w-fit shrink-0">
             <Button variant="destructive" onClick={() => { logout(); nav("/login", { replace: true }); }}>Log out</Button>

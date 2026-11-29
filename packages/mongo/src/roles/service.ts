@@ -9,7 +9,7 @@ db.createUser({
   pwd: "CHANGE_ME",
   roles: [{ role: "read", db: ${JSON.stringify(dbName)} }]
 });
-// Read-only: writes by this user fail at the server even if DBHub policy bugs.`;
+// Read-only: writes by this user fail at the server even if QueryDeck policy bugs.`;
 }
 
 export function generateMongoWriteUser(worker: string, dbName: string): string {

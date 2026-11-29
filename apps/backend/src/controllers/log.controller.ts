@@ -10,5 +10,5 @@ export async function listLogHandler(c: Context) {
   const { limit, actor } = parseQuery(c, LogQuerySchema);
   const rows = listLog(db, { limit, actor });
   // Honest scope: log covers only DBHub-routed activity (spec §1)
-  return c.json({ scope: "activity routed through DBHub only", rows });
+  return c.json({ scope: "activity routed through QueryDeck only", rows });
 }

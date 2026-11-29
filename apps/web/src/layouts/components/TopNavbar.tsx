@@ -19,11 +19,11 @@ import { useWorkspacesStore } from "../../store/workspaces";
 
 function HomeLink() {
   return (
-    <Link to="/" className="flex items-center gap-2 font-semibold border border-primary pr-2">
-      <span className="bg-primary text-primary-foreground flex aspect-square size-6 items-center justify-center">
-        <span className="text-lg font-bold">D</span>
+    <Link to="/" className="flex items-center gap-1 font-semibold border border-primary">
+      <span className="bg-primary text-primary-foreground flex aspect-square h-6 items-center justify-center">
+        <span className="font-bold px-1">Query</span>
       </span>
-      <span className="hidden sm:inline">DBHub</span>
+      <span className="hidden sm:inline font-bold pr-1">Deck</span>
     </Link>
   )
 }
