@@ -94,3 +94,33 @@ export async function deleteRecord(
     };
   }, "delete");
 }
+
+export async function addColumn(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: { schema: string; table: string; column: string; dataType: string; nullable?: boolean; defaultValue?: string | null },
+): Promise<WriteResult> {
+  return runWrite(db, actor, workspaceId, "ddl", { schema: req.schema, table: req.table }, () => {
+    const nullable = req.nullable === false ? " NOT NULL" : "";
+    const def = req.defaultValue ? ` DEFAULT ${req.defaultValue}` : "";
+    return {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} ADD COLUMN ${quoteIdentifier(req.column)} ${req.dataType}${nullable}${def}`,
+      params: [],
+    };
+  }, "add_column");
+}
+
+export async function renameColumn(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: { schema: string; table: string; from: string; to: string },
+): Promise<WriteResult> {
+  return runWrite(db, actor, workspaceId, "ddl", { schema: req.schema, table: req.table }, () => {
+    return {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} RENAME COLUMN ${quoteIdentifier(req.from)} TO ${quoteIdentifier(req.to)}`,
+      params: [],
+    };
+  }, "rename_column");
+}

@@ -3,8 +3,8 @@
 // shared schemas from @dbhub/types/zod (no inline re-declarations).
 import type { Context } from "hono";
 import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine } from "@dbhub/core";
-import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, exportDocs, generateMongoReadOnlyUser, generateMongoWriteUser } from "@dbhub/mongo";
-import { MongoFindSchema, MongoCountSchema, MongoAggregateSchema, MongoWriteSchema, MongoExportQuerySchema, WorkspaceQuerySchema, MongoDbQuerySchema, MongoCollectionQuerySchema, RoleScriptQuerySchema } from "@dbhub/types/zod";
+import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, exportDocs, generateMongoReadOnlyUser, generateMongoWriteUser, describeSchemaGraph } from "@dbhub/mongo";
+import { MongoFindSchema, MongoCountSchema, MongoAggregateSchema, MongoWriteSchema, MongoExportQuerySchema, WorkspaceQuerySchema, MongoDbQuerySchema, MongoCollectionQuerySchema, RoleScriptQuerySchema, MongoSchemaGraphQuerySchema } from "@dbhub/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -54,6 +54,11 @@ export async function exportDocsHandler(c: Context) {
 }
 
 // Database-native enforcement helper (spec §10): restricted-user script for mongosh.
+export async function schemaGraphHandler(c: Context) {
+  const { workspace, db: dbName } = parseQuery(c, MongoSchemaGraphQuerySchema);
+  return c.json(await describeSchemaGraph(db, HUMAN_ACTOR, workspace, dbName));
+}
+
 export async function roleScriptHandler(c: Context) {
   const q = parseQuery(c, RoleScriptQuerySchema);
   const { uri } = resolveWorkspaceForEngine(db, q.workspace, "mongodb");

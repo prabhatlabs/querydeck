@@ -3,7 +3,7 @@
 // Indexes come from listIndexes() — collStats returns nindexes/indexSizes, NOT an
 // indexes array, so the old code always produced an empty list.
 import { guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@dbhub/core";
-import type { Actor, DatabaseRow, CollectionRow, DescribeCollection } from "@dbhub/types";
+import type { Actor, DatabaseRow, CollectionRow, DescribeCollection, MongoSchemaGraph, MongoSchemaCollection, MongoSchemaField } from "@dbhub/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { serialize } from "../query/executor.js";
 
@@ -46,4 +46,46 @@ export async function describeCollection(db: Db, actor: Actor, workspaceId: stri
       sample: serialize(sample) as Record<string, unknown>[],
     };
   }, (d) => `${d.indexes.length} indexes`);
+}
+
+export async function describeSchemaGraph(db: Db, actor: Actor, workspaceId: string, dbName: string): Promise<MongoSchemaGraph> {
+  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+  return withQueryLog(db, { actor, workspaceId, operation: `mongo:schema_graph ${dbName}` }, async () => {
+    guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName }]);
+    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const mdb = client.db(dbName);
+    const cols = await mdb.listCollections({}, { nameOnly: true }).toArray();
+    const collections: MongoSchemaCollection[] = [];
+    for (const c of cols) {
+      const name = String(c.name);
+      const col = mdb.collection(name);
+      const indexes = await col.listIndexes().toArray();
+      const sample = await col.find({}).limit(5).toArray().catch(() => []);
+      const fieldMap = new Map<string, Set<string>>();
+      for (const doc of sample) {
+        for (const [k, v] of Object.entries(doc ?? {})) {
+          if (!fieldMap.has(k)) fieldMap.set(k, new Set());
+          fieldMap.get(k)!.add(inferType(v));
+        }
+      }
+      const fields: MongoSchemaField[] = [...fieldMap.entries()].map(([name, types]) => ({
+        name, types: [...types].sort(),
+      })).sort((a, b) => a.name.localeCompare(b.name));
+      collections.push({
+        name,
+        fields,
+        indexes: indexes.map((i) => ({ name: String(i.name), key: i.key as Record<string, unknown>, unique: !!i.unique })),
+      });
+    }
+    collections.sort((a, b) => a.name.localeCompare(b.name));
+    return { db: dbName, collections };
+  }, (g) => `${g.collections.length} collections`);
+}
+
+function inferType(v: unknown): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (v instanceof Date) return "date";
+  if (typeof v === "object") return "object";
+  return typeof v;
 }

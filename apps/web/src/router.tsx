@@ -8,6 +8,7 @@ import AgentsPage from "./pages/AgentsPage";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
 import { SqlDataPage, MongoDataPage, EditorPage, WorkspaceDefault } from "./pages/WorkspacePages";
+import { SchemaPage } from "./pages/SchemaPage";
 import { Navigate } from "react-router-dom";
 
 const router = createBrowserRouter([
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
               { path: "table/:schema/:table", element: <SqlDataPage /> },
               { path: "docs/:db/:collection", element: <MongoDataPage /> },
               { path: "editor/:db?/:collection?", element: <EditorPage /> },
+              { path: "schema", element: <SchemaPage /> },
             ],
           },
           { path: "*", element: <Navigate to="/" replace /> },

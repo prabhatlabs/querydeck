@@ -51,3 +51,19 @@ export interface CountResponse {
 export type MongoWriteOp = "insert" | "update" | "delete";
 
 export type MongoSortDir = 1 | -1;
+
+export interface MongoSchemaField {
+  name: string;
+  types: string[];
+}
+
+export interface MongoSchemaCollection {
+  name: string;
+  fields: MongoSchemaField[];
+  indexes: Array<{ name: string; key: Record<string, unknown>; unique: boolean }>;
+}
+
+export interface MongoSchemaGraph {
+  db: string;
+  collections: MongoSchemaCollection[];
+}

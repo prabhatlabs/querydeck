@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ChevronDown, ChevronRight, Network } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, selectedDb = null, selectedCollection = null, onSelect, onDeselect }: { workspaceId: string; selectedDb?: string | null; selectedCollection?: string | null; onSelect: (db: string, collection: string) => void; onDeselect?: () => void }) {
+  const navigate = useNavigate();
   const { databases, fetchDatabases } = useMongoBrowserStore(useShallow((s) => ({ databases: s.databases, fetchDatabases: s.fetchDatabases })));
   const [openDb, setOpenDb] = useState<string | null>(null);
 
@@ -24,6 +26,9 @@ export default function MongoExplorer({ workspaceId, selectedDb = null, selected
 
   return (
     <div>
+      <Button variant="outline" size="sm" className="mb-2 w-full gap-1" onClick={() => navigate(`/workspaces/${workspaceId}/schema`)}>
+        <Network className="size-3.5" /> Schema
+      </Button>
       {databases.items.map((d) => (
         <DbNode key={d.name} workspaceId={workspaceId} dbName={d.name} open={openDb === d.name}
           selectedDb={selectedDb} selectedCollection={selectedCollection}

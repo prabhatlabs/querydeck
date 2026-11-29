@@ -1,12 +1,8 @@
-// Compass-style document cards for the Docs tab — renders serialized JSON with
-// type-colored values and collapsible nested objects/arrays (like MongoDB Compass).
-// Every row reserves the same chevron gutter (centered on its text line) so keys
-// start at the same position for all fields in a level; nested objects/arrays
-// start collapsed.
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, X } from "lucide-react";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
+import { Input } from "@dbhub/ui/components/ui/input";
 
 const KEY = "text-doc-key";
 const STRING = "text-doc-string";
@@ -28,17 +24,30 @@ function valueText(v: unknown): string {
   return String(v);
 }
 
-/** One field row. Expandable values show a chevron in the shared gutter; leaf
- *  rows reserve the same gutter as an invisible spacer, keeping keys aligned. */
-function FieldNode({ name, value }: { name?: string; value: unknown }) {
+function coerce(text: string): unknown {
+  const t = text.trim();
+  if (t.toLowerCase() === "null") return null;
+  try { return JSON.parse(t); } catch { return t; }
+}
+
+function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unknown; path: string; onUpdate?: (path: string, value: unknown) => void }) {
   const isArray = Array.isArray(value);
   const expandable = isArray || (typeof value === "object" && value !== null);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editValue, setEditValue] = useState("");
   const entries: [string, unknown][] = expandable
     ? isArray
       ? (value as unknown[]).map((v, i) => [String(i), v])
       : Object.entries(value as Record<string, unknown>)
     : [];
+
+  const leaf = !expandable;
+
+  const save = () => {
+    onUpdate?.(path, coerce(editValue));
+    setEditing(false);
+  };
 
   return (
     <div className="min-w-0">
@@ -61,27 +70,47 @@ function FieldNode({ name, value }: { name?: string; value: unknown }) {
           </span>
         </Button>
       ) : (
-        <div className="flex items-start gap-1 font-mono text-xs leading-5">
+        <div className="group flex items-start gap-1 font-mono text-xs leading-5">
           <span className="mt-0.5 size-3.5 shrink-0" />
           <div className="min-w-0 wrap-break-word">
             {name !== undefined && <span className={KEY}>{name}: </span>}
-            <span className={expandable ? "text-muted-foreground" : valueClass(value)}>
-              {expandable ? (isArray ? "[]" : "{}") : valueText(value)}
-            </span>
+            {editing ? (
+              <span className="inline-flex items-center gap-1">
+                <Input className="h-6 text-xs" value={editValue} autoFocus
+                  onChange={(e) => setEditValue(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }} />
+                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={save}><Check className="size-3" /></Button>
+                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={() => setEditing(false)}><X className="size-3" /></Button>
+              </span>
+            ) : (
+              <span
+                className={`${expandable ? "text-muted-foreground" : valueClass(value)} ${leaf && onUpdate ? "cursor-pointer hover:underline" : ""}`}
+                onClick={() => {
+                  if (leaf && onUpdate) {
+                    setEditing(true);
+                    setEditValue(value === null ? "null" : (typeof value === "object" ? JSON.stringify(value) : String(value)));
+                  }
+                }}
+              >
+                {expandable ? (isArray ? "[]" : "{}") : valueText(value)}
+              </span>
+            )}
           </div>
         </div>
       )}
       {open && entries.length > 0 && (
         <div className="ml-[7px] space-y-0.5 border-l pl-2">
-          {entries.map(([k, v]) => <FieldNode key={k} name={k} value={v} />)}
+          {entries.map(([k, v]) => {
+            const childPath = `${path}.${k}`;
+            return <FieldNode key={k} name={k} value={v} path={childPath} onUpdate={onUpdate} />;
+          })}
         </div>
       )}
     </div>
   );
 }
 
-/** One document: numbered header with expand/collapse + copy-JSON, field tree below. */
-export function DocumentCard({ doc, index, selected = false, onSelect }: { doc: Record<string, unknown>; index: number; selected?: boolean; onSelect?: (checked: boolean) => void }) {
+export function DocumentCard({ doc, index, selected = false, onSelect, onUpdateField }: { doc: Record<string, unknown>; index: number; selected?: boolean; onSelect?: (checked: boolean) => void; onUpdateField?: (path: string, value: unknown) => void }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="border border-b-0">
@@ -107,18 +136,28 @@ export function DocumentCard({ doc, index, selected = false, onSelect }: { doc: 
       </div>
       {open && (
         <div className="space-y-0.5 p-2 border-b">
-          {Object.entries(doc).map(([k, v]) => <FieldNode key={k} name={k} value={v} />)}
+          {Object.entries(doc).map(([k, v]) => (
+            <FieldNode key={k} name={k} value={v} path={k} onUpdate={onUpdateField} />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-/** List of document cards for the current page. */
-export default function DocumentCards({ docs, selected, onToggle }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void }) {
+export default function DocumentCards({ docs, selected, onToggle, onUpdateField }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (doc: Record<string, unknown>, path: string, value: unknown) => void }) {
   return (
     <div className="space-y-2">
-      {docs.map((d, i) => <DocumentCard key={i} doc={d} index={i} selected={selected?.has(i)} onSelect={onToggle ? (c) => onToggle(i, c) : undefined} />)}
+      {docs.map((d, i) => (
+        <DocumentCard
+          key={i}
+          doc={d}
+          index={i}
+          selected={selected?.has(i)}
+          onSelect={onToggle ? (c) => onToggle(i, c) : undefined}
+          onUpdateField={onUpdateField ? (path, value) => onUpdateField(d, path, value) : undefined}
+        />
+      ))}
     </div>
   );
 }

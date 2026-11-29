@@ -71,6 +71,24 @@ export const SqlWriteSchema = z.object({
   set: z.record(z.unknown()).optional(),
   where: z.record(z.unknown()).optional(),
 });
+
+export const SqlAddColumnSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  column: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name"),
+  dataType: z.string().min(1).max(64).regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type"),
+  nullable: z.boolean().optional(),
+  defaultValue: z.string().nullable().optional(),
+});
+
+export const SqlRenameColumnSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  from: z.string().min(1),
+  to: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name"),
+});
 export const TestWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
@@ -109,8 +127,10 @@ export const LogQuerySchema = z.object({
 export const WorkspaceQuerySchema = z.object({ workspace: z.string().min(1) });
 export const SqlTablesQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1).optional() });
 export const SqlDescribeQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1), table: z.string().min(1) });
+export const SqlSchemaGraphQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1) });
 export const MongoDbQuerySchema = WorkspaceQuerySchema.extend({ db: z.string().min(1) });
 export const MongoCollectionQuerySchema = MongoDbQuerySchema.extend({ collection: z.string().min(1) });
+export const MongoSchemaGraphQuerySchema = MongoDbQuerySchema;
 export const SetBindingSchema = z.object({ workspaceIds: z.array(z.string()) });
 
 // --- Agent policies (validated server-side before storage; spec §9.2, default deny) ---

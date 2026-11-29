@@ -118,6 +118,12 @@ export const api = {
     req<{ script: string }>(`/api/sql/role-script?${qs({ workspace, mode, role, schema })}`),
   sqlWrite: (b: { workspace: string; op: SqlWriteOp; schema: string; table: string; record?: Record<string, unknown>; set?: Record<string, unknown>; where?: Record<string, unknown> }) =>
     req<WriteResult>("/api/sql/write", { method: "POST", body: JSON.stringify(b) }),
+  sqlAddColumn: (b: { workspace: string; schema: string; table: string; column: string; dataType: string; nullable?: boolean; defaultValue?: string | null }) =>
+    req<WriteResult>("/api/sql/add-column", { method: "POST", body: JSON.stringify(b) }),
+  sqlRenameColumn: (b: { workspace: string; schema: string; table: string; from: string; to: string }) =>
+    req<WriteResult>("/api/sql/rename-column", { method: "POST", body: JSON.stringify(b) }),
+  sqlSchemaGraph: (w: string, schema: string) =>
+    req<import("@dbhub/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
 
   // log
   log: (limit = 100, actor?: string) => req<LogListResponse>(`/api/log?${qs({ limit, actor })}`),
@@ -128,6 +134,8 @@ export const api = {
     req<CollectionRow[]>(`/api/mongo/collections?${qs({ workspace: w, db: dbName })}`),
   mongoDescribe: (w: string, dbName: string, collection: string) =>
     req<DescribeCollection>(`/api/mongo/describe?${qs({ workspace: w, db: dbName, collection })}`),
+  mongoSchemaGraph: (w: string, dbName: string) =>
+    req<import("@dbhub/types").MongoSchemaGraph>(`/api/mongo/schema-graph?${qs({ workspace: w, db: dbName })}`),
   mongoFind: (b: FindInput & { workspace: string }, signal?: AbortSignal) =>
     req<FindResponse>("/api/mongo/find", { method: "POST", body: JSON.stringify(b), signal }),
   mongoCount: (b: { workspace: string; db: string; collection: string; filter?: Record<string, unknown> }) =>

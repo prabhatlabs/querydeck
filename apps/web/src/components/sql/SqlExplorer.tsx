@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, Eye, Table } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ChevronDown, ChevronRight, Eye, Table, Network } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { SkeletonTree } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
 
 export default function SqlExplorer({ workspaceId, selectedSchema = null, selectedTable = null, onSelect, onDeselect }: { workspaceId: string; selectedSchema?: string | null; selectedTable?: string | null; onSelect: (schema: string, table: string) => void; onDeselect?: () => void }) {
+  const navigate = useNavigate();
   const { schemas, fetchSchemas } = useSqlExplorerStore(useShallow((s) => ({ schemas: s.schemas, fetchSchemas: s.fetchSchemas })));
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
@@ -42,6 +44,9 @@ export default function SqlExplorer({ workspaceId, selectedSchema = null, select
 
   return (
     <div>
+      <Button variant="outline" size="sm" className="mb-2 w-full gap-1" onClick={() => navigate(`/workspaces/${workspaceId}/schema`)}>
+        <Network className="size-3.5" /> Schema
+      </Button>
       {schemas.items.map((s) => (
         <SchemaNode key={s.schema_name} workspaceId={workspaceId} schema={s.schema_name} open={openSchema === s.schema_name}
           selectedSchema={selectedSchema} selectedTable={selectedTable}

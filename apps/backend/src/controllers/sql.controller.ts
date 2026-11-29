@@ -3,8 +3,8 @@
 // and agents alike. Errors are DbhubErrors mapped by app.onError.
 import type { Context } from "hono";
 import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, DbhubError } from "@dbhub/core";
-import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord } from "@dbhub/sql";
-import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema } from "@dbhub/types/zod";
+import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord, addColumn, renameColumn, describeSchemaGraph } from "@dbhub/sql";
+import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema, SqlAddColumnSchema, SqlRenameColumnSchema, SqlSchemaGraphQuerySchema } from "@dbhub/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -59,6 +59,26 @@ export async function sqlWriteHandler(c: Context) {
   }
   if (!body.where) throw new DbhubError("where is required for delete", "INVALID_WRITE", 400);
   return c.json(await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }));
+}
+
+export async function addColumnHandler(c: Context) {
+  const body = await parseBody(c, SqlAddColumnSchema);
+  return c.json(await addColumn(db, HUMAN_ACTOR, body.workspace, {
+    schema: body.schema, table: body.table, column: body.column,
+    dataType: body.dataType, nullable: body.nullable, defaultValue: body.defaultValue ?? null,
+  }));
+}
+
+export async function renameColumnHandler(c: Context) {
+  const body = await parseBody(c, SqlRenameColumnSchema);
+  return c.json(await renameColumn(db, HUMAN_ACTOR, body.workspace, {
+    schema: body.schema, table: body.table, from: body.from, to: body.to,
+  }));
+}
+
+export async function schemaGraphHandler(c: Context) {
+  const { workspace, schema } = parseQuery(c, SqlSchemaGraphQuerySchema);
+  return c.json(await describeSchemaGraph(db, HUMAN_ACTOR, workspace, schema));
 }
 
 // Database-native enforcement helper (spec §10): generates a restricted-role script

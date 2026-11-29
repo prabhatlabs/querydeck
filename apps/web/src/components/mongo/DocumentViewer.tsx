@@ -4,7 +4,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
-import { exportMongoUrl } from "../../lib/api";
+import { api, exportMongoUrl } from "../../lib/api";
+import { toast } from "sonner";
 import { NoData, LimitSelect, ExportMenu } from "@dbhub/ui";
 import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
 import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
@@ -50,6 +51,17 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   function refresh() {
     runFind(workspaceId, dbName, collection);
     fetchCount(workspaceId, dbName, collection);
+  }
+
+  async function updateField(doc: Record<string, unknown>, path: string, value: unknown) {
+    if (doc._id === undefined) { toast.error("Document has no _id"); return; }
+    try {
+      await api.mongoWrite({ workspace: workspaceId, op: "update", db: dbName, collection, filter: { _id: doc._id } as Record<string, unknown>, update: { $set: { [path]: value } } });
+      toast.success("Updated");
+      refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Update failed");
+    }
   }
 
   function setLimit(n: number) {
@@ -123,14 +135,14 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           <Pagination className="mx-0 w-auto justify-end">
             <PaginationContent>
               <PaginationItem>
-                <PaginationPrevious href="#" text="Prev" aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+                <PaginationPrevious size={'sm'} href="#" text="Prev" aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
                   onClick={(e) => { e.preventDefault(); if (page > 1) goPage(page - 1); }} />
               </PaginationItem>
               <PaginationItem>
-                <PaginationLink href="#" size="default" isActive onClick={(e) => e.preventDefault()}>Page {page} / {pageCount}</PaginationLink>
+                <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>Page {page} / {pageCount}</PaginationLink>
               </PaginationItem>
               <PaginationItem>
-                <PaginationNext href="#" text="Next" aria-disabled={page >= pageCount} className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
+                <PaginationNext size={'sm'} href="#" text="Next" aria-disabled={page >= pageCount} className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
                   onClick={(e) => { e.preventDefault(); if (page < pageCount) goPage(page + 1); }} />
               </PaginationItem>
             </PaginationContent>
@@ -144,7 +156,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       {describe.status === "error" && <p className="mt-2 text-xs text-destructive">Describe failed: {describe.error}</p>}
       </div>
 
-      <div className="mt-3 min-h-0 flex-1 overflow-auto">
+      <div className="mt-2 min-h-0 flex-1 overflow-auto">
         {find.status === "loading" ? (
           <div className="space-y-3">
             <Skeleton className="h-24 w-full" />
@@ -157,7 +169,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
               const next = new Set(prev);
               if (c) next.add(i); else next.delete(i);
               return next;
-            })} />
+            })} onUpdateField={updateField} />
           ) : (
             <div className="space-y-2">
               {docs.map((d, i) => (

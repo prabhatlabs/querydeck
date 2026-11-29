@@ -17,9 +17,54 @@ export interface PageQuery {
 export interface ColumnRow {
   column_name: string;
   data_type: string;
+  udt_name?: string | null;
   is_nullable: string;
   column_default: string | null;
   ordinal_position: number;
+}
+
+export interface AddColumnInput {
+  schema: string;
+  table: string;
+  column: string;
+  dataType: string;
+  nullable?: boolean;
+  defaultValue?: string | null;
+}
+
+export interface RenameColumnInput {
+  schema: string;
+  table: string;
+  from: string;
+  to: string;
+}
+
+export interface SqlSchemaColumn {
+  name: string;
+  dataType: string;
+  udtName?: string | null;
+  isNullable: boolean;
+  defaultValue: string | null;
+  isPrimaryKey: boolean;
+}
+
+export interface SqlSchemaForeignKey {
+  column: string;
+  referencedSchema: string;
+  referencedTable: string;
+  referencedColumn: string;
+}
+
+export interface SqlSchemaTable {
+  schema: string;
+  table: string;
+  columns: SqlSchemaColumn[];
+  foreignKeys: SqlSchemaForeignKey[];
+}
+
+export interface SqlSchemaGraph {
+  schema: string;
+  tables: SqlSchemaTable[];
 }
 
 export interface DescribeTable {

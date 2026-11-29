@@ -18,7 +18,7 @@ export function SkeletonRows({ rows = 4, className, color }: { rows?: number; cl
 /** Skeleton data grid — header row plus body rows, mirrors the table frame. */
 export function SkeletonTable({ rows = 6, cols = 5, className }: { rows?: number; cols?: number; className?: string }) {
   return (
-    <div className={cn("w-full", className)}>
+    <div className={cn("w-full border", className)}>
       <div className="flex gap-2 border-b p-3">
         {Array.from({ length: cols }).map((_, i) => (
           <Skeleton key={i} className="h-4 flex-1" />

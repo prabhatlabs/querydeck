@@ -12,6 +12,7 @@
     "@dbhub/types": "workspace:*",
     "@dbhub/ui": "workspace:*",
     "@fontsource-variable/outfit": "^5.3.0",
+    "@xyflow/react": "^13.0.3",
     "lucide-react": "^1.70.0",
     "monaco-editor": "^0.57.0",
     "next-themes": "0.4.6",
