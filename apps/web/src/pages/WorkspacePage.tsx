@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { ErrorState, LoadingState, Page } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Network } from "lucide-react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { EngineBadge } from "../components/EngineBadge";
 import MongoExplorer from "../components/mongo/MongoExplorer";
@@ -23,6 +23,7 @@ export default function WorkspacePage() {
   const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
 
   const isEditor = currLocation.pathname.split("/").includes("editor");
+  const isSchema = currLocation.pathname.split("/").includes("schema");
 
   useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
 
@@ -67,6 +68,8 @@ export default function WorkspacePage() {
   const backPath = hasMongoSel
     ? `/workspaces/${ws.id}/docs/${encodeURIComponent(mongoSel.db!)}/${encodeURIComponent(mongoSel.collection!)}`
     : `/workspaces/${ws.id}/data`;
+  const schemaPath = `/workspaces/${ws.id}/schema`
+
 
   return (
     <div className="flex h-full overflow-hidden bg-background text-foreground">
@@ -100,13 +103,16 @@ export default function WorkspacePage() {
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
           <h2 className="font-semibold">{ws.name}</h2>
-          <div className="ml-auto flex gap-2 items-center">
-            <Button variant={isEditor ? "default" : "outline"} onClick={() => nav(isEditor ? backPath : editorPath)}>
+          <div className="flex gap-2 items-center ml-auto">
+            <Button variant={isSchema ? "default" : "outline"} size="sm" className="" onClick={() => nav(isSchema ? backPath : schemaPath)}>
+              <Network className="size-3.5" /> Schema
+            </Button>
+            <Button variant={isEditor ? "default" : "outline"} size={"sm"} onClick={() => nav(isEditor ? backPath : editorPath)}>
               {isPg ? "SQL Editor" : "JSON Editor"}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon"><MoreHorizontal className="size-4" /></Button>
+                <Button variant="outline" size="icon-sm"><MoreHorizontal className="size-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>Edit</DropdownMenuItem>

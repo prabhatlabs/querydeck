@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
-import { ReactFlow, Background, Controls, MiniMap, Handle, Position } from "@xyflow/react";
+import { ReactFlow, Background, Controls, MiniMap, Handle, Position, useNodesState, useEdgesState } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { api } from "../../lib/api";
 import type { SqlSchemaGraph, MongoSchemaGraph } from "@querydeck/types";
 
 function TableNode({ data }: { data: any }) {
   return (
-    <div className="w-[220px] rounded-md border bg-card text-card-foreground shadow-sm">
+    <div className="w-60 border bg-card text-card-foreground shadow-sm">
       <Handle type="target" position={Position.Left} />
       <div className="border-b bg-muted/50 px-2 py-1 text-xs font-semibold">{data.title}</div>
       <div className="space-y-0.5 p-2 font-mono text-[10px]">
         {(data.columns || []).map((c: any, idx: number) => (
           <div key={idx} className="flex justify-between gap-2">
             <span className={c.pk ? "font-bold" : ""}>{c.name}</span>
-            <span className="text-muted-foreground">{c.type}</span>
+            <span className="text-muted-foreground text-end">{c.type}</span>
           </div>
         ))}
       </div>
@@ -32,8 +32,8 @@ interface Props {
 }
 
 export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props) {
-  const [nodes, setNodes] = useState<any[]>([]);
-  const [edges, setEdges] = useState<any[]>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<any>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<any>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,9 +76,18 @@ export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props)
   if (nodes.length === 0) return <p className="p-4 text-sm text-muted-foreground">No tables/collections.</p>;
 
   return (
-    <div className="h-full w-full">
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView>
-        <Background />
+    <div className="h-full w-full border">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        nodesDraggable
+        proOptions={{ hideAttribution: true }}
+        fitView
+      >
+        <Background className="bg-background" />
         <Controls />
         <MiniMap />
       </ReactFlow>
