@@ -6,6 +6,7 @@ export const ViewModeSchema = z.enum(["grid", "list"]);
 export const SortDirSchema = z.enum(["asc", "desc"]);
 export const ExportFormatSchema = z.enum(["csv", "json"]);
 export const MongoWriteOpSchema = z.enum(["insert", "update", "delete"]);
+export const SqlWriteOpSchema = z.enum(["insert", "update", "delete"]);
 export const MongoSortDirSchema = z.union([z.literal(1), z.literal(-1)]);
 
 // Connection URIs: scheme check only. `new URL()` (and zod's .url()) rejects valid
@@ -60,6 +61,15 @@ export const MongoWriteSchema = z.object({
   filter: z.record(z.unknown()).optional(),
   document: z.unknown().optional(),
   update: z.unknown().optional(),
+});
+export const SqlWriteSchema = z.object({
+  workspace: z.string().min(1),
+  op: SqlWriteOpSchema,
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  record: z.record(z.unknown()).optional(),
+  set: z.record(z.unknown()).optional(),
+  where: z.record(z.unknown()).optional(),
 });
 export const TestWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),

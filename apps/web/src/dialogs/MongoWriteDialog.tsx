@@ -30,7 +30,7 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
   const write = useMongoBrowserStore((s) => s.write);
   const { workspaceId, db, collection, op } = payload;
   const [documentText, setDocumentText] = useState("{\n  \n}");
-  const [filterText, setFilterText] = useState("{}");
+  const [filterText, setFilterText] = useState(payload.initialFilter ? JSON.stringify(payload.initialFilter, null, 2) : "{}");
   const [updateText, setUpdateText] = useState('{\n  "$set": {\n    \n  }\n}');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

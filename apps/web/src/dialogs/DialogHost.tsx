@@ -8,6 +8,7 @@ import { WorkspaceDialog } from "./WorkspaceDialog";
 import { AlertInfo } from "./AlertDialog";
 import { RoleScriptDialog } from "./RoleScriptDialog";
 import { MongoWriteDialog } from "./MongoWriteDialog";
+import { SqlWriteDialog } from "./SqlWriteDialog";
 import type { OpenDialog } from "./types";
 
 // Each stack entry renders its OWN root so dialog kinds never share a container.
@@ -41,13 +42,14 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
 
   return (
     <Dialog open onOpenChange={(isOpen) => { if (!isOpen) close(dialog.id); }}>
-      <DialogContent className={dialog.type === "roleScript" || dialog.type === "mongoWrite" ? "sm:max-w-2xl" : undefined}>
+      <DialogContent className={dialog.type === "roleScript" || dialog.type === "mongoWrite" || dialog.type === "sqlWrite" ? "sm:max-w-2xl" : undefined}>
         {dialog.type === "newWorkspace" && <WorkspaceDialog id={dialog.id} payload={undefined} />}
         {dialog.type === "editWorkspace" && <WorkspaceDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "confirm" && <ConfirmDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "rotateEncryption" && <RotateEncryptionDialog id={dialog.id} />}
         {dialog.type === "roleScript" && <RoleScriptDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "mongoWrite" && <MongoWriteDialog id={dialog.id} payload={dialog.payload} />}
+{dialog.type === "sqlWrite" && <SqlWriteDialog id={dialog.id} payload={dialog.payload} />}
       </DialogContent>
     </Dialog>
   );

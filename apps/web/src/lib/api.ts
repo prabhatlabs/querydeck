@@ -6,7 +6,7 @@ import type {
   SslMode, LogListResponse,
   SchemaRow, TableRow, DescribeTable, PageQuery, PageResult, QueryResult, ExplainResult, SortDir,
   DatabaseRow, CollectionRow, DescribeCollection, FindInput, FindResponse,
-  AggregateInput, AggregateResponse, CountResponse, MongoWriteOp, WriteResult,
+  AggregateInput, AggregateResponse, CountResponse, MongoWriteOp, SqlWriteOp, WriteResult,
   AgentPublic, CreateAgentInput, CreateAgentResponse, EffectivePermissions, AgentPolicy,
   AuthStatus, LoginResponse, MeResponse, ChangePasswordInput,
   EncryptionStatus, RotateEncryptionResponse, HealthResponse, McpHealthResponse,
@@ -116,6 +116,8 @@ export const api = {
   query: sqlQuery,
   sqlRoleScript: (workspace: string, mode: RoleScriptMode, role: string, schema: string) =>
     req<{ script: string }>(`/api/sql/role-script?${qs({ workspace, mode, role, schema })}`),
+  sqlWrite: (b: { workspace: string; op: SqlWriteOp; schema: string; table: string; record?: Record<string, unknown>; set?: Record<string, unknown>; where?: Record<string, unknown> }) =>
+    req<WriteResult>("/api/sql/write", { method: "POST", body: JSON.stringify(b) }),
 
   // log
   log: (limit = 100, actor?: string) => req<LogListResponse>(`/api/log?${qs({ limit, actor })}`),

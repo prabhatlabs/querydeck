@@ -7,6 +7,7 @@ import { useDialogStore } from "../../store/dialog";
 import { exportMongoUrl } from "../../lib/api";
 import { NoData, LimitSelect, ExportMenu } from "@dbhub/ui";
 import { Skeleton } from "@dbhub/ui/components/ui/skeleton";
+import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
 import DocumentCards from "./DocumentCard";
 import { Button } from "@dbhub/ui/components/ui/button";
 import { Input } from "@dbhub/ui/components/ui/input";
@@ -43,6 +44,8 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const docs = data?.documents ?? [];
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  useEffect(() => { setSelected(new Set()); }, [data]);
 
   function refresh() {
     runFind(workspaceId, dbName, collection);
@@ -66,7 +69,15 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   }
 
   function openWrite(op: MongoWriteOp) {
-    open("mongoWrite", { workspaceId, db: dbName, collection, op, onSuccess: refresh });
+    const selectedDocs = [...selected].map((i) => docs[i]).filter(Boolean) as Record<string, unknown>[];
+    let initialFilter: Record<string, unknown> | undefined;
+    if (selectedDocs.length === 1 && selectedDocs[0]?._id !== undefined && (typeof selectedDocs[0]._id === "string" || typeof selectedDocs[0]._id === "number")) {
+      initialFilter = { _id: selectedDocs[0]._id };
+    } else if (selectedDocs.length > 1) {
+      const ids = selectedDocs.map((d) => d._id).filter((v) => typeof v === "string" || typeof v === "number");
+      if (ids.length === selectedDocs.length) initialFilter = { _id: { $in: ids } };
+    }
+    open("mongoWrite", { workspaceId, db: dbName, collection, op, initialFilter, onSuccess: () => { setSelected(new Set()); refresh(); } });
   }
 
   return (
@@ -142,10 +153,23 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           docs.length === 0 ? (
             <NoData message={hasFilter ? "No documents match." : "No documents."} />
           ) : mode === "grid" ? (
-            <DocumentCards docs={docs} />
+            <DocumentCards docs={docs} selected={selected} onToggle={(i, c) => setSelected((prev) => {
+              const next = new Set(prev);
+              if (c) next.add(i); else next.delete(i);
+              return next;
+            })} />
           ) : (
             <div className="space-y-2">
-              {docs.map((d, i) => <pre key={i} className="max-h-64 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>)}
+              {docs.map((d, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={(c) => setSelected((prev) => {
+                    const next = new Set(prev);
+                    if (c === true) next.add(i); else next.delete(i);
+                    return next;
+                  })} />
+                  <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>
+                </div>
+              ))}
             </div>
           )
         )}

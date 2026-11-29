@@ -1,6 +1,6 @@
-import type { MongoWriteOp } from "@dbhub/types";
+import type { MongoWriteOp, SqlWriteOp } from "@dbhub/types";
 
-export const DIALOGS = ["newWorkspace", "editWorkspace", "confirm", "changePassword", "rotateEncryption", "alert", "roleScript", "mongoWrite"] as const;
+export const DIALOGS = ["newWorkspace", "editWorkspace", "confirm", "changePassword", "rotateEncryption", "alert", "roleScript", "mongoWrite", "sqlWrite"] as const;
 
 export type DialogType = (typeof DIALOGS)[number];
 
@@ -24,7 +24,19 @@ export type DialogPayloadMap = {
     db: string;
     collection: string;
     op: MongoWriteOp;
+    initialFilter?: Record<string, unknown>;
     /** Called after a successful write so the caller can refresh find/count. */
+    onSuccess?: () => void;
+  };
+  sqlWrite: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    op: SqlWriteOp;
+    initialWhere?: Record<string, unknown>;
+    initialRecord?: Record<string, unknown>;
+    initialSet?: Record<string, unknown>;
+    /** Called after a successful write so the caller can refresh data. */
     onSuccess?: () => void;
   };
 };

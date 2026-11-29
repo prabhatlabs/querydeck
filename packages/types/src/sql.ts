@@ -1,4 +1,6 @@
 export type ExportFormat = "csv" | "json";
+
+export type SqlWriteOp = "insert" | "update" | "delete";
 export interface SchemaRow { schema_name: string }
 export interface TableRow { table_schema: string; table_name: string; table_type: string }
 

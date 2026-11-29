@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@dbhub/ui/components/ui/button";
+import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
 
 const KEY = "text-doc-key";
 const STRING = "text-doc-string";
@@ -80,11 +81,12 @@ function FieldNode({ name, value }: { name?: string; value: unknown }) {
 }
 
 /** One document: numbered header with expand/collapse + copy-JSON, field tree below. */
-export function DocumentCard({ doc, index }: { doc: Record<string, unknown>; index: number }) {
+export function DocumentCard({ doc, index, selected = false, onSelect }: { doc: Record<string, unknown>; index: number; selected?: boolean; onSelect?: (checked: boolean) => void }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="border border-b-0">
       <div className="flex items-center gap-2 border-b bg-muted/40 px-2 py-1">
+        {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
         <Button
           variant="ghost"
           size="sm"
@@ -113,10 +115,10 @@ export function DocumentCard({ doc, index }: { doc: Record<string, unknown>; ind
 }
 
 /** List of document cards for the current page. */
-export default function DocumentCards({ docs }: { docs: Record<string, unknown>[] }) {
+export default function DocumentCards({ docs, selected, onToggle }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void }) {
   return (
     <div className="space-y-2">
-      {docs.map((d, i) => <DocumentCard key={i} doc={d} index={i} />)}
+      {docs.map((d, i) => <DocumentCard key={i} doc={d} index={i} selected={selected?.has(i)} onSelect={onToggle ? (c) => onToggle(i, c) : undefined} />)}
     </div>
   );
 }

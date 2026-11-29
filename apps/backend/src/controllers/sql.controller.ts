@@ -2,9 +2,9 @@
 // the full pipeline (workspace/engine resolution, policy, limits, logging) for humans
 // and agents alike. Errors are DbhubErrors mapped by app.onError.
 import type { Context } from "hono";
-import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine } from "@dbhub/core";
-import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole } from "@dbhub/sql";
-import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema } from "@dbhub/types/zod";
+import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, DbhubError } from "@dbhub/core";
+import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord } from "@dbhub/sql";
+import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema } from "@dbhub/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -44,6 +44,21 @@ export async function exportDataHandler(c: Context) {
   c.header("Content-Disposition", `attachment; filename="${payload.filename}"`);
   if (payload.truncated) c.header("X-DBHub-Truncated", "true");
   return c.body(payload.body);
+}
+
+export async function sqlWriteHandler(c: Context) {
+  const body = await parseBody(c, SqlWriteSchema);
+  const { workspace, op, schema, table } = body;
+  if (op === "insert") {
+    if (!body.record) throw new DbhubError("record is required for insert", "INVALID_WRITE", 400);
+    return c.json(await insertRecord(db, HUMAN_ACTOR, workspace, { schema, table, record: body.record as Record<string, unknown> }));
+  }
+  if (op === "update") {
+    if (!body.set || !body.where) throw new DbhubError("set and where are required for update", "INVALID_WRITE", 400);
+    return c.json(await updateRecord(db, HUMAN_ACTOR, workspace, { schema, table, set: body.set as Record<string, unknown>, where: body.where as Record<string, unknown> }));
+  }
+  if (!body.where) throw new DbhubError("where is required for delete", "INVALID_WRITE", 400);
+  return c.json(await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }));
 }
 
 // Database-native enforcement helper (spec §10): generates a restricted-role script

@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, RefreshCw, LayoutGrid, List } from "lucide-react";
+import { ChevronDown, ChevronUp, RefreshCw, LayoutGrid, List, PenLine } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useViewModeStore } from "../../store/viewMode";
+import { useDialogStore } from "../../store/dialog";
 import { NoData, LimitSelect, SkeletonTable, ExportMenu } from "@dbhub/ui";
 import { Button } from "@dbhub/ui/components/ui/button";
+import { Checkbox } from "@dbhub/ui/components/ui/checkbox";
 import { Input } from "@dbhub/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dbhub/ui/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dbhub/ui/components/ui/table";
 import { Badge } from "@dbhub/ui/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@dbhub/ui/components/ui/dropdown-menu";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@dbhub/ui/components/ui/pagination";
 import type { SortDir } from "@dbhub/types";
 
@@ -21,10 +24,13 @@ function cellText(v: unknown): string {
 export default function DataViewer({ workspaceId, schema, table, exportUrl, exportJson }: { workspaceId: string; schema: string; table: string; exportUrl: string; exportJson: string }) {
   const { data, setPageParam, fetchData } = useSqlExplorerStore(useShallow((s) => ({ data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
+  const open = useDialogStore((s) => s.open);
   const p = data.params;
   const page = data.page;
   const cols = page?.columns ?? [];
   const rows = page?.rows ?? [];
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  useEffect(() => { setSelected(new Set()); }, [page]);
   const [filterText, setFilterText] = useState(p.filterVal ?? "");
 
   useEffect(() => {
@@ -68,6 +74,27 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
     fetchData(workspaceId, schema, table);
   }
 
+  const selectedRows = [...selected].map((i) => rows[i]).filter(Boolean) as Record<string, unknown>[];
+  function toggleRow(i: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  }
+  function toggleAll(checked: boolean) {
+    if (checked) setSelected(new Set(rows.map((_, i) => i)));
+    else setSelected(new Set());
+  }
+  function openWrite(op: "insert" | "update" | "delete") {
+    const where = selectedRows.length > 0 ? (selectedRows[0] as Record<string, unknown>) : undefined;
+    open("sqlWrite", {
+      workspaceId, schema, table, op,
+      initialWhere: where,
+      onSuccess: () => { setSelected(new Set()); fetchData(workspaceId, schema, table); },
+    });
+  }
+
   if (data.status === "error") return <p className="text-sm text-destructive">{data.error}</p>;
 
   const currPage = page?.page ?? p.page ?? 1;
@@ -80,6 +107,16 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
         <h2 className="text-lg font-bold">{schema}.{table}</h2>
         <Badge variant="secondary">{page?.total ?? 0} rows</Badge>
         <div className="ml-auto flex gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-1"><PenLine className="size-3.5" /> Write</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => openWrite("insert")}>Insert row</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openWrite("update")}>Update rows</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onClick={() => openWrite("delete")}>Delete rows</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <ExportMenu csvUrl={exportUrl} jsonUrl={exportJson} />
         </div>
       </div>
@@ -128,7 +165,10 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
       ) : mode === "list" ? (
         <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-auto">
           {rows.map((row, i) => (
-            <pre key={i} className="max-h-64 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(row, null, 2)}</pre>
+            <div key={i} className="flex items-start gap-2">
+              <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={() => toggleRow(i)} />
+              <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(row, null, 2)}</pre>
+            </div>
           ))}
         </div>
       ) : (
@@ -136,6 +176,9 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
           <Table className="border">
             <TableHeader className="sticky top-0 z-10 bg-muted/50">
               <TableRow>
+                <TableHead className="w-8">
+                  <Checkbox checked={rows.length > 0 && selected.size === rows.length} onCheckedChange={(c) => toggleAll(c === true)} />
+                </TableHead>
                 {cols.map((c) => (
                   <TableHead key={c} className="cursor-pointer" onClick={() => toggleSort(c)}>
                     <span className="inline-flex items-center gap-1">{c}{p.sortBy === c && (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />)}</span>
@@ -146,6 +189,9 @@ export default function DataViewer({ workspaceId, schema, table, exportUrl, expo
             <TableBody>
               {rows.map((row, i) => (
                 <TableRow key={i}>
+                  <TableCell className="w-8">
+                    <Checkbox checked={selected.has(i)} onCheckedChange={() => toggleRow(i)} />
+                  </TableCell>
                   {cols.map((c) => {
                     const v = row[c];
                     return (
