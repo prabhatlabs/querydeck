@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { ArrowUpDown, ChevronDown, ChevronUp, Columns3, Filter, LayoutGrid, List, Plus, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
-import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilters";
+import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilterUtils";
 
 interface TableFiltersProps {
   cols: string[];

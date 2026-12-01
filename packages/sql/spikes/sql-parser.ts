@@ -11,7 +11,7 @@ const CASES = [
   { name: "CTE write hidden", sql: "WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d", expectTypes: ["with", "delete"], expectWrites: true },
   { name: "write in CTE update", sql: "WITH u AS (UPDATE users SET name='x' RETURNING *) SELECT * FROM u", expectTypes: ["with", "update"], expectWrites: true },
   { name: "function call", sql: "SELECT pg_sleep(1)", expectTypes: ["select"], expectWrites: false },
-  { name: "DDL drop", sql: "DROP TABLE users", expectTypes: ["drop"], expectWrites: true, expectTables: ["users"] },
+  { name: "DDL drop", sql: "DROP TABLE users", expectTypes: ["drop table"], expectWrites: true, expectTables: ["users"] },
   { name: "explain", sql: "EXPLAIN SELECT * FROM users", expectTypes: ["explain", "select"], expectWrites: false },
 ] as const;
 

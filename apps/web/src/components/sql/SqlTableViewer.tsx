@@ -14,7 +14,7 @@ import TableDataBody from "./TableDataBody";
 import TableFilters from "./TableFilters";
 import TableStructure from "./TableStructure";
 import TableViewerHeader, { type TableViewerView } from "./TableViewerHeader";
-import { activeFilters, createEmptyFilter, sameFilters } from "./tableFilters";
+import { activeFilters, createEmptyFilter, sameFilters } from "./tableFilterUtils";
 
 interface SqlTableViewerProps {
   workspaceId: string;
