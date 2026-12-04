@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
@@ -7,7 +8,8 @@ import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { NoData, SkeletonRows } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 
 // Explicit guard: FindResponse is a structural subtype of AggregateResponse, so
 // an inferred union would subtype-reduce and `in`-narrowing would lose `total`.
@@ -15,10 +17,26 @@ function isFindResponse(r: FindResponse | AggregateResponse): r is FindResponse 
   return "total" in r;
 }
 
+function cellText(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+/** Mongo documents are schemaless: table columns are the union of top-level keys. */
+function flattenDocuments(docs: Record<string, unknown>[]) {
+  const columns = [...new Set(docs.flatMap((d) => Object.keys(d)))].sort((a, b) => a.localeCompare(b));
+  const rows = docs.map((d) => Object.fromEntries(columns.map((c) => [c, d[c]])));
+  return { columns, rows };
+}
+
 export default function MongoEditor({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"find" | "aggregate">("find");
+  const [view, setView] = useState<"table" | "json">("table");
+  const [sortCol, setSortCol] = useState<string | undefined>(undefined);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [inputError, setInputError] = useState<string | null>(null);
   const { find, aggregate, setFindParam, runFind, runAggregate } = useMongoBrowserStore(useShallow((s) => ({
     find: s.find, aggregate: s.aggregate, setFindParam: s.setFindParam, runFind: s.runFind, runAggregate: s.runAggregate,
@@ -29,6 +47,11 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
   const result = mode === "aggregate" ? aggregate.result : find.result;
   const op = mode === "aggregate" ? aggregate : find;
   const running = op.status === "loading";
+
+  useEffect(() => {
+    setSortCol(undefined);
+    setSortDir("asc");
+  }, [mode, result]);
 
   useEffect(() => {
     let disposed = false;
@@ -86,7 +109,23 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
     }
   }
 
+  function toggleSort(col: string) {
+    if (sortCol !== col) { setSortCol(col); setSortDir("asc"); }
+    else if (sortDir === "asc") setSortDir("desc");
+    else { setSortCol(undefined); setSortDir("asc"); }
+  }
+
   const docCount: number = result === null ? 0 : isFindResponse(result) ? result.total : result.count;
+  const docs = result?.documents ?? [];
+  const { columns, rows } = flattenDocuments(docs);
+  const sortedRows = [...rows].sort((a, b) => {
+    if (!sortCol) return 0;
+    const va = a[sortCol], vb = b[sortCol];
+    const cmp = typeof va === "number" && typeof vb === "number"
+      ? va - vb
+      : cellText(va).localeCompare(cellText(vb));
+    return sortDir === "desc" ? -cmp : cmp;
+  });
 
   return (
     <div>
@@ -111,11 +150,43 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="secondary">{result.duration_ms}ms</Badge>
             <Badge variant="secondary">{docCount} docs</Badge>
+            {columns.length > 0 && <Badge variant="secondary">{columns.length} fields</Badge>}
           </div>
-          {result.documents.length === 0 ? (
+          {docs.length === 0 ? (
             <div className="mt-2"><NoData message="No documents." /></div>
           ) : (
-            <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(result.documents, null, 2)}</pre>
+            <Tabs value={view} onValueChange={(v) => setView(v as "table" | "json")} className="mt-2">
+              <TabsList>
+                <TabsTrigger value="table">Table</TabsTrigger>
+                <TabsTrigger value="json">JSON</TabsTrigger>
+              </TabsList>
+              <TabsContent value="table">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {columns.map((col) => (
+                        <TableHead key={col}>
+                          <Button variant="ghost" size="sm" className="h-auto gap-1 p-0 font-semibold" onClick={() => toggleSort(col)}>
+                            {col}
+                            {sortCol === col && (sortDir === "asc" ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />)}
+                          </Button>
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedRows.map((row, i) => (
+                      <TableRow key={i}>
+                        {columns.map((col) => <TableCell key={col}>{cellText(row[col])}</TableCell>)}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TabsContent>
+              <TabsContent value="json">
+                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(result.documents, null, 2)}</pre>
+              </TabsContent>
+            </Tabs>
           )}
         </div>
       )}

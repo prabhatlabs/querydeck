@@ -113,10 +113,10 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
   );
 }
 
-export function DocumentCard({ doc, index, selected = false, onSelect, onUpdateField }: { doc: Record<string, unknown>; index: number; selected?: boolean; onSelect?: (checked: boolean) => void; onUpdateField?: (path: string, value: unknown) => void }) {
+export function DocumentCard({ doc, index, selected = false, highlighted = false, onSelect, onUpdateField, onHover, onHoverEnd }: { doc: Record<string, unknown>; index: number; selected?: boolean; highlighted?: boolean; onSelect?: (checked: boolean) => void; onUpdateField?: (path: string, value: unknown) => void; onHover?: (element: HTMLElement) => void; onHoverEnd?: () => void }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="border border-b-0">
+    <div className={`border border-b-0 ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => onHover?.(e.currentTarget)} onMouseLeave={onHoverEnd}>
       <div className="flex items-center gap-2 border-b bg-muted/40 px-2 py-1">
         {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
         <Button
@@ -148,7 +148,7 @@ export function DocumentCard({ doc, index, selected = false, onSelect, onUpdateF
   );
 }
 
-export default function DocumentCards({ docs, selected, onToggle, onUpdateField }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (index: number, path: string, value: unknown) => void }) {
+export default function DocumentCards({ docs, selected, highlightedIndex = null, onToggle, onUpdateField, onHover, onHoverEnd }: { docs: Record<string, unknown>[]; selected?: Set<number>; highlightedIndex?: number | null; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (index: number, path: string, value: unknown) => void; onHover?: (index: number, element: HTMLElement) => void; onHoverEnd?: () => void }) {
   return (
     <div className="space-y-2">
       {docs.map((d, i) => (
@@ -157,8 +157,11 @@ export default function DocumentCards({ docs, selected, onToggle, onUpdateField 
           doc={d}
           index={i}
           selected={selected?.has(i)}
+          highlighted={highlightedIndex === i}
           onSelect={onToggle ? (c) => onToggle(i, c) : undefined}
           onUpdateField={onUpdateField ? (path, value) => onUpdateField(i, path, value) : undefined}
+          onHover={onHover ? (element) => onHover(i, element) : undefined}
+          onHoverEnd={onHoverEnd}
         />
       ))}
     </div>

@@ -1,19 +1,32 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight, Network } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, selectedDb = null, selectedCollection = null, onSelect, onDeselect }: { workspaceId: string; selectedDb?: string | null; selectedCollection?: string | null; onSelect: (db: string, collection: string) => void; onDeselect?: () => void }) {
-  const navigate = useNavigate();
   const { databases, fetchDatabases } = useMongoBrowserStore(useShallow((s) => ({ databases: s.databases, fetchDatabases: s.fetchDatabases })));
   const [openDb, setOpenDb] = useState<string | null>(null);
+  const defaultAppliedRef = useRef(false);
+  const prevWorkspaceRef = useRef(workspaceId);
 
   useEffect(() => {
+    if (prevWorkspaceRef.current !== workspaceId) {
+      prevWorkspaceRef.current = workspaceId;
+      defaultAppliedRef.current = false;
+      setOpenDb(null);
+    }
     fetchDatabases(workspaceId);
   }, [workspaceId, fetchDatabases]);
+
+  // Default open the first database once per workspace load, applied only once
+  // so the user can still collapse every section (mirrors the SQL explorer).
+  useEffect(() => {
+    if (defaultAppliedRef.current || openDb !== null || databases.items.length === 0) return;
+    defaultAppliedRef.current = true;
+    setOpenDb(databases.items[0]?.name ?? null);
+  }, [databases.items, openDb]);
 
   // Keep the database that owns the selected collection expanded.
   useEffect(() => {
@@ -26,9 +39,6 @@ export default function MongoExplorer({ workspaceId, selectedDb = null, selected
 
   return (
     <div>
-      <Button variant="outline" size="sm" className="mb-2 w-full gap-1" onClick={() => navigate(`/workspaces/${workspaceId}/schema`)}>
-        <Network className="size-3.5" /> Schema
-      </Button>
       {databases.items.map((d) => (
         <DbNode key={d.name} workspaceId={workspaceId} dbName={d.name} open={openDb === d.name}
           selectedDb={selectedDb} selectedCollection={selectedCollection}
