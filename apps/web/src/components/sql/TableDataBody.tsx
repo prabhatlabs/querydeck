@@ -76,7 +76,7 @@ export default function TableDataBody({
 
   return (
     <>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-4 mt-2">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-2 mt-2">
         <div className="min-h-0 min-w-0 flex-1 border overflow-auto [&_[data-slot=table-container]]:overflow-visible">
           <Table className="w-fit border-b">
             <TableHeader className="sticky top-0 z-10 bg-card">
@@ -97,8 +97,8 @@ export default function TableDataBody({
                     </div>
                   </TableHead>
                 ))}
-                <TableHead className="min-w-7.5">
-                  <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={openAddColumn}><Plus className="size-3.5" /></Button>
+                <TableHead className="flex items-center justify-center w-full">
+                  <Button variant="ghost" size="icon-xs" className="p-0" onClick={openAddColumn}><Plus className="size-3.5" /></Button>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -147,7 +147,7 @@ export default function TableDataBody({
                       </TableCell>
                     );
                   })}
-                  <TableCell className="w-10" />
+                  <TableCell className="" />
                 </TableRow>
               ))
             )}
@@ -155,34 +155,23 @@ export default function TableDataBody({
           </Table>
         </div>
         {expandedIndex !== null && (
-          expandedIndex === -1 ? (
-            <div className="w-100 shrink-0 min-h-0 border bg-background p-4 overflow-x-hidden overflow-y-auto">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold">Row details</h3>
-                <Button variant="ghost" size="sm" onClick={() => setExpandedIndex(null)}>Close</Button>
-              </div>
-              <div className="mt-4 flex items-center justify-center">
-                <p className="text-sm text-muted-foreground">No record selected.</p>
-              </div>
-            </div>
-          ) : (
-            <DetailPanel
-              cols={cols}
-              colType={colType}
-              detailView={detailView}
-              setDetailView={setDetailView}
-              detailJson={detailJson}
-              setDetailJson={setDetailJson}
-              detailFields={detailFields}
-              setDetailFields={setDetailFields}
-              detailPending={detailPending}
-              onClose={() => setExpandedIndex(null)}
-              onSaveJson={saveDetailJson}
-              onSaveForm={saveDetailForm}
-              labelClassName="text-xs"
-              jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={detailJson} onChange={setDetailJson} />}
-            />
-          )
+          <DetailPanel
+            hasSelection={expandedIndex !== -1}
+            cols={cols}
+            colType={colType}
+            detailView={detailView}
+            setDetailView={setDetailView}
+            detailJson={detailJson}
+            setDetailJson={setDetailJson}
+            detailFields={detailFields}
+            setDetailFields={setDetailFields}
+            detailPending={detailPending}
+            onClose={() => setExpandedIndex(null)}
+            onSaveJson={saveDetailJson}
+            onSaveForm={saveDetailForm}
+            labelClassName="text-xs"
+            jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={detailJson} onChange={setDetailJson} />}
+          />
         )}
       </div>
       {expandButton}

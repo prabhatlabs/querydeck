@@ -1,17 +1,17 @@
-import { useEffect } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { ErrorState, LoadingState, Page } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { MoreHorizontal, Network } from "lucide-react";
+import { useEffect } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
 import MongoExplorer from "../components/mongo/MongoExplorer";
 import SqlExplorer from "../components/sql/SqlExplorer";
-import { useDialogStore } from "../store/dialog";
-import { useWorkspacesStore } from "../store/workspaces";
-import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useWorkspaceActions } from "../hooks/use-workspace-actions";
+import { useDialogStore } from "../store/dialog";
+import { useMongoBrowserStore } from "../store/mongoBrowser";
+import { useWorkspacesStore } from "../store/workspaces";
 
 export default function WorkspacePage() {
   const { id } = useParams<{ id: string }>();
@@ -72,38 +72,14 @@ export default function WorkspacePage() {
 
 
   return (
-    <div className="theme-surface flex h-full overflow-hidden text-foreground">
-      <aside className="w-64 h-full shrink-0 overflow-y-auto border-r p-2">
-        <div className="mb-2 px-2">
-          <div className="flex items-center gap-1">
-            <p className="font-medium">{ws.name}</p>
+    <div className="theme-surface flex h-full text-foreground">
+      <aside className="w-64 shrink-0 border-r">
+        <div className="flex flex-col gap-1 border-b p-2">
+          <div className="flex items-center gap-1 w-full">
+            <h2 className="font-semibold">{ws.name}</h2>
             <EngineBadge engine={ws.engine} />
           </div>
-        </div>
-        <div className="overflow-auto">
-          {isPg ? (
-            <SqlExplorer
-              workspaceId={ws.id}
-              selectedSchema={selectedSchema}
-              selectedTable={selectedTable}
-              onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
-              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
-            />
-          ) : (
-            <MongoExplorer
-              workspaceId={ws.id}
-              selectedDb={selectedDb}
-              selectedCollection={selectedCollection}
-              onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
-              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
-            />
-          )}
-        </div>
-      </aside>
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
-          <h2 className="font-semibold">{ws.name}</h2>
-          <div className="flex gap-2 items-center ml-auto">
+          <div className="flex gap-2 items-center">
             <Button variant={isSchema ? "default" : "outline"} size="sm" className="" onClick={() => nav(isSchema ? backPath : schemaPath)}>
               <Network className="size-3.5" /> Schema
             </Button>
@@ -124,7 +100,30 @@ export default function WorkspacePage() {
             </DropdownMenu>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
+
+        <div className="overflow-hidden h-full">
+          {isPg ? (
+            <SqlExplorer
+              workspaceId={ws.id}
+              selectedSchema={selectedSchema}
+              selectedTable={selectedTable}
+              onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
+              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+            />
+          ) : (
+            <MongoExplorer
+              workspaceId={ws.id}
+              selectedDb={selectedDb}
+              selectedCollection={selectedCollection}
+              onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
+              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+            />
+          )}
+        </div>
+      </aside>
+
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
           <Outlet context={{ workspace: ws }} />
         </div>
       </main>

@@ -9,7 +9,7 @@ export function SchemaPage() {
   const { schema, db } = useParams<{ schema?: string; db?: string }>();
   const isPg = workspace.engine === "postgres";
   return (
-    <div className="h-[calc(100vh-8rem)] w-full">
+    <div className="h-full w-full">
       <SchemaCanvas workspaceId={workspace.id} engine={isPg ? "postgres" : "mongodb"} schema={schema ?? null} db={db ?? null} />
     </div>
   );

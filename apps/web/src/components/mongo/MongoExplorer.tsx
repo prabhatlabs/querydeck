@@ -38,7 +38,7 @@ export default function MongoExplorer({ workspaceId, selectedDb = null, selected
   if (!databases.items.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
 
   return (
-    <div>
+    <div className="overflow-y-auto h-full">
       {databases.items.map((d) => (
         <DbNode key={d.name} workspaceId={workspaceId} dbName={d.name} open={openDb === d.name}
           selectedDb={selectedDb} selectedCollection={selectedCollection}

@@ -41,7 +41,7 @@ export default function SqlExplorer({ workspaceId, selectedSchema = null, select
   if (!schemas.items.length) return <p className="p-3 text-sm text-muted-foreground">No schemas. Check the connection URI.</p>;
 
   return (
-    <div>
+    <div className="h-full overflow-y-auto">
       {schemas.items.map((s) => (
         <SchemaNode key={s.schema_name} workspaceId={workspaceId} schema={s.schema_name} open={openSchema === s.schema_name}
           selectedSchema={selectedSchema} selectedTable={selectedTable}

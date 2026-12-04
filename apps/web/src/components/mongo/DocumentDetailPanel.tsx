@@ -59,7 +59,7 @@ function formUpdate(doc: Record<string, unknown>, fields: Record<string, string>
 }
 
 export default function DocumentDetailPanel({ doc, onClose, onSave }: {
-  doc: Record<string, unknown>;
+  doc: Record<string, unknown> | null;
   onClose: () => void;
   onSave: (update: MongoDocumentUpdate) => Promise<void>;
 }) {
@@ -70,6 +70,12 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!doc) {
+      setJson("");
+      setFields({});
+      setError(null);
+      return;
+    }
     setJson(JSON.stringify(doc, null, 2));
     const next: Record<string, string> = {};
     for (const [key, value] of Object.entries(doc)) next[key] = fieldText(value);
@@ -85,6 +91,7 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
   }
 
   async function saveJson() {
+    if (!doc) return;
     setError(null);
     try {
       await commit(jsonUpdate(doc, json));
@@ -96,6 +103,7 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
   }
 
   async function saveForm() {
+    if (!doc) return;
     setError(null);
     try {
       await commit(formUpdate(doc, fields));
@@ -108,7 +116,8 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
 
   return (
     <DetailPanel
-      cols={Object.keys(doc).filter((key) => key !== "_id")}
+      hasSelection={doc !== null}
+      cols={doc ? Object.keys(doc).filter((key) => key !== "_id") : []}
       colType={() => ""}
       detailView={view}
       setDetailView={setView}
@@ -121,8 +130,9 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
       onSaveJson={saveJson}
       onSaveForm={saveForm}
       title="Document details"
-      description="The _id field cannot be changed."
+      description={doc ? "The _id field cannot be changed." : undefined}
       emptyMessage="No editable fields."
+      noSelectionMessage="No document selected."
       error={error}
       jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={json} onChange={setJson} />}
     />

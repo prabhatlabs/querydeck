@@ -285,8 +285,8 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           <Checkbox checked={allSelected} onCheckedChange={(c) => toggleAll(c === true)} aria-label="Select all documents" />
           <span className="text-xs text-muted-foreground">Select all</span>
         </div>
-        <div className="flex min-h-0 min-w-0 flex-1 gap-4">
-          <div className="mt-2 min-h-0 min-w-0 flex-1 overflow-auto">
+        <div className="mt-2 flex min-h-0 min-w-0 flex-1 gap-2">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             {find.status === "loading" ? (
               <div className="space-y-3">
                 <Skeleton className="h-24 w-full" />
@@ -326,19 +326,11 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
             )}
           </div>
           {detailIndex !== null && (
-            detailIndex === -1 ? (
-              <div className="mt-2 w-100 shrink-0 min-h-0 border bg-background p-4 overflow-x-hidden overflow-y-auto">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold">Document details</h3>
-                  <Button variant="ghost" size="sm" onClick={() => setDetailIndex(null)}>Close</Button>
-                </div>
-                <div className="mt-4 flex items-center justify-center">
-                  <p className="text-sm text-muted-foreground">No document selected.</p>
-                </div>
-              </div>
-            ) : (
-              <DocumentDetailPanel doc={docs[detailIndex]} onClose={() => setDetailIndex(null)} onSave={saveDetail} />
-            )
+            <DocumentDetailPanel
+              doc={detailIndex >= 0 ? docs[detailIndex] ?? null : null}
+              onClose={() => setDetailIndex(null)}
+              onSave={saveDetail}
+            />
           )}
         </div>
         {expandButton}

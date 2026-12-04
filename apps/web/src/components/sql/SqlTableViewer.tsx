@@ -1,16 +1,16 @@
 // SQL table workspace: Data (filter builder + grid/list) and Structure (columns,
 // constraints, indexes). State and data fetching live here; each visual section
 // is a focused component in this folder.
+import type { TableFilter } from "@querydeck/types";
+import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import type { TableFilter } from "@querydeck/types";
 import { api } from "../../lib/api";
 import { deepEqual } from "../../lib/valueUtils";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useViewModeStore } from "../../store/viewMode";
-import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
 import TableFilters from "./TableFilters";
 import TableStructure from "./TableStructure";
@@ -317,8 +317,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   const pageCount = page?.pageCount ?? 1;
 
   return (
-    <div className="relative flex h-full">
-      <Tabs value={view} onValueChange={(v) => setView(v as TableViewerView)} className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden">
+      <Tabs value={view} onValueChange={(v) => setView(v as TableViewerView)} className="relative flex min-h-0 h-full min-w-0 flex-1 flex-col gap-0 overflow-x-hidden">
         <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
           <TableViewerHeader
             schema={schema}
@@ -405,6 +404,5 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
           />
         </TabsContent>
       </Tabs>
-    </div>
   );
 }
