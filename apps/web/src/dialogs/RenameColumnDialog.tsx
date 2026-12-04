@@ -17,7 +17,7 @@ export function RenameColumnDialog({ id, payload }: { id: string; payload: Dialo
 
   const submit = async () => {
     setError(null);
-    if (!to.trim() || to === from) { setError("New name required and different."); return; }
+    if (!to.trim() || to.trim() === from) { setError("New name required and different."); return; }
     setPending(true);
     try {
       await api.sqlRenameColumn({ workspace: workspaceId, schema, table, from, to: to.trim() });

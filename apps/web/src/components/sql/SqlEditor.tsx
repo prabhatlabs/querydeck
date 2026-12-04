@@ -178,6 +178,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   toggleAll={toggleAll}
                   editing={null}
                   setEditing={() => {}}
+                  onBeginEdit={() => {}}
                   editValue=""
                   setEditValue={() => {}}
                   saveCell={async () => {}}

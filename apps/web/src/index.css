@@ -39,6 +39,11 @@
   --color-background: var(--background);
   --color-engine-postgres: var(--engine-postgres);
   --color-engine-mongo: var(--engine-mongo);
+  --color-moss-0: var(--moss-0);
+  --color-moss-1: var(--moss-1);
+  --color-moss-2: var(--moss-2);
+  --color-moss-3: var(--moss-3);
+  --color-moss-4: var(--moss-4);
   --color-status-ok: var(--status-ok);
   --color-status-connecting: var(--status-connecting);
   --color-status-down: var(--status-down);
@@ -57,86 +62,108 @@
 }
 
 :root {
-  --background: oklch(0.987 0.010 96);
-  --foreground: oklch(0.357 0.058 150.4);
-  --card: oklch(0.984 0.012 96.4);
-  --card-foreground: oklch(0.357 0.058 150.4);
-  --popover: oklch(0.984 0.012 96.4);
-  --popover-foreground: oklch(0.357 0.058 150.4);
-  --primary: oklch(0.357 0.058 150.4);
-  --primary-foreground: oklch(0.963 0.022 95.3);
-  --secondary: oklch(0.947 0.037 115.3);
-  --secondary-foreground: oklch(0.357 0.058 150.4);
-  --muted: oklch(0.944 0.021 98.1);
-  --muted-foreground: oklch(0.518 0.039 129.3);
-  --accent: oklch(0.897 0.118 113.8);
-  --accent-foreground: oklch(0.357 0.058 150.4);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
+  /* Moss engraving ramp — shared by both modes; dark reverses the order. */
+  --moss-0: oklch(0.908 0.022 118.3);
+  --moss-1: oklch(0.759 0.042 133.8);
+  --moss-2: oklch(0.578 0.061 79.6);
+  --moss-3: oklch(0.298 0.032 149.9);
+  --moss-4: oklch(0.153 0.009 153.0);
+
+  --engraving-ink: color-mix(in oklch, var(--moss-4) 6%, transparent);
+  --engraving-wash-from: var(--moss-0);
+  --engraving-wash-to: color-mix(in oklch, var(--moss-0) 88%, var(--moss-4));
+
+  --background: var(--moss-0);
+  --foreground: var(--moss-4);
+  --card: color-mix(in oklch, var(--moss-0) 92%, var(--moss-1));
+  --card-foreground: var(--moss-4);
+  --popover: color-mix(in oklch, var(--moss-0) 92%, var(--moss-1));
+  --popover-foreground: var(--moss-4);
+  --primary: var(--moss-3);
+  --primary-foreground: var(--moss-0);
+  --secondary: var(--moss-1);
+  --secondary-foreground: var(--moss-4);
+  --muted: color-mix(in oklch, var(--moss-0) 85%, var(--moss-1));
+  --muted-foreground: var(--moss-3);
+  --accent: color-mix(in oklch, var(--moss-1) 40%, var(--moss-2));
+  --accent-foreground: var(--moss-4);
+  --destructive: oklch(0.56 0.19 27);
+  --destructive-foreground: var(--moss-0);
   --overlay: oklch(0 0 0 / 0.1);
-  --border: oklch(0.889 0.026 99.6);
-  --input: oklch(0.889 0.026 99.6);
-  --ring: oklch(0.598 0.112 137.2);
+  --border: color-mix(in oklch, var(--moss-1) 70%, var(--moss-0));
+  --input: color-mix(in oklch, var(--moss-1) 80%, var(--moss-0));
+  --ring: var(--moss-2);
   --radius: 0.625rem;
-  --sidebar: oklch(0.950 0.020 97.5);
-  --sidebar-foreground: oklch(0.357 0.058 150.4);
-  --sidebar-primary: oklch(0.357 0.058 150.4);
-  --sidebar-primary-foreground: oklch(0.963 0.022 95.3);
-  --sidebar-accent: oklch(0.897 0.118 113.8);
-  --sidebar-accent-foreground: oklch(0.357 0.058 150.4);
-  --sidebar-border: oklch(0.889 0.026 99.6);
-  --sidebar-ring: oklch(0.598 0.112 137.2);
-  --engine-postgres: oklch(0.55 0.22 250);
-  --engine-mongo: oklch(0.55 0.18 150);
-  --status-ok: oklch(0.62 0.19 145);
-  --status-connecting: oklch(0.78 0.16 85);
-  --status-down: oklch(0.6 0.22 25);
-  --doc-key: oklch(0.45 0.13 275);
-  --doc-string: oklch(0.45 0.09 150);
-  --doc-number: oklch(0.45 0.12 250);
-  --doc-boolean: oklch(0.5 0.15 320);
-  --doc-null: oklch(0.55 0.013 58.071);
+  --sidebar: var(--moss-1);
+  --sidebar-foreground: var(--moss-4);
+  --sidebar-primary: var(--moss-3);
+  --sidebar-primary-foreground: var(--moss-0);
+  --sidebar-accent: color-mix(in oklch, var(--moss-1) 60%, var(--moss-2));
+  --sidebar-accent-foreground: var(--moss-4);
+  --sidebar-border: color-mix(in oklch, var(--moss-1) 70%, var(--moss-0));
+  --sidebar-ring: var(--moss-2);
+  --engine-postgres: oklch(0.55 0.15 235);
+  --engine-mongo: oklch(0.56 0.11 145);
+  --status-ok: oklch(0.58 0.12 148);
+  --status-connecting: oklch(0.68 0.11 95);
+  --status-down: oklch(0.56 0.18 28);
+  --doc-key: oklch(0.47 0.11 295);
+  --doc-string: oklch(0.48 0.09 145);
+  --doc-number: oklch(0.48 0.11 240);
+  --doc-boolean: oklch(0.52 0.10 85);
+  --doc-null: oklch(0.50 0.02 120);
 }
 
 .dark {
-  --background: oklch(0.159 0 0);
-  --foreground: oklch(0.974 0.016 58.6);
-  --card: oklch(0.183 0.019 24.9);
-  --card-foreground: oklch(0.974 0.016 58.6);
-  --popover: oklch(0.183 0.019 24.9);
-  --popover-foreground: oklch(0.974 0.016 58.6);
-  --primary: oklch(0.821 0.149 72.1);
-  --primary-foreground: oklch(0.159 0 0);
-  --secondary: oklch(0.218 0.040 20.8);
-  --secondary-foreground: oklch(0.974 0.016 58.6);
-  --muted: oklch(0.208 0.030 19.9);
-  --muted-foreground: oklch(0.756 0.042 35.2);
-  --accent: oklch(0.234 0.075 25.1);
-  --accent-foreground: oklch(0.821 0.149 72.1);
-  --destructive: oklch(0.657 0.231 32.5);
-  --destructive-foreground: oklch(0.159 0 0);
+  /* Same ramp, reversed: darkest surface to lightest text. */
+  --engraving-ink: color-mix(in oklch, var(--moss-0) 6%, transparent);
+  --engraving-wash-from: var(--moss-4);
+  --engraving-wash-to: color-mix(in oklch, var(--moss-4) 88%, var(--moss-0));
+
+  --background: var(--moss-4);
+  --foreground: var(--moss-0);
+  --card: var(--moss-3);
+  --card-foreground: var(--moss-0);
+  --popover: var(--moss-3);
+  --popover-foreground: var(--moss-0);
+  --primary: var(--moss-1);
+  --primary-foreground: var(--moss-4);
+  --secondary: var(--moss-3);
+  --secondary-foreground: var(--moss-0);
+  --muted: var(--moss-3);
+  --muted-foreground: var(--moss-1);
+  --accent: color-mix(in oklch, var(--moss-2) 55%, var(--moss-3));
+  --accent-foreground: var(--moss-0);
+  --destructive: oklch(0.68 0.18 27);
+  --destructive-foreground: var(--moss-4);
   --overlay: oklch(0 0 0 / 0.1);
-  --border: oklch(0.275 0.040 29.7);
-  --input: oklch(0.324 0.049 31.4);
-  --ring: oklch(0.821 0.149 72.1);
-  --sidebar: oklch(0.183 0.019 24.9);
-  --sidebar-foreground: oklch(0.974 0.016 58.6);
-  --sidebar-primary: oklch(0.821 0.149 72.1);
-  --sidebar-primary-foreground: oklch(0.159 0 0);
-  --sidebar-accent: oklch(0.234 0.075 25.1);
-  --sidebar-accent-foreground: oklch(0.821 0.149 72.1);
-  --sidebar-border: oklch(0.275 0.040 29.7);
-  --sidebar-ring: oklch(0.821 0.149 72.1);
-  --engine-postgres: oklch(0.72 0.18 250);
-  --engine-mongo: oklch(0.72 0.16 150);
-  --status-ok: oklch(0.7 0.19 145);
-  --status-connecting: oklch(0.82 0.16 85);
-  --status-down: oklch(0.7 0.2 25);
-  --doc-key: oklch(0.75 0.11 275);
-  --doc-string: oklch(0.72 0.11 150);
-  --doc-number: oklch(0.72 0.12 250);
-  --doc-boolean: oklch(0.72 0.13 320);
-  --doc-null: oklch(0.709 0.01 56.259);
+  --border: var(--moss-3);
+  --input: color-mix(in oklch, var(--moss-3) 70%, var(--moss-2));
+  --ring: var(--moss-1);
+  --sidebar: var(--moss-3);
+  --sidebar-foreground: var(--moss-0);
+  --sidebar-primary: var(--moss-1);
+  --sidebar-primary-foreground: var(--moss-4);
+  --sidebar-accent: color-mix(in oklch, var(--moss-2) 40%, var(--moss-3));
+  --sidebar-accent-foreground: var(--moss-0);
+  --sidebar-border: var(--moss-3);
+  --sidebar-ring: var(--moss-1);
+  --engine-postgres: oklch(0.74 0.13 235);
+  --engine-mongo: oklch(0.74 0.11 145);
+  --status-ok: oklch(0.73 0.12 148);
+  --status-connecting: oklch(0.79 0.11 95);
+  --status-down: oklch(0.71 0.16 28);
+  --doc-key: oklch(0.76 0.10 295);
+  --doc-string: oklch(0.74 0.10 145);
+  --doc-number: oklch(0.74 0.11 240);
+  --doc-boolean: oklch(0.78 0.10 85);
+  --doc-null: oklch(0.72 0.02 120);
+}
+
+@utility engraving {
+  background-image:
+    repeating-linear-gradient(135deg, var(--engraving-ink) 0 1px, transparent 1px 9px),
+    linear-gradient(180deg, var(--engraving-wash-from), var(--engraving-wash-to));
 }
 
 @layer base {

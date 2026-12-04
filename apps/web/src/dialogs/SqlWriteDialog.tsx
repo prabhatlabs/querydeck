@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
+import { deepEqual } from "../lib/valueUtils";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -113,6 +114,16 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
         }
       }
     }
+    if (op === "insert" && Object.keys(body.record ?? {}).length === 0) {
+      setError("Record must have at least one field."); return;
+    }
+    const unchanged = op === "insert"
+      ? false
+      : op === "update"
+        ? deepEqual(body.set, payload.initialSet) && deepEqual(body.where, payload.initialWhere)
+        : deepEqual(body.where, payload.initialWhere);
+    if (unchanged) { close(id); return; }
+
     setPending(true);
     try {
       const res = await api.sqlWrite({ workspace: workspaceId, op, schema, table, ...body });

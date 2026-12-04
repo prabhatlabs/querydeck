@@ -27,6 +27,7 @@ interface TableDataBodyProps {
   toggleAll: (checked: boolean) => void;
   editing: { rowIndex: number; col: string } | null;
   setEditing: (v: { rowIndex: number; col: string } | null) => void;
+  onBeginEdit: (rowIndex: number, col: string, text: string) => void;
   editValue: string;
   setEditValue: (v: string) => void;
   saveCell: (rowIndex: number, col: string) => Promise<void>;
@@ -50,7 +51,7 @@ interface TableDataBodyProps {
 
 export default function TableDataBody({
   data, mode, cols, rows, displayRows, selected, toggleRow, toggleAll,
-  editing, setEditing, editValue, setEditValue, saveCell, colType,
+  editing, setEditing, onBeginEdit, editValue, setEditValue, saveCell, colType,
   expandedIndex, setExpandedIndex, openRenameColumn, openAddColumn, p, toggleSort,
   detailView, setDetailView, detailJson, setDetailJson, detailFields, setDetailFields, detailPending, saveDetailJson, saveDetailForm,
 }: TableDataBodyProps) {
@@ -156,7 +157,7 @@ export default function TableDataBody({
                             <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" onClick={() => setEditing(null)}><X className="size-3.5" /></Button>
                           </div>
                         ) : (
-                          <span className="cursor-text" onClick={() => { setEditing({ rowIndex: originalIndex, col: c }); setEditValue(v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v))); }}>
+                          <span className="cursor-text" onClick={() => onBeginEdit(originalIndex, c, v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v)))}>
                             {v === null || v === undefined ? <span className="text-muted-foreground">NULL</span> : cellText(v).slice(0, 200)}
                           </span>
                         )}

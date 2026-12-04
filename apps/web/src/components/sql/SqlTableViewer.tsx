@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import type { TableFilter } from "@querydeck/types";
 import { api } from "../../lib/api";
+import { deepEqual } from "../../lib/valueUtils";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useViewModeStore } from "../../store/viewMode";
@@ -25,8 +26,8 @@ interface SqlTableViewerProps {
 }
 
 export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, exportJson }: SqlTableViewerProps) {
-  const { data, setPageParam, fetchData, describe, fetchDescribe } = useSqlExplorerStore(useShallow((s) => ({
-    data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData, describe: s.describe, fetchDescribe: s.fetchDescribe,
+  const { data, setPageParam, fetchData, patchRow, describe, fetchDescribe } = useSqlExplorerStore(useShallow((s) => ({
+    data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData, patchRow: s.patchRow, describe: s.describe, fetchDescribe: s.fetchDescribe,
   })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
@@ -38,6 +39,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<{ rowIndex: number; col: string } | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [editOriginal, setEditOriginal] = useState("");
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [detailView, setDetailView] = useState<"json" | "form">("form");
   const [detailJson, setDetailJson] = useState("");
@@ -143,16 +145,28 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     return t;
   }
 
+  function beginEdit(rowIndex: number, col: string, text: string) {
+    setEditing({ rowIndex, col });
+    setEditValue(text);
+    setEditOriginal(text);
+  }
+
   async function saveCell(rowIndex: number, col: string) {
     const row = rows[rowIndex];
+    if (!row) return;
+    const value = coerceValue(editValue, colType(col));
+    // Untouched editor (or a semantically equal retype) must not hit the API.
+    if (editValue === editOriginal || deepEqual(value, row[col])) {
+      setEditing(null);
+      return;
+    }
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
     const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
-    const value = coerceValue(editValue, colType(col));
     try {
       await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: { [col]: value }, where });
       toast.success("Updated");
+      patchRow(rowIndex, { [col]: value });
       setEditing(null);
-      fetchData(workspaceId, schema, table);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Update failed");
     }
@@ -194,14 +208,12 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       return next;
     });
   }
-  function moveColumn(col: string, dir: -1 | 1) {
+  function reorderColumn(from: number, to: number) {
     setColumnOrder((prev) => {
-      const idx = prev.indexOf(col);
-      if (idx < 0) return prev;
-      const newIdx = idx + dir;
-      if (newIdx < 0 || newIdx >= prev.length) return prev;
+      if (from === to || from < 0 || from >= prev.length || to < 0 || to >= prev.length) return prev;
       const next = [...prev];
-      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
       return next;
     });
   }
@@ -259,16 +271,22 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   async function saveDetailJson() {
     if (expandedIndex === null || expandedIndex < 0) return;
     const row = rows[expandedIndex];
+    if (!row) return;
     let parsed: Record<string, unknown>;
     try { parsed = JSON.parse(detailJson); } catch { toast.error("Invalid JSON"); return; }
+    const changed: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!deepEqual(value, row[key])) changed[key] = value;
+    }
+    if (Object.keys(changed).length === 0) { setExpandedIndex(null); return; }
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
     const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
     setDetailPending(true);
     try {
-      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: parsed, where });
+      await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: changed, where });
       toast.success("Updated");
+      patchRow(expandedIndex, changed);
       setExpandedIndex(null);
-      fetchData(workspaceId, schema, table);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
     finally { setDetailPending(false); }
   }
@@ -276,19 +294,21 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   async function saveDetailForm() {
     if (expandedIndex === null || expandedIndex < 0) return;
     const row = rows[expandedIndex];
+    if (!row) return;
     const setObj: Record<string, unknown> = {};
     for (const c of cols) {
       const v = coerceValue(detailFields[c] ?? "", colType(c));
-      if (v !== undefined) setObj[c] = v;
+      if (v !== undefined && !deepEqual(v, row[c])) setObj[c] = v;
     }
+    if (Object.keys(setObj).length === 0) { setExpandedIndex(null); return; }
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
     const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
     setDetailPending(true);
     try {
       await api.sqlWrite({ workspace: workspaceId, op: "update", schema, table, set: setObj, where });
       toast.success("Updated");
+      patchRow(expandedIndex, setObj);
       setExpandedIndex(null);
-      fetchData(workspaceId, schema, table);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
     finally { setDetailPending(false); }
   }
@@ -330,7 +350,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
               columnOrder={columnOrder}
               hiddenCols={hiddenCols}
               onToggleColumn={toggleColumn}
-              onMoveColumn={moveColumn}
+              onReorderColumn={reorderColumn}
               onSort={handleSort}
               onClearSort={clearSort}
             />
@@ -351,6 +371,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
               toggleAll={toggleAll}
               editing={editing}
               setEditing={setEditing}
+              onBeginEdit={beginEdit}
               editValue={editValue}
               setEditValue={setEditValue}
               saveCell={saveCell}

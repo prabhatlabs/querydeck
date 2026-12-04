@@ -25,6 +25,7 @@ export type DialogPayloadMap = {
     collection: string;
     op: MongoWriteOp;
     initialFilter?: Record<string, unknown>;
+    initialUpdate?: Record<string, unknown>;
     /** Called after a successful write so the caller can refresh find/count. */
     onSuccess?: () => void;
   };

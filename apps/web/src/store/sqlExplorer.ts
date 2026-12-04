@@ -23,6 +23,7 @@ type SqlExplorerState = {
   fetchDescribe: (w: string, schema: string, table: string) => Promise<void>;
   fetchData: (w: string, schema: string, table: string) => Promise<void>;
   setPageParam: (patch: Partial<PageQuery>) => void;
+  patchRow: (index: number, patch: Record<string, unknown>) => void;
   abortData: () => void;
   runQuery: (w: string, sql: string, explain?: boolean) => Promise<void>;
   clear: () => void;
@@ -108,6 +109,16 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   setPageParam: (patch) => set({ data: { ...get().data, params: { ...get().data.params, ...patch } } }),
+
+  // Optimistic single-row patch: no request, no loading flicker. Totals and
+  // params stay as-is; displayRows is derived from rows so sorting stays valid.
+  patchRow: (index, patch) => {
+    const page = get().data.page;
+    if (!page || index < 0 || index >= page.rows.length) return;
+    const rows = [...page.rows];
+    rows[index] = { ...rows[index], ...patch };
+    set({ data: { ...get().data, page: { ...page, rows } } });
+  },
 
   abortData: () => abortInFlightData(),
 

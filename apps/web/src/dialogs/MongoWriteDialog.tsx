@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useDialogStore } from "../store/dialog";
+import { deepEqual } from "../lib/valueUtils";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Label } from "@querydeck/ui/components/ui/label";
@@ -25,6 +26,14 @@ function parseJsonObject(text: string, label: string): { ok: true; value: Record
   }
 }
 
+function isEmptyUpdate(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return true;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0) return true;
+  // The default editor is { "$set": { ... } }; an empty operator body changes nothing.
+  return entries.every(([, v]) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v as Record<string, unknown>).length === 0);
+}
+
 export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogPayloadMap["mongoWrite"] }) {
   const close = useDialogStore((s) => s.close);
   const write = useMongoBrowserStore((s) => s.write);
@@ -38,9 +47,11 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
   const submit = async () => {
     setError(null);
     let body: { filter?: Record<string, unknown>; document?: unknown; update?: unknown };
+    let unchanged = false;
     if (op === "insert") {
       const doc = parseJsonObject(documentText, "Document");
       if (!doc.ok) { setError(doc.error); return; }
+      if (Object.keys(doc.value).length === 0) { setError("Document must have at least one field."); return; }
       body = { document: doc.value };
     } else {
       const filter = parseJsonObject(filterText, "Filter");
@@ -52,11 +63,19 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
       if (op === "update") {
         const update = parseJsonObject(updateText, "Update");
         if (!update.ok) { setError(update.error); return; }
+        unchanged = deepEqual(filter.value, payload.initialFilter) && (
+          payload.initialUpdate
+            ? deepEqual(update.value, payload.initialUpdate)
+            : isEmptyUpdate(update.value)
+        );
         body = { filter: filter.value, update: update.value };
       } else {
+        unchanged = deepEqual(filter.value, payload.initialFilter);
         body = { filter: filter.value };
       }
     }
+    if (unchanged) { close(id); return; }
+
     setPending(true);
     try {
       const res = await write(workspaceId, op, db, collection, body);

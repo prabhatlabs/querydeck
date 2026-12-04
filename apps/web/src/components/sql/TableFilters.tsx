@@ -7,8 +7,8 @@ import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
-import { ArrowUpDown, ChevronDown, ChevronUp, Columns3, Filter, LayoutGrid, List, Plus, RefreshCw, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpDown, ChevronDown, ChevronUp, Columns3, Filter, GripVertical, LayoutGrid, List, Plus, RefreshCw, X } from "lucide-react";
+import { useRef, useState } from "react";
 import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
 import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilterUtils";
 
@@ -31,7 +31,7 @@ interface TableFiltersProps {
   columnOrder: string[];
   hiddenCols: Set<string>;
   onToggleColumn: (col: string) => void;
-  onMoveColumn: (col: string, dir: -1 | 1) => void;
+  onReorderColumn: (from: number, to: number) => void;
   onSort: (col: string) => void;
   onClearSort: () => void;
 }
@@ -39,9 +39,13 @@ interface TableFiltersProps {
 export default function TableFilters({
   cols, filters, onAddFilter, onRemoveFilter, onUpdateFilter, onClearFilters,
   mode, setMode, pageSize, setLimit, currPage, pageCount, goPage, onRefresh,
-  p, columnOrder, hiddenCols, onToggleColumn, onMoveColumn, onSort, onClearSort,
+  p, columnOrder, hiddenCols, onToggleColumn, onReorderColumn, onSort, onClearSort,
 }: TableFiltersProps) {
   const [open, setOpen] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const draggingRef = useRef(false);
   const activeCount = activeFilters(filters).length;
 
   return (
@@ -61,24 +65,77 @@ export default function TableFilters({
             {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           </Button>
 
-          <DropdownMenu>
+          <DropdownMenu
+            modal={false}
+            open={columnsOpen}
+            onOpenChange={(nextOpen) => {
+              // A drop produces synthetic outside/focus events; ignore the
+              // resulting close so the panel stays up after reordering.
+              if (!nextOpen && draggingRef.current) return;
+              setColumnsOpen(nextOpen);
+            }}
+          >
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="gap-1">
                 <Columns3 className="size-3.5" /> Columns
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64 bg-popover before:backdrop-blur-none">
-              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Visible columns</div>
+            <DropdownMenuContent
+              align="start"
+              className="w-64 bg-popover before:backdrop-blur-none"
+              onInteractOutside={(e) => { if (draggingRef.current) e.preventDefault(); }}
+            >
+              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                Visible columns <span className="font-normal opacity-70">— drag to reorder</span>
+              </div>
               {columnOrder.map((col, idx) => (
-                <div key={col} className="flex items-center gap-2 px-2 py-1">
-                  <Checkbox checked={!hiddenCols.has(col)} onCheckedChange={() => onToggleColumn(col)} />
+                <div
+                  key={col}
+                  tabIndex={0}
+                  draggable
+                  aria-label={`${col} — drag to reorder, or use arrow keys`}
+                  onDragStart={(e) => {
+                    draggingRef.current = true;
+                    setDragIndex(idx);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", col);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setOverIndex(null);
+                    // Re-enable normal dismissal on the next deliberate click or
+                    // Escape, from a capture handler that runs before Radix.
+                    const release = () => {
+                      draggingRef.current = false;
+                      document.removeEventListener("pointerdown", release, true);
+                      document.removeEventListener("keydown", onKey, true);
+                    };
+                    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") release(); };
+                    document.addEventListener("pointerdown", release, true);
+                    document.addEventListener("keydown", onKey, true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); onReorderColumn(idx, idx - 1); }
+                    else if (e.key === "ArrowDown" && idx < columnOrder.length - 1) { e.preventDefault(); onReorderColumn(idx, idx + 1); }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (overIndex !== idx) setOverIndex(idx);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragIndex !== null && dragIndex !== idx) onReorderColumn(dragIndex, idx);
+                    setDragIndex(null);
+                    setOverIndex(null);
+                  }}
+                  className={`flex cursor-grab items-center gap-2 px-2 py-1 outline-none active:cursor-grabbing ${dragIndex === idx ? "opacity-60" : ""} ${overIndex === idx && dragIndex !== null && dragIndex !== idx ? "bg-accent" : "bg-popover"}`}
+                >
+                  <GripVertical className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span draggable={false} onDragStart={(e) => e.preventDefault()}>
+                    <Checkbox checked={!hiddenCols.has(col)} onCheckedChange={() => onToggleColumn(col)} />
+                  </span>
                   <span className="flex-1 truncate text-sm">{col}</span>
-                  <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" disabled={idx === 0} onClick={() => onMoveColumn(col, -1)}>
-                    <ChevronUp className="size-3.5" />
-                  </Button>
-                  <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" disabled={idx === columnOrder.length - 1} onClick={() => onMoveColumn(col, 1)}>
-                    <ChevronDown className="size-3.5" />
-                  </Button>
                 </div>
               ))}
             </DropdownMenuContent>

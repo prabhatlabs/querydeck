@@ -36,6 +36,7 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
+  const [originalText, setOriginalText] = useState("");
   const entries: [string, unknown][] = expandable
     ? isArray
       ? (value as unknown[]).map((v, i) => [String(i), v])
@@ -45,7 +46,7 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
   const leaf = !expandable;
 
   const save = () => {
-    onUpdate?.(path, coerce(editValue));
+    if (editValue !== originalText) onUpdate?.(path, coerce(editValue));
     setEditing(false);
   };
 
@@ -87,8 +88,10 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
                 className={`${expandable ? "text-muted-foreground" : valueClass(value)} ${leaf && onUpdate ? "cursor-pointer hover:underline" : ""}`}
                 onClick={() => {
                   if (leaf && onUpdate) {
+                    const text = value === null ? "null" : (typeof value === "object" ? JSON.stringify(value) : String(value));
+                    setOriginalText(text);
+                    setEditValue(text);
                     setEditing(true);
-                    setEditValue(value === null ? "null" : (typeof value === "object" ? JSON.stringify(value) : String(value)));
                   }
                 }}
               >
@@ -145,7 +148,7 @@ export function DocumentCard({ doc, index, selected = false, onSelect, onUpdateF
   );
 }
 
-export default function DocumentCards({ docs, selected, onToggle, onUpdateField }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (doc: Record<string, unknown>, path: string, value: unknown) => void }) {
+export default function DocumentCards({ docs, selected, onToggle, onUpdateField }: { docs: Record<string, unknown>[]; selected?: Set<number>; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (index: number, path: string, value: unknown) => void }) {
   return (
     <div className="space-y-2">
       {docs.map((d, i) => (
@@ -155,7 +158,7 @@ export default function DocumentCards({ docs, selected, onToggle, onUpdateField 
           index={i}
           selected={selected?.has(i)}
           onSelect={onToggle ? (c) => onToggle(i, c) : undefined}
-          onUpdateField={onUpdateField ? (path, value) => onUpdateField(d, path, value) : undefined}
+          onUpdateField={onUpdateField ? (path, value) => onUpdateField(i, path, value) : undefined}
         />
       ))}
     </div>

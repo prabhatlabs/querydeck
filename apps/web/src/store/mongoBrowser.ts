@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
+import { setAtPath } from "../lib/valueUtils";
 import type {
   AsyncStatus, DatabaseRow, CollectionRow, DescribeCollection,
   FindResponse, AggregateResponse, CountResponse, WriteResult, MongoWriteOp, MongoSortDir,
@@ -32,6 +33,7 @@ export type MongoBrowserState = {
   fetchCount: (w: string, db: string, collection: string) => Promise<void>;
   runAggregate: (w: string, db: string, collection: string, pipeline: Record<string, unknown>[]) => Promise<void>;
   setFindParam: (patch: Partial<FindParams>) => void;
+  patchDocument: (index: number, path: string, value: unknown) => void;
   abortFind: () => void;
   write: (w: string, op: MongoWriteOp, db: string, collection: string, body: { filter?: Record<string, unknown>; document?: unknown; update?: unknown }) => Promise<WriteResult>;
   clear: () => void;
@@ -132,6 +134,15 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   },
 
   setFindParam: (patch) => set({ findParams: { ...get().findParams, ...patch } }),
+
+  // Optimistic single-field patch: no find/count refetch, no loading flicker.
+  patchDocument: (index, path, value) => {
+    const result = get().find.result;
+    if (!result || index < 0 || index >= result.documents.length) return;
+    const documents = [...result.documents];
+    documents[index] = setAtPath(documents[index], path, value);
+    set({ find: { ...get().find, result: { ...result, documents } } });
+  },
 
   abortFind: () => abortInFlightFind(),
 

@@ -33,7 +33,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">
+    <div className="flex min-h-dvh items-center justify-center bg-background engraving p-4 text-foreground">
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle className="text-xl">QueryDeck</CardTitle>

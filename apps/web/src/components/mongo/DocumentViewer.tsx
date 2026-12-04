@@ -5,6 +5,7 @@ import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { api, exportMongoUrl } from "../../lib/api";
+import { deepEqual, getAtPath } from "../../lib/valueUtils";
 import { toast } from "sonner";
 import { NoData, LimitSelect, ExportMenu } from "@querydeck/ui";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
@@ -19,9 +20,9 @@ import { Pagination, PaginationContent, PaginationItem, PaginationLink, Paginati
 import type { MongoWriteOp } from "@querydeck/types";
 
 export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
-  const { describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount } = useMongoBrowserStore(useShallow((s) => ({
+  const { describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount, patchDocument } = useMongoBrowserStore(useShallow((s) => ({
     describe: s.describe, find: s.find, count: s.count, findParams: s.findParams,
-    setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount,
+    setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount, patchDocument: s.patchDocument,
   })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
@@ -53,12 +54,15 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     fetchCount(workspaceId, dbName, collection);
   }
 
-  async function updateField(doc: Record<string, unknown>, path: string, value: unknown) {
+  async function updateField(index: number, path: string, value: unknown) {
+    const doc = docs[index];
+    if (!doc) return;
     if (doc._id === undefined) { toast.error("Document has no _id"); return; }
+    if (deepEqual(value, getAtPath(doc, path))) return;
     try {
       await api.mongoWrite({ workspace: workspaceId, op: "update", db: dbName, collection, filter: { _id: doc._id } as Record<string, unknown>, update: { $set: { [path]: value } } });
       toast.success("Updated");
-      refresh();
+      patchDocument(index, path, value);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Update failed");
     }

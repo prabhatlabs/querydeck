@@ -9,7 +9,7 @@ import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import type { DialogPayloadMap } from "./types";
-import type { Engine, SslMode } from "@querydeck/types";
+import type { Engine, SslMode, UpdateWorkspaceInput } from "@querydeck/types";
 import { isEngine, isSslMode } from "@querydeck/types";
 
 export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
@@ -22,6 +22,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
   const [uri, setUri] = useState("");
   const [ssl, setSsl] = useState<SslMode>("prefer");
   const [loaded, setLoaded] = useState(false);
+  const [baseline, setBaseline] = useState<{ name: string; ssl: SslMode } | null>(null);
 
   const isEdit = !!(payload && "workspaceId" in payload);
   const workspaceId = isEdit ? (payload as DialogPayloadMap["editWorkspace"]).workspaceId : null;
@@ -39,6 +40,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         setName(d.name);
         setEngine(d.engine);
         setSsl(d.ssl_mode);
+        setBaseline({ name: d.name, ssl: d.ssl_mode });
         setLoaded(true);
       }).catch(() => setLoaded(true));
     } else if (!isEdit && !loaded) {
@@ -54,7 +56,17 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
     try {
       if (isEdit && workspaceId) {
         const trimmed = uri.trim();
-        await update(workspaceId, { name, ssl, ...(trimmed ? { connectionUri: trimmed } : {}) });
+        const patch: UpdateWorkspaceInput = {};
+        if (baseline) {
+          if (name !== baseline.name) patch.name = name;
+          if (ssl !== baseline.ssl) patch.ssl = ssl;
+        } else {
+          patch.name = name;
+          patch.ssl = ssl;
+        }
+        if (trimmed) patch.connectionUri = trimmed;
+        if (Object.keys(patch).length === 0) { close(id); return; }
+        await update(workspaceId, patch);
         toast.success("Workspace updated");
       } else {
         await create({ name, engine, connectionUri: uri.trim(), ssl });

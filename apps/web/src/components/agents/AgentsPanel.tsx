@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useAgentsStore } from "../../store/agents";
 import { useWorkspacesStore } from "../../store/workspaces";
+import { deepEqual } from "../../lib/valueUtils";
 import { EngineBadge } from "../EngineBadge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
@@ -156,6 +157,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
   const [issues, setIssues] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const fromJson = useRef(false);
+  const baseline = useRef<AgentPolicy | null>(null);
 
   // Store loading guards make these safe under concurrent renders / StrictMode.
   useEffect(() => {
@@ -165,10 +167,13 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
 
   // Load the selected workspace's current policy into the form (defaults when unset).
   useEffect(() => {
-    if (!wsId || !engine) { setPolicyState(null); return; }
+    if (!wsId || !engine) { setPolicyState(null); baseline.current = null; return; }
     const current = policies?.find((p) => p.workspaceId === wsId)?.policy;
     const base = current ?? (engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY);
     const clone = structuredClone(base);
+    const schema = engine === "postgres" ? SqlPolicySchema : MongoPolicySchema;
+    const normalized = schema.safeParse(clone);
+    baseline.current = (normalized.success ? normalized.data : clone) as AgentPolicy;
     setPolicyState(clone);
     setJsonText(JSON.stringify(clone, null, 2));
     setJsonError(null);
@@ -220,6 +225,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
       setIssues(parsed.error.issues.map((i) => `${i.path.join(".") || "policy"}: ${i.message}`));
       return;
     }
+    if (baseline.current && deepEqual(parsed.data, baseline.current)) return;
     setSaving(true);
     try {
       await setPolicy(agentId, wsId, parsed.data);
