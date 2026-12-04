@@ -62,109 +62,107 @@ export default function TableFilters({
   return (
     <>
       <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 min-w-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)} className="w-fit">
-            <TabsList>
-              <TabsTrigger value="grid" aria-label="Grid view" className="px-2"><LayoutGrid className="size-4" /></TabsTrigger>
-              <TabsTrigger value="list" aria-label="List view" className="px-2"><List className="size-4" /></TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <FilterBuilder
-            fields={cols}
-            rows={filterRows}
-            operators={FILTER_OPERATORS}
-            activeCount={activeFilters(filters).length}
-            hasDraft={hasFilterDraft(filters)}
-            needsValue={(op) => filterNeedsValue(op as FilterOperator)}
-            fieldLabel="Column..."
-            conjunctionLabels={["where", "and"]}
-            operatorWidth="w-36"
-            onAdd={onAddFilter}
-            onRemove={onRemoveFilter}
-            onUpdate={(index, patch) => onUpdateFilter(index, {
-              ...(patch.field !== undefined ? { column: patch.field } : {}),
-              ...(patch.operator !== undefined ? { operator: patch.operator as FilterOperator } : {}),
-              ...(patch.value !== undefined ? { value: patch.value } : {}),
-            })}
-            onClear={onClearFilters}
-          />
+        <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)} className="w-fit">
+          <TabsList>
+            <TabsTrigger value="grid" aria-label="Grid view" className="px-2"><LayoutGrid className="size-4" /></TabsTrigger>
+            <TabsTrigger value="list" aria-label="List view" className="px-2"><List className="size-4" /></TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <FilterBuilder
+          fields={cols}
+          rows={filterRows}
+          operators={FILTER_OPERATORS}
+          activeCount={activeFilters(filters).length}
+          hasDraft={hasFilterDraft(filters)}
+          needsValue={(op) => filterNeedsValue(op as FilterOperator)}
+          fieldLabel="Column..."
+          conjunctionLabels={["where", "and"]}
+          operatorWidth="w-36"
+          onAdd={onAddFilter}
+          onRemove={onRemoveFilter}
+          onUpdate={(index, patch) => onUpdateFilter(index, {
+            ...(patch.field !== undefined ? { column: patch.field } : {}),
+            ...(patch.operator !== undefined ? { operator: patch.operator as FilterOperator } : {}),
+            ...(patch.value !== undefined ? { value: patch.value } : {}),
+          })}
+          onClear={onClearFilters}
+        />
 
-          <DropdownMenu
-            modal={false}
-            open={columnsOpen}
-            onOpenChange={(nextOpen) => {
-              // A drop produces synthetic outside/focus events; ignore the
-              // resulting close so the panel stays up after reordering.
-              if (!nextOpen && draggingRef.current) return;
-              setColumnsOpen(nextOpen);
-            }}
+        <DropdownMenu
+          modal={false}
+          open={columnsOpen}
+          onOpenChange={(nextOpen) => {
+            // A drop produces synthetic outside/focus events; ignore the
+            // resulting close so the panel stays up after reordering.
+            if (!nextOpen && draggingRef.current) return;
+            setColumnsOpen(nextOpen);
+          }}
+        >
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="gap-1">
+              <Columns3 className="size-3.5" /> Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="w-64 bg-popover before:backdrop-blur-none"
+            onInteractOutside={(e) => { if (draggingRef.current) e.preventDefault(); }}
           >
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1">
-                <Columns3 className="size-3.5" /> Columns
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-64 bg-popover before:backdrop-blur-none"
-              onInteractOutside={(e) => { if (draggingRef.current) e.preventDefault(); }}
-            >
-              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                Visible columns <span className="font-normal opacity-70">— drag to reorder</span>
+            <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+              Visible columns <span className="font-normal opacity-70">— drag to reorder</span>
+            </div>
+            {columnOrder.map((col, idx) => (
+              <div
+                key={col}
+                tabIndex={0}
+                draggable
+                aria-label={`${col} — drag to reorder, or use arrow keys`}
+                onDragStart={(e) => {
+                  draggingRef.current = true;
+                  setDragIndex(idx);
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", col);
+                }}
+                onDragEnd={() => {
+                  setDragIndex(null);
+                  setOverIndex(null);
+                  const release = () => {
+                    draggingRef.current = false;
+                    document.removeEventListener("pointerdown", release, true);
+                    document.removeEventListener("keydown", onKey, true);
+                  };
+                  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") release(); };
+                  document.addEventListener("pointerdown", release, true);
+                  document.addEventListener("keydown", onKey, true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); onReorderColumn(idx, idx - 1); }
+                  else if (e.key === "ArrowDown" && idx < columnOrder.length - 1) { e.preventDefault(); onReorderColumn(idx, idx + 1); }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (overIndex !== idx) setOverIndex(idx);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragIndex !== null && dragIndex !== idx) onReorderColumn(dragIndex, idx);
+                  setDragIndex(null);
+                  setOverIndex(null);
+                }}
+                className={`flex cursor-grab items-center gap-2 px-2 py-1 outline-none active:cursor-grabbing ${dragIndex === idx ? "opacity-60" : ""} ${overIndex === idx && dragIndex !== null && dragIndex !== idx ? "bg-accent" : "bg-popover"}`}
+              >
+                <GripVertical className="size-3.5 shrink-0 text-muted-foreground" />
+                <span draggable={false} onDragStart={(e) => e.preventDefault()}>
+                  <Checkbox checked={!hiddenCols.has(col)} onCheckedChange={() => onToggleColumn(col)} />
+                </span>
+                <span className="flex-1 truncate text-sm">{col}</span>
               </div>
-              {columnOrder.map((col, idx) => (
-                <div
-                  key={col}
-                  tabIndex={0}
-                  draggable
-                  aria-label={`${col} — drag to reorder, or use arrow keys`}
-                  onDragStart={(e) => {
-                    draggingRef.current = true;
-                    setDragIndex(idx);
-                    e.dataTransfer.effectAllowed = "move";
-                    e.dataTransfer.setData("text/plain", col);
-                  }}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setOverIndex(null);
-                    const release = () => {
-                      draggingRef.current = false;
-                      document.removeEventListener("pointerdown", release, true);
-                      document.removeEventListener("keydown", onKey, true);
-                    };
-                    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") release(); };
-                    document.addEventListener("pointerdown", release, true);
-                    document.addEventListener("keydown", onKey, true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); onReorderColumn(idx, idx - 1); }
-                    else if (e.key === "ArrowDown" && idx < columnOrder.length - 1) { e.preventDefault(); onReorderColumn(idx, idx + 1); }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    if (overIndex !== idx) setOverIndex(idx);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragIndex !== null && dragIndex !== idx) onReorderColumn(dragIndex, idx);
-                    setDragIndex(null);
-                    setOverIndex(null);
-                  }}
-                  className={`flex cursor-grab items-center gap-2 px-2 py-1 outline-none active:cursor-grabbing ${dragIndex === idx ? "opacity-60" : ""} ${overIndex === idx && dragIndex !== null && dragIndex !== idx ? "bg-accent" : "bg-popover"}`}
-                >
-                  <GripVertical className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span draggable={false} onDragStart={(e) => e.preventDefault()}>
-                    <Checkbox checked={!hiddenCols.has(col)} onCheckedChange={() => onToggleColumn(col)} />
-                  </span>
-                  <span className="flex-1 truncate text-sm">{col}</span>
-                </div>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-          <SortMenu label={`Sort${p.sortBy ? ` (${p.sortBy} ${p.sortDir})` : ""}`} options={sortOptions} />
-        </div>
+        <SortMenu label={`Sort${p.sortBy ? ` (${p.sortBy} ${p.sortDir})` : ""}`} options={sortOptions} />
         <div className="ml-auto flex items-center gap-2 text-sm">
           <LimitSelect value={pageSize} onValueChange={setLimit} />
           <Pagination className="mx-0 w-auto justify-end">

@@ -50,7 +50,9 @@ export default function FilterBuilder({
         {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </Button>
       {open && (
-        <div className="mt-2 space-y-2">
+        // order-last keeps the rows on the row below every toolbar control;
+        // w-full makes them span the whole toolbar instead of the button's width.
+        <div className="order-last mt-2 w-full space-y-2">
           {rows.map((row, index) => (
             <div key={index} className="flex flex-wrap items-center gap-2">
               <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Remove filter" onClick={() => onRemove(index)}>

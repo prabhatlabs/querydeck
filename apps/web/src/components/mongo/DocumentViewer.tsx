@@ -11,8 +11,6 @@ import { ExportMenu, LimitSelect, NoData, useHoverExpand } from "@querydeck/ui";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Input } from "@querydeck/ui/components/ui/input";
-import { Label } from "@querydeck/ui/components/ui/label";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
@@ -22,6 +20,7 @@ import DocumentCards from "./DocumentCard";
 import MongoFilterBuilder from "./MongoFilterBuilder";
 import MongoSortSelect from "./MongoSortSelect";
 import MongoStructure from "./MongoStructure";
+import MongoAdvancedJson from "./MongoAdvancedJson";
 import DocumentDetailPanel, { type MongoDocumentUpdate } from "./DocumentDetailPanel";
 import { createEmptyMongoFilter, type MongoFilterRow } from "./mongoFilterUtils";
 import {
@@ -234,6 +233,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
                 onUpdateFilter={updateFilter}
                 onClearFilters={clearFilters}
               />
+              <MongoAdvancedJson filterValue={filterText} onFilterChange={setFilterText} sortValue={sortText} onSortChange={setSortText} />
               <MongoSortSelect fields={fields} sortText={sortText} onSort={applySort} onClear={() => applySort("{}")} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -251,16 +251,6 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
               </DropdownMenu>
             </div>
 
-            <div className="mt-2 grid shrink-0 grid-cols-2 gap-2">
-              <div className="space-y-2">
-                <Label htmlFor="dv-filter">Advanced filter (JSON)</Label>
-                <Input id="dv-filter" value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder='{"name":"user_1"}' className="font-mono text-xs" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="dv-sort">Advanced sort (JSON)</Label>
-                <Input id="dv-sort" value={sortText} onChange={(e) => setSortText(e.target.value)} placeholder='{"created_at":-1}' className="font-mono text-xs" />
-              </div>
-            </div>
             <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2">
               <Button size="sm" onClick={applyJson}>Apply</Button>
               <div className="ml-auto flex items-center gap-2 text-sm">
