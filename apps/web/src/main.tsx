@@ -4,6 +4,7 @@ import { RouterProvider } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import router from "./router";
 import { useAuthStore } from "./store/auth";
+import { ThemeSettingsProvider } from "./providers/theme-settings";
 import "./index.css";
 
 function AuthBootstrap() {
@@ -15,8 +16,10 @@ function AuthBootstrap() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="dark" storageKey="querydeck-ui-theme" enableSystem disableTransitionOnChange>
-      <AuthBootstrap />
-      <RouterProvider router={router} />
+      <ThemeSettingsProvider>
+        <AuthBootstrap />
+        <RouterProvider router={router} />
+      </ThemeSettingsProvider>
     </ThemeProvider>
   </StrictMode>,
 );

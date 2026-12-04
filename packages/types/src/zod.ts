@@ -102,6 +102,30 @@ export const TestWorkspaceSchema = z.object({
   ssl: SslModeSchema.optional(),
 });
 export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
+export const ThemePaletteSchema = z.enum([
+  "amoled",
+  "moss",
+  "low-tide",
+  "fuji-morning",
+  "snow-country",
+  "persimmon-haze",
+  "autumn-ridge",
+  "red-horizon",
+]);
+export const BgEffectSchema = z.enum([
+  "none",
+  "engraving",
+  "wave-lines",
+  "contour-bands",
+  "ascii",
+  "bayer-dither",
+  "diamond-dots",
+  "halftone",
+]);
+export const UpdateUiPreferencesSchema = z.object({
+  palette: ThemePaletteSchema,
+  effect: BgEffectSchema,
+});
 // Query params arrive as strings — coerce numeric fields.
 export const DataQuerySchema = z.object({
   workspace: z.string().min(1),

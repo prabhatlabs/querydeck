@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-x-hidden overflow-y-auto bg-background engraving p-6 text-foreground">{children}</div>;
+  return <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-6 text-foreground">{children}</div>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
@@ -14,6 +14,10 @@ export function PageHeader({ title, description, actions }: { title: string; des
       {actions && <div className="ml-auto flex gap-2">{actions}</div>}
     </div>
   );
+}
+
+export function PageBody({ children }: { children: ReactNode }) {
+  return <div className="max-w-5xl mx-auto">{children}</div>;
 }
 
 export function EmptyState({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {

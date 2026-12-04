@@ -10,7 +10,7 @@ import type {
   AgentPublic, CreateAgentInput, CreateAgentResponse, EffectivePermissions, AgentPolicy,
   AuthStatus, LoginResponse, MeResponse, ChangePasswordInput,
   EncryptionStatus, RotateEncryptionResponse, HealthResponse, McpHealthResponse,
-  ExportFormat,
+  UiPreferences, ExportFormat,
 } from "@querydeck/types";
 
 export type { WorkspacePublic as Workspace, LogListResponse, LogRow } from "@querydeck/types";
@@ -153,6 +153,9 @@ export const api = {
   encryptionStatus: () => req<EncryptionStatus>("/api/settings/encryption"),
   rotateEncryption: (passphrase: string) =>
     req<RotateEncryptionResponse>("/api/settings/encryption/rotate", { method: "POST", body: JSON.stringify({ passphrase }) }),
+  uiPreferences: () => req<UiPreferences>("/api/settings/ui"),
+  updateUiPreferences: (prefs: UiPreferences) =>
+    req<UiPreferences>("/api/settings/ui", { method: "PUT", body: JSON.stringify(prefs) }),
 
   // agents
   agents: () => req<AgentPublic[]>("/api/agents"),

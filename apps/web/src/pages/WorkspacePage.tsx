@@ -72,7 +72,7 @@ export default function WorkspacePage() {
 
 
   return (
-    <div className="flex h-full overflow-hidden bg-background text-foreground">
+    <div className="theme-surface flex h-full overflow-hidden text-foreground">
       <aside className="w-64 h-full shrink-0 overflow-y-auto border-r p-2">
         <div className="mb-2 px-2">
           <div className="flex items-center gap-1">
