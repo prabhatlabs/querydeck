@@ -1,18 +1,11 @@
 // Structure tab helpers for schemaless collections: field shapes are inferred
 // from a small sample, not declared in a catalogue like SQL columns.
+import { inferMongoType } from "@querydeck/types";
 
 export interface InferredField {
   name: string;
   types: string[];
   count: number;
-}
-
-export function inferMongoType(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  if (value instanceof Date) return "date";
-  if (typeof value === "object") return "object";
-  return typeof value;
 }
 
 export function inferFieldsFromSample(sample: Record<string, unknown>[]): InferredField[] {

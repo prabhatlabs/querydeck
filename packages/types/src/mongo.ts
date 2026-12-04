@@ -67,3 +67,12 @@ export interface MongoSchemaGraph {
   db: string;
   collections: MongoSchemaCollection[];
 }
+
+/** Pure BSON value classifier shared by the Mongo explorer service and the web UI. */
+export function inferMongoType(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  if (value instanceof Date) return "date";
+  if (typeof value === "object") return "object";
+  return typeof value;
+}

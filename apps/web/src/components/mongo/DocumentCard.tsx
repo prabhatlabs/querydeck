@@ -116,7 +116,7 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
 export function DocumentCard({ doc, index, selected = false, highlighted = false, onSelect, onUpdateField, onHover, onHoverEnd }: { doc: Record<string, unknown>; index: number; selected?: boolean; highlighted?: boolean; onSelect?: (checked: boolean) => void; onUpdateField?: (path: string, value: unknown) => void; onHover?: (element: HTMLElement) => void; onHoverEnd?: () => void }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className={`border border-b-0 ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => onHover?.(e.currentTarget)} onMouseLeave={onHoverEnd}>
+    <div className={`border ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : ""}`} onMouseEnter={(e) => onHover?.(e.currentTarget)} onMouseLeave={onHoverEnd}>
       <div className="flex items-center gap-2 border-b bg-muted/40 px-2 py-1">
         {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
         <Button

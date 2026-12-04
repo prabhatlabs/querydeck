@@ -1,15 +1,12 @@
-import { LimitSelect } from "@querydeck/ui";
-import { Badge } from "@querydeck/ui/components/ui/badge";
+import { useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Columns3, GripVertical, LayoutGrid, List, RefreshCw } from "lucide-react";
+import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
+import { FilterBuilder, LimitSelect, SortMenu, type FilterBuilderRow, type SortOption } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Input } from "@querydeck/ui/components/ui/input";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
-import { ArrowUpDown, ChevronDown, ChevronUp, Columns3, Filter, GripVertical, LayoutGrid, List, Plus, RefreshCw, X } from "lucide-react";
-import { useRef, useState } from "react";
-import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
 import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilterUtils";
 
 interface TableFiltersProps {
@@ -41,12 +38,26 @@ export default function TableFilters({
   mode, setMode, pageSize, setLimit, currPage, pageCount, goPage, onRefresh,
   p, columnOrder, hiddenCols, onToggleColumn, onReorderColumn, onSort, onClearSort,
 }: TableFiltersProps) {
-  const [open, setOpen] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const draggingRef = useRef(false);
-  const activeCount = activeFilters(filters).length;
+
+  const filterRows: FilterBuilderRow[] = filters.map((f) => ({ field: f.column, operator: f.operator, value: f.value ?? "" }));
+  const sortOptions: SortOption[] = [
+    { id: "clear", label: "Clear sort", active: !p.sortBy, onClick: onClearSort },
+    ...cols.map((col) => ({
+      id: col,
+      label: (
+        <span className="flex items-center justify-between gap-2">
+          {col}
+          {p.sortBy === col && (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />)}
+        </span>
+      ),
+      active: p.sortBy === col,
+      onClick: () => onSort(col),
+    })),
+  ];
 
   return (
     <>
@@ -58,12 +69,25 @@ export default function TableFilters({
               <TabsTrigger value="list" aria-label="List view" className="px-2"><List className="size-4" /></TabsTrigger>
             </TabsList>
           </Tabs>
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => setOpen((v) => !v)}>
-            <Filter className="size-3.5" />
-            Filters
-            {activeCount > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{activeCount}</Badge>}
-            {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-          </Button>
+          <FilterBuilder
+            fields={cols}
+            rows={filterRows}
+            operators={FILTER_OPERATORS}
+            activeCount={activeFilters(filters).length}
+            hasDraft={hasFilterDraft(filters)}
+            needsValue={(op) => filterNeedsValue(op as FilterOperator)}
+            fieldLabel="Column..."
+            conjunctionLabels={["where", "and"]}
+            operatorWidth="w-36"
+            onAdd={onAddFilter}
+            onRemove={onRemoveFilter}
+            onUpdate={(index, patch) => onUpdateFilter(index, {
+              ...(patch.field !== undefined ? { column: patch.field } : {}),
+              ...(patch.operator !== undefined ? { operator: patch.operator as FilterOperator } : {}),
+              ...(patch.value !== undefined ? { value: patch.value } : {}),
+            })}
+            onClear={onClearFilters}
+          />
 
           <DropdownMenu
             modal={false}
@@ -103,8 +127,6 @@ export default function TableFilters({
                   onDragEnd={() => {
                     setDragIndex(null);
                     setOverIndex(null);
-                    // Re-enable normal dismissal on the next deliberate click or
-                    // Escape, from a capture handler that runs before Radix.
                     const release = () => {
                       draggingRef.current = false;
                       document.removeEventListener("pointerdown", release, true);
@@ -141,25 +163,7 @@ export default function TableFilters({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1">
-                <ArrowUpDown className="size-3.5" /> Sort {p.sortBy ? `(${p.sortBy} ${p.sortDir})` : ""}
-                <ChevronDown className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-64 overflow-auto bg-popover before:backdrop-blur-none">
-              <DropdownMenuItem onClick={onClearSort}>Clear sort</DropdownMenuItem>
-              {cols.map((col) => (
-                <DropdownMenuItem key={col} onClick={() => onSort(col)} className="flex items-center justify-between gap-2">
-                  <span>{col}</span>
-                  {p.sortBy === col && (p.sortDir === "asc"
-                    ? <ChevronUp className="size-3.5" />
-                    : <ChevronDown className="size-3.5" />)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <SortMenu label={`Sort${p.sortBy ? ` (${p.sortBy} ${p.sortDir})` : ""}`} options={sortOptions} />
         </div>
         <div className="ml-auto flex items-center gap-2 text-sm">
           <LimitSelect value={pageSize} onValueChange={setLimit} />
@@ -181,50 +185,6 @@ export default function TableFilters({
           <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={onRefresh}><RefreshCw className="size-4" /></Button>
         </div>
       </div>
-
-      {/* Rows combine with AND. A row only applies once it has a column (and a value
-          for operators that need one); incomplete drafts are ignored by the parent. */}
-      {open && (
-      <div className="mt-2 space-y-2">
-        {filters.map((filter, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Remove filter" onClick={() => onRemoveFilter(index)}>
-              <X className="size-3.5" />
-            </Button>
-            <span className="w-10 text-sm text-muted-foreground">{index === 0 ? "where" : "and"}</span>
-            <Select value={filter.column || "none"} onValueChange={(v) => onUpdateFilter(index, { column: v === "none" ? "" : v })}>
-              <SelectTrigger className="w-44"><SelectValue placeholder="Column..." /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Column...</SelectItem>
-                {cols.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={filter.operator} onValueChange={(v) => onUpdateFilter(index, { operator: v as FilterOperator })}>
-              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {FILTER_OPERATORS.map((op) => <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {filterNeedsValue(filter.operator) && (
-              <Input
-                value={filter.value ?? ""}
-                onChange={(e) => onUpdateFilter(index, { value: e.target.value })}
-                placeholder="value..."
-                className="w-48"
-              />
-            )}
-            {index === filters.length - 1 && (
-              <>
-                <Button variant="outline" size="sm" className="gap-1" onClick={onAddFilter} disabled={cols.length === 0}>
-                  <Plus className="size-3.5" /> Add filter
-                </Button>
-                <Button variant="ghost" size="sm" onClick={onClearFilters} disabled={!hasFilterDraft(filters)}>Clear filters</Button>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-      )}
     </>
   );
 }

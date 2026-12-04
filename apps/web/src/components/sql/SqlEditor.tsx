@@ -5,17 +5,11 @@ import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { NoData, SkeletonRows } from "@querydeck/ui";
+import { cellText, NoData, SkeletonRows } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
-
-function cellText(v: unknown): string {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
 
 export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);

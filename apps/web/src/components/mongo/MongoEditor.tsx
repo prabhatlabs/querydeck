@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { NoData, SkeletonRows } from "@querydeck/ui";
+import { cellText, NoData, SkeletonRows } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
@@ -17,10 +17,8 @@ function isFindResponse(r: FindResponse | AggregateResponse): r is FindResponse 
   return "total" in r;
 }
 
-function cellText(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+function text(value: unknown): string {
+  return cellText(value, "—");
 }
 
 /** Mongo documents are schemaless: table columns are the union of top-level keys. */
@@ -123,7 +121,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
     const va = a[sortCol], vb = b[sortCol];
     const cmp = typeof va === "number" && typeof vb === "number"
       ? va - vb
-      : cellText(va).localeCompare(cellText(vb));
+      : text(va).localeCompare(text(vb));
     return sortDir === "desc" ? -cmp : cmp;
   });
 
@@ -177,7 +175,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
                   <TableBody>
                     {sortedRows.map((row, i) => (
                       <TableRow key={i}>
-                        {columns.map((col) => <TableCell key={col}>{cellText(row[col])}</TableCell>)}
+                        {columns.map((col) => <TableCell key={col}>{text(row[col])}</TableCell>)}
                       </TableRow>
                     ))}
                   </TableBody>

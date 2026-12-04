@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Columns3, LayoutGrid, List, Maximize2, PenLine, RefreshCw } from "lucide-react";
+import { Columns3, LayoutGrid, List, PenLine, RefreshCw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { api, exportMongoUrl } from "../../lib/api";
 import { deepEqual, getAtPath } from "../../lib/valueUtils";
-import { NoData, LimitSelect, ExportMenu } from "@querydeck/ui";
+import { ExportMenu, LimitSelect, NoData, useHoverExpand } from "@querydeck/ui";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Button } from "@querydeck/ui/components/ui/button";
@@ -24,9 +23,11 @@ import MongoFilterBuilder from "./MongoFilterBuilder";
 import MongoSortSelect from "./MongoSortSelect";
 import MongoStructure from "./MongoStructure";
 import DocumentDetailPanel, { type MongoDocumentUpdate } from "./DocumentDetailPanel";
+import { createEmptyMongoFilter, type MongoFilterRow } from "./mongoFilterUtils";
 import {
-  createEmptyMongoFilter, compileMongoFilters, type MongoFilterRow,
-} from "./mongoFilterUtils";
+  clampDetailIndex, fieldNames, filterJsonFor,
+  initialFilterForSelection, projectionForFields, viewerPagination,
+} from "./mongoViewerActions";
 
 type DocumentView = "documents" | "structure";
 
@@ -47,9 +48,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const [hiddenFields, setHiddenFields] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [detailIndex, setDetailIndex] = useState<number | null>(null);
-  const [hovered, setHovered] = useState<{ index: number; top: number; left: number } | null>(null);
-  const buttonHoverRef = useRef(false);
-  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { startHover, endHover, clearHover, expandButton } = useHoverExpand(setDetailIndex);
 
   useEffect(() => {
     const p = useMongoBrowserStore.getState().findParams;
@@ -60,20 +59,21 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     setHiddenFields(new Set());
     setSelected(new Set());
     setDetailIndex(null);
-    setHovered(null);
+    clearHover();
     // A projection from another collection must not leak into this one.
     setFindParam({ projection: "" });
     fetchDescribe(workspaceId, dbName, collection);
     runFind(workspaceId, dbName, collection);
     fetchCount(workspaceId, dbName, collection);
+    // clearHover is a stable interaction handler; including it would re-run on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, dbName, collection, setFindParam, fetchDescribe, runFind, fetchCount]);
 
   // Debounced builder draft -> filter document. Advanced JSON stays authoritative
   // after Apply until the builder is touched again.
   useEffect(() => {
     if (filterSource !== "builder") return;
-    const compiled = compileMongoFilters(filters);
-    const next = Object.keys(compiled).length > 0 ? JSON.stringify(compiled) : "{}";
+    const next = filterJsonFor(filters);
     const timer = setTimeout(() => {
       if (next === (useMongoBrowserStore.getState().findParams.filter || "{}")) return;
       setFindParam({ filter: next, skip: 0 });
@@ -87,38 +87,19 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const data = find.result;
   const described = describe.item;
   const total = count.result?.count ?? data?.total ?? 0;
-  const pageSize = findParams.limit || 100;
-  const page = Math.floor((findParams.skip || 0) / pageSize) + 1;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const docs = data?.documents ?? [];
+  const { pageSize, page, pageCount } = viewerPagination(findParams.limit, findParams.skip, total);
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
-
-  const fields = [...new Set([
-    ...(described?.sample ?? []).flatMap((doc) => Object.keys(doc)),
-    ...docs.flatMap((doc) => Object.keys(doc)),
-  ])].sort((a, b) => a.localeCompare(b));
-
+  const fields = fieldNames(described?.sample ?? [], docs);
   const allSelected = docs.length > 0 && docs.every((_, i) => selected.has(i));
 
   useEffect(() => { setSelected(new Set()); }, [data]);
 
   // Keep an open detail usable across result changes, like the SQL row detail.
   useEffect(() => {
-    if (detailIndex === null) return;
-    if (docs.length === 0) { setDetailIndex(-1); return; }
-    if (detailIndex === -1) { setDetailIndex(0); return; }
-    if (detailIndex >= docs.length) setDetailIndex(docs.length - 1);
+    const next = clampDetailIndex(detailIndex, docs.length);
+    if (next !== detailIndex) setDetailIndex(next);
   }, [docs, detailIndex]);
-
-  function startHover(index: number, element: HTMLElement) {
-    if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
-    const rect = element.getBoundingClientRect();
-    setHovered({ index, top: rect.top + rect.height / 2 - 14, left: rect.left - 32 });
-  }
-
-  function endHover() {
-    hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120);
-  }
 
   function refresh() {
     runFind(workspaceId, dbName, collection);
@@ -179,9 +160,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     const next = new Set(hiddenFields);
     if (next.has(field)) next.delete(field); else next.add(field);
     setHiddenFields(next);
-    const visible = [...new Set(["_id", ...fields.filter((f) => !next.has(f))])];
-    const projection = next.size > 0 ? JSON.stringify(Object.fromEntries(visible.map((f) => [f, 1]))) : "";
-    setFindParam({ projection, skip: 0 });
+    setFindParam({ projection: projectionForFields(fields, next), skip: 0 });
     refresh();
   }
 
@@ -190,14 +169,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   }
 
   function openWrite(op: MongoWriteOp) {
-    const selectedDocs = [...selected].map((i) => docs[i]).filter(Boolean) as Record<string, unknown>[];
-    let initialFilter: Record<string, unknown> | undefined;
-    if (selectedDocs.length === 1 && selectedDocs[0]?._id !== undefined && (typeof selectedDocs[0]._id === "string" || typeof selectedDocs[0]._id === "number")) {
-      initialFilter = { _id: selectedDocs[0]._id };
-    } else if (selectedDocs.length > 1) {
-      const ids = selectedDocs.map((d) => d._id).filter((v) => typeof v === "string" || typeof v === "number");
-      if (ids.length === selectedDocs.length) initialFilter = { _id: { $in: ids } };
-    }
+    const initialFilter = initialFilterForSelection(docs, selected);
     open("mongoWrite", { workspaceId, db: dbName, collection, op, initialFilter, onSuccess: () => { setSelected(new Set()); refresh(); } });
   }
 
@@ -379,15 +351,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
             )
           )}
         </div>
-        {hovered && createPortal(
-          <Button variant="secondary" size="icon-sm" className="z-[9999]" style={{ position: "fixed", top: hovered.top, left: hovered.left }}
-            onMouseEnter={() => { buttonHoverRef.current = true; if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; } }}
-            onMouseLeave={() => { buttonHoverRef.current = false; hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120); }}
-            onClick={() => setDetailIndex(hovered.index)}>
-            <Maximize2 className="size-3.5" />
-          </Button>,
-          document.body
-        )}
+        {expandButton}
       </TabsContent>
 
       <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">

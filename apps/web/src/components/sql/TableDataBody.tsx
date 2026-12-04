@@ -1,20 +1,11 @@
-import { NoData, SkeletonTable } from "@querydeck/ui";
+import { cellText, DetailPanel, NoData, SkeletonTable, useHoverExpand } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
-import { Check, ChevronDown, ChevronUp, ChevronsUpDown, Maximize2, Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Check, ChevronDown, ChevronUp, ChevronsUpDown, Plus, X } from "lucide-react";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
-import RowDetailSidebar from "./RowDetailSidebar";
-
-function cellText(v: unknown): string {
-  if (v === null || v === undefined) return "NULL";
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
 
 interface TableDataBodyProps {
   data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery };
@@ -55,9 +46,7 @@ export default function TableDataBody({
   expandedIndex, setExpandedIndex, openRenameColumn, openAddColumn, p, toggleSort,
   detailView, setDetailView, detailJson, setDetailJson, detailFields, setDetailFields, detailPending, saveDetailJson, saveDetailForm,
 }: TableDataBodyProps) {
-  const buttonHoverRef = useRef(false);
-  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [hovered, setHovered] = useState<{ index: number; top: number; left: number } | null>(null);
+  const { startHover, endHover, expandButton } = useHoverExpand(setExpandedIndex);
 
   if (data.status === "loading" && (mode !== "grid" || cols.length === 0)) {
     return (
@@ -131,15 +120,8 @@ export default function TableDataBody({
                 </TableRow>
               ) : (
                 displayRows.map(({ row, index: originalIndex }) => (
-                <TableRow key={originalIndex} className={expandedIndex === originalIndex ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary" : ""} onMouseEnter={(e) => {
-                  if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
-                  const tr = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  setHovered({ index: originalIndex, top: tr.top + tr.height / 2 - 14, left: tr.left - 32 });
-                }} onMouseLeave={() => {
-                  hoverTimeoutRef.current = setTimeout(() => {
-                    if (!buttonHoverRef.current) setHovered(null);
-                  }, 120);
-                }}>
+                <TableRow key={originalIndex} className={expandedIndex === originalIndex ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary" : ""}
+                  onMouseEnter={(e) => startHover(originalIndex, e.currentTarget)} onMouseLeave={endHover}>
                   <TableCell className="w-8">
                     <Checkbox checked={selected.has(originalIndex)} onCheckedChange={() => toggleRow(originalIndex)} />
                   </TableCell>
@@ -183,7 +165,7 @@ export default function TableDataBody({
               </div>
             </div>
           ) : (
-            <RowDetailSidebar
+            <DetailPanel
               cols={cols}
               colType={colType}
               detailView={detailView}
@@ -196,19 +178,12 @@ export default function TableDataBody({
               onClose={() => setExpandedIndex(null)}
               onSaveJson={saveDetailJson}
               onSaveForm={saveDetailForm}
+              labelClassName="text-xs"
             />
           )
         )}
       </div>
-      {hovered && createPortal(
-        <Button variant="secondary" size="icon-sm" className="z-[9999]" style={{ position: "fixed", top: hovered.top, left: hovered.left }}
-          onMouseEnter={() => { buttonHoverRef.current = true; if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; } }}
-          onMouseLeave={() => { buttonHoverRef.current = false; hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120); }}
-          onClick={() => setExpandedIndex(hovered.index)}>
-          <Maximize2 className="size-3.5" />
-        </Button>,
-        document.body
-      )}
+      {expandButton}
     </>
   );
 }

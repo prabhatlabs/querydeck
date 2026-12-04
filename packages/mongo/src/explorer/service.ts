@@ -3,7 +3,7 @@
 // Indexes come from listIndexes() — collStats returns nindexes/indexSizes, NOT an
 // indexes array, so the old code always produced an empty list.
 import { guardMongo, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
-import type { Actor, DatabaseRow, CollectionRow, DescribeCollection, MongoSchemaGraph, MongoSchemaCollection, MongoSchemaField } from "@querydeck/types";
+import { inferMongoType, type Actor, type DatabaseRow, type CollectionRow, type DescribeCollection, type MongoSchemaGraph, type MongoSchemaCollection, type MongoSchemaField } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { serialize } from "../query/executor.js";
 
@@ -65,7 +65,7 @@ export async function describeSchemaGraph(db: Db, actor: Actor, workspaceId: str
       for (const doc of sample) {
         for (const [k, v] of Object.entries(doc ?? {})) {
           if (!fieldMap.has(k)) fieldMap.set(k, new Set());
-          fieldMap.get(k)!.add(inferType(v));
+          fieldMap.get(k)!.add(inferMongoType(v));
         }
       }
       const fields: MongoSchemaField[] = [...fieldMap.entries()].map(([name, types]) => ({
@@ -80,12 +80,4 @@ export async function describeSchemaGraph(db: Db, actor: Actor, workspaceId: str
     collections.sort((a, b) => a.name.localeCompare(b.name));
     return { db: dbName, collections };
   }, (g) => `${g.collections.length} collections`);
-}
-
-function inferType(v: unknown): string {
-  if (v === null) return "null";
-  if (Array.isArray(v)) return "array";
-  if (v instanceof Date) return "date";
-  if (typeof v === "object") return "object";
-  return typeof v;
 }

@@ -1,5 +1,13 @@
 import type { FilterOperator, TableFilter } from "@querydeck/types";
+import {
+  activeFilters as sharedActiveFilters,
+  hasFilterDraft as sharedHasFilterDraft,
+  isCompleteFilter as sharedIsCompleteFilter,
+  needsFilterValue,
+  sameFilters as sharedSameFilters,
+} from "@querydeck/ui";
 
+// SQL-specific operator catalog; the row lifecycle itself is shared with Mongo.
 export const FILTER_OPERATORS: { value: FilterOperator; label: string }[] = [
   { value: "contains", label: "contains" },
   { value: "equals", label: "equals" },
@@ -10,22 +18,24 @@ export const FILTER_OPERATORS: { value: FilterOperator; label: string }[] = [
   { value: "is_not_null", label: "is not null" },
 ];
 
+const NO_VALUE_OPS: readonly string[] = ["is_null", "is_not_null"];
+const fieldOf = (filter: TableFilter) => filter.column;
+const valueOf = (filter: TableFilter) => filter.value ?? "";
+
 export function filterNeedsValue(operator: FilterOperator): boolean {
-  return operator !== "is_null" && operator !== "is_not_null";
+  return needsFilterValue(operator, NO_VALUE_OPS);
 }
 
 export function isCompleteFilter(filter: TableFilter): boolean {
-  if (!filter.column) return false;
-  if (!filterNeedsValue(filter.operator)) return true;
-  return filter.value !== undefined && filter.value !== "";
+  return sharedIsCompleteFilter(fieldOf(filter), filter.operator, valueOf(filter), NO_VALUE_OPS);
 }
 
 export function activeFilters(filters: TableFilter[]): TableFilter[] {
-  return filters.filter(isCompleteFilter);
+  return sharedActiveFilters(filters, fieldOf, valueOf, NO_VALUE_OPS);
 }
 
 export function hasFilterDraft(filters: TableFilter[]): boolean {
-  return filters.some((filter) => filter.column !== "" || (filter.value ?? "") !== "");
+  return sharedHasFilterDraft(filters, fieldOf, valueOf);
 }
 
 export function createEmptyFilter(): TableFilter {
@@ -33,5 +43,5 @@ export function createEmptyFilter(): TableFilter {
 }
 
 export function sameFilters(a: TableFilter[], b: TableFilter[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return sharedSameFilters(a, b);
 }

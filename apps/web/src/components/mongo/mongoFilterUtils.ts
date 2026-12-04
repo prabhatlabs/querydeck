@@ -1,7 +1,14 @@
-// Mongo filter builder helpers. The SQL builder compiles to parameterised SQL;
-// this one compiles to Mongo query documents (dotted field paths + operators).
-// The shared FilterOperator vocabulary is reused, but the emitted query differs.
+// Mongo filter builder helpers. The row lifecycle is shared with SQL; this
+// module supplies the Mongo operator catalog and compiles rows to query docs
+// (dotted field paths + operators) instead of parameterised SQL.
 import type { FilterOperator } from "@querydeck/types";
+import {
+  activeFilters as sharedActiveFilters,
+  hasFilterDraft as sharedHasFilterDraft,
+  isCompleteFilter as sharedIsCompleteFilter,
+  needsFilterValue,
+  sameFilters as sharedSameFilters,
+} from "@querydeck/ui";
 
 export interface MongoFilterRow {
   field: string;
@@ -19,30 +26,32 @@ export const MONGO_FILTER_OPERATORS: { value: FilterOperator; label: string }[] 
   { value: "is_not_null", label: "is not null" },
 ];
 
+const NO_VALUE_OPS: readonly string[] = ["is_null", "is_not_null"];
+const fieldOf = (row: MongoFilterRow) => row.field;
+const valueOf = (row: MongoFilterRow) => row.value;
+
 export function createEmptyMongoFilter(): MongoFilterRow {
   return { field: "", operator: "equals", value: "" };
 }
 
 export function mongoFilterNeedsValue(operator: FilterOperator): boolean {
-  return operator !== "is_null" && operator !== "is_not_null";
+  return needsFilterValue(operator, NO_VALUE_OPS);
 }
 
 export function isCompleteMongoFilter(row: MongoFilterRow): boolean {
-  if (!row.field.trim()) return false;
-  if (!mongoFilterNeedsValue(row.operator)) return true;
-  return row.value !== "";
+  return sharedIsCompleteFilter(fieldOf(row), row.operator, valueOf(row), NO_VALUE_OPS);
 }
 
 export function activeMongoFilters(rows: MongoFilterRow[]): MongoFilterRow[] {
-  return rows.filter(isCompleteMongoFilter);
+  return sharedActiveFilters(rows, fieldOf, valueOf, NO_VALUE_OPS);
 }
 
 export function hasMongoFilterDraft(rows: MongoFilterRow[]): boolean {
-  return rows.some((row) => row.field !== "" || row.value !== "");
+  return sharedHasFilterDraft(rows, fieldOf, valueOf);
 }
 
 export function sameMongoFilters(a: MongoFilterRow[], b: MongoFilterRow[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return sharedSameFilters(a, b);
 }
 
 function parseValue(text: string): unknown {
