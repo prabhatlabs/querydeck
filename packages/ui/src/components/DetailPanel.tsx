@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -24,13 +25,15 @@ export interface DetailPanelProps {
   emptyMessage?: string;
   error?: string | null;
   labelClassName?: string;
+  /** App-supplied Monaco editor; falls back to the shadcn Textarea. */
+  jsonEditor?: ReactNode;
 }
 
 export default function DetailPanel({
   cols, colType, detailView, setDetailView, detailJson, setDetailJson,
   detailFields, setDetailFields, detailPending, onClose, onSaveJson, onSaveForm,
   title = "Row details", description, emptyMessage = "No fields.", error,
-  labelClassName = "font-mono text-xs",
+  labelClassName = "font-mono text-xs", jsonEditor,
 }: DetailPanelProps) {
   return (
     <div className="w-100 shrink-0 min-h-0 border bg-background p-4 overflow-x-hidden overflow-y-auto">
@@ -54,7 +57,9 @@ export default function DetailPanel({
         </div>
         {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
         <TabsContent value="json" className="mt-2">
-          <Textarea className="font-mono text-xs" rows={20} value={detailJson} onChange={(e) => setDetailJson(e.target.value)} />
+          {jsonEditor ?? (
+            <Textarea className="font-mono text-xs" rows={20} value={detailJson} onChange={(e) => setDetailJson(e.target.value)} />
+          )}
         </TabsContent>
         <TabsContent value="form" className="mt-2 space-y-2">
           {cols.length === 0 ? (

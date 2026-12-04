@@ -6,6 +6,7 @@ import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import { Check, ChevronDown, ChevronUp, ChevronsUpDown, Plus, X } from "lucide-react";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
+import JsonEditor from "../common/JsonEditor";
 
 interface TableDataBodyProps {
   data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery };
@@ -179,6 +180,7 @@ export default function TableDataBody({
               onSaveJson={saveDetailJson}
               onSaveForm={saveDetailForm}
               labelClassName="text-xs"
+              jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={detailJson} onChange={setDetailJson} />}
             />
           )
         )}

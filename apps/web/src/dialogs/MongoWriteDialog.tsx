@@ -9,7 +9,7 @@ import { deepEqual } from "../lib/valueUtils";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Label } from "@querydeck/ui/components/ui/label";
-import { Textarea } from "@querydeck/ui/components/ui/textarea";
+import JsonEditor from "../components/common/JsonEditor";
 import type { DialogPayloadMap } from "./types";
 
 const OP_TITLES = { insert: "Insert document", update: "Update documents", delete: "Delete documents" } as const;
@@ -108,20 +108,20 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
             </p>
             <div className="space-y-1">
               <Label htmlFor="mw-filter">Filter (JSON)</Label>
-              <Textarea id="mw-filter" value={filterText} onChange={(e) => setFilterText(e.target.value)} className="font-mono text-xs" rows={4} />
+              <JsonEditor id="mw-filter" value={filterText} onChange={setFilterText} className="font-mono text-xs" rows={4} />
             </div>
           </>
         )}
         {op === "insert" && (
           <div className="space-y-1">
             <Label htmlFor="mw-document">Document (JSON)</Label>
-            <Textarea id="mw-document" value={documentText} onChange={(e) => setDocumentText(e.target.value)} className="font-mono text-xs" rows={8} />
+            <JsonEditor id="mw-document" value={documentText} onChange={setDocumentText} className="font-mono text-xs" rows={8} />
           </div>
         )}
         {op === "update" && (
           <div className="space-y-1">
             <Label htmlFor="mw-update">Update (JSON)</Label>
-            <Textarea id="mw-update" value={updateText} onChange={(e) => setUpdateText(e.target.value)} className="font-mono text-xs" rows={6} />
+            <JsonEditor id="mw-update" value={updateText} onChange={setUpdateText} className="font-mono text-xs" rows={6} />
           </div>
         )}
         {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}

@@ -9,7 +9,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@que
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
-import { Textarea } from "@querydeck/ui/components/ui/textarea";
+import JsonEditor from "../components/common/JsonEditor";
 import type { DialogPayloadMap } from "./types";
 import type { ColumnRow } from "@querydeck/types";
 
@@ -178,19 +178,19 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
             {op !== "insert" && (
               <div className="space-y-1">
                 <Label htmlFor="sw-where">WHERE (JSON)</Label>
-                <Textarea id="sw-where" value={whereText} onChange={(e) => setWhereText(e.target.value)} className="font-mono text-xs" rows={4} />
+                <JsonEditor id="sw-where" value={whereText} onChange={setWhereText} className="font-mono text-xs" rows={4} />
               </div>
             )}
             {op === "insert" && (
               <div className="space-y-1">
                 <Label htmlFor="sw-record">Record (JSON)</Label>
-                <Textarea id="sw-record" value={recordText} onChange={(e) => setRecordText(e.target.value)} className="font-mono text-xs" rows={8} />
+                <JsonEditor id="sw-record" value={recordText} onChange={setRecordText} className="font-mono text-xs" rows={8} />
               </div>
             )}
             {op === "update" && (
               <div className="space-y-1">
                 <Label htmlFor="sw-set">SET (JSON)</Label>
-                <Textarea id="sw-set" value={setText} onChange={(e) => setSetText(e.target.value)} className="font-mono text-xs" rows={6} />
+                <JsonEditor id="sw-set" value={setText} onChange={setSetText} className="font-mono text-xs" rows={6} />
               </div>
             )}
           </>

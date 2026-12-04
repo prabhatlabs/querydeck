@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DetailPanel } from "@querydeck/ui";
 import { deepEqual } from "../../lib/valueUtils";
+import JsonEditor from "../common/JsonEditor";
 
 export interface MongoDocumentUpdate {
   $set?: Record<string, unknown>;
@@ -123,6 +124,7 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
       description="The _id field cannot be changed."
       emptyMessage="No editable fields."
       error={error}
+      jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={json} onChange={setJson} />}
     />
   );
 }

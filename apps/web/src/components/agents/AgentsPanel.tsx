@@ -13,7 +13,7 @@ import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
-import { Textarea } from "@querydeck/ui/components/ui/textarea";
+import JsonEditor from "../common/JsonEditor";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import type { AgentPublic, AgentPolicy, Engine, MongoOperation, SqlOperation, WorkspacePublic } from "@querydeck/types";
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
@@ -317,7 +317,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
 
           {policy && advanced && (
             <div className="space-y-1">
-              <Textarea value={jsonText} onChange={(e) => onJsonChange(e.target.value)} className="font-mono text-xs" rows={8} />
+              <JsonEditor value={jsonText} onChange={onJsonChange} className="font-mono text-xs" rows={8} />
               {jsonError && <p className="text-xs text-destructive">{jsonError}</p>}
             </div>
           )}
