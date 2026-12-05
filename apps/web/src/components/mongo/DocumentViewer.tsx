@@ -16,17 +16,37 @@ import DocumentViewerHeader, { type DocumentView } from "./DocumentViewerHeader"
 import MongoStructure from "./MongoStructure";
 import { createEmptyMongoFilter, type MongoFilterRow } from "./mongoFilterUtils";
 import {
-  clampDetailIndex, fieldNames, filterJsonFor,
-  initialFilterForSelection, projectionForFields, viewerPagination,
+  clampDetailIndex,
+  fieldNames,
+  filterJsonFor,
+  initialFilterForSelection,
+  projectionForFields,
+  viewerPagination,
 } from "./mongoViewerActions";
 
-export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
-  const {
-    describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount, patchDocument,
-  } = useMongoBrowserStore(useShallow((s) => ({
-    describe: s.describe, find: s.find, count: s.count, findParams: s.findParams,
-    setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount, patchDocument: s.patchDocument,
-  })));
+export default function DocumentViewer({
+  workspaceId,
+  dbName,
+  collection,
+}: {
+  workspaceId: string;
+  dbName: string;
+  collection: string;
+}) {
+  const { describe, find, count, findParams, setFindParam, fetchDescribe, runFind, fetchCount, patchDocument } =
+    useMongoBrowserStore(
+      useShallow((s) => ({
+        describe: s.describe,
+        find: s.find,
+        count: s.count,
+        findParams: s.findParams,
+        setFindParam: s.setFindParam,
+        fetchDescribe: s.fetchDescribe,
+        runFind: s.runFind,
+        fetchCount: s.fetchCount,
+        patchDocument: s.patchDocument,
+      })),
+    );
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
   const [view, setView] = useState<DocumentView>("documents");
@@ -78,11 +98,13 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const total = count.result?.count ?? data?.total ?? 0;
   const docs = data?.documents ?? [];
   const { pageSize, page, pageCount } = viewerPagination(findParams.limit, findParams.skip, total);
-  const detailDoc = detailIndex !== null && detailIndex >= 0 ? docs[detailIndex] ?? null : null;
+  const detailDoc = detailIndex !== null && detailIndex >= 0 ? (docs[detailIndex] ?? null) : null;
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
   const fields = fieldNames(described?.sample ?? [], docs);
 
-  useEffect(() => { setSelected(new Set()); }, [data]);
+  useEffect(() => {
+    setSelected(new Set());
+  }, [data]);
 
   // Keep an open detail usable across result changes, like the SQL row detail.
   useEffect(() => {
@@ -98,10 +120,20 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   async function updateField(index: number, path: string, value: unknown) {
     const doc = docs[index];
     if (!doc) return;
-    if (doc._id === undefined) { toast.error("Document has no _id"); return; }
+    if (doc._id === undefined) {
+      toast.error("Document has no _id");
+      return;
+    }
     if (deepEqual(value, getAtPath(doc, path))) return;
     try {
-      await api.mongoWrite({ workspace: workspaceId, op: "update", db: dbName, collection, filter: { _id: doc._id } as Record<string, unknown>, update: { $set: { [path]: value } } });
+      await api.mongoWrite({
+        workspace: workspaceId,
+        op: "update",
+        db: dbName,
+        collection,
+        filter: { _id: doc._id } as Record<string, unknown>,
+        update: { $set: { [path]: value } },
+      });
       toast.success("Updated");
       patchDocument(index, path, value);
     } catch (err) {
@@ -113,10 +145,17 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     if (detailIndex === null || detailIndex < 0) return;
     const doc = docs[detailIndex];
     if (!doc) return;
-    if (doc._id === undefined) { toast.error("Document has no _id"); return; }
+    if (doc._id === undefined) {
+      toast.error("Document has no _id");
+      return;
+    }
     await api.mongoWrite({
-      workspace: workspaceId, op: "update", db: dbName, collection,
-      filter: { _id: doc._id } as Record<string, unknown>, update,
+      workspace: workspaceId,
+      op: "update",
+      db: dbName,
+      collection,
+      filter: { _id: doc._id } as Record<string, unknown>,
+      update,
     });
     toast.success("Updated");
     refresh();
@@ -147,7 +186,8 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
 
   function toggleField(field: string) {
     const next = new Set(hiddenFields);
-    if (next.has(field)) next.delete(field); else next.add(field);
+    if (next.has(field)) next.delete(field);
+    else next.add(field);
     setHiddenFields(next);
     setFindParam({ projection: projectionForFields(fields, next), skip: 0 });
     refresh();
@@ -156,7 +196,8 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   function toggleDoc(index: number, checked: boolean) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (checked) next.add(index); else next.delete(index);
+      if (checked) next.add(index);
+      else next.delete(index);
       return next;
     });
   }
@@ -167,7 +208,17 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
 
   function openWrite(op: MongoWriteOp) {
     const initialFilter = initialFilterForSelection(docs, selected);
-    open("mongoWrite", { workspaceId, db: dbName, collection, op, initialFilter, onSuccess: () => { setSelected(new Set()); refresh(); } });
+    open("mongoWrite", {
+      workspaceId,
+      db: dbName,
+      collection,
+      op,
+      initialFilter,
+      onSuccess: () => {
+        setSelected(new Set());
+        refresh();
+      },
+    });
   }
 
   function updateFilter(index: number, patch: Partial<MongoFilterRow>) {
@@ -191,7 +242,11 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   }
 
   return (
-    <Tabs value={view} onValueChange={(v) => setView(v as DocumentView)} className="flex h-full min-h-0 min-w-0 flex-col gap-0 overflow-x-hidden">
+    <Tabs
+      value={view}
+      onValueChange={(v) => setView(v as DocumentView)}
+      className="flex h-full min-h-0 min-w-0 flex-col gap-0 overflow-x-hidden"
+    >
       <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
         <DocumentViewerHeader
           dbName={dbName}
@@ -253,7 +308,13 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
       </TabsContent>
 
       <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">
-        <MongoStructure dbName={dbName} collection={collection} describe={described} status={describe.status} error={describe.error} />
+        <MongoStructure
+          dbName={dbName}
+          collection={collection}
+          describe={described}
+          status={describe.status}
+          error={describe.error}
+        />
       </TabsContent>
     </Tabs>
   );

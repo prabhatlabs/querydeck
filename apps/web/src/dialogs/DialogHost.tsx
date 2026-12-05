@@ -19,7 +19,12 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
 
   if (dialog.type === "alert") {
     return (
-      <AlertDialog open onOpenChange={(isOpen) => { if (!isOpen) close(dialog.id); }}>
+      <AlertDialog
+        open
+        onOpenChange={(isOpen) => {
+          if (!isOpen) close(dialog.id);
+        }}
+      >
         <AlertDialogContent>
           <AlertInfo payload={dialog.payload} />
         </AlertDialogContent>
@@ -30,7 +35,12 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
   if (dialog.type === "changePassword") {
     const force = !!dialog.payload?.force;
     return (
-      <Dialog open onOpenChange={(isOpen) => { if (!isOpen && !force) close(dialog.id); }}>
+      <Dialog
+        open
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !force) close(dialog.id);
+        }}
+      >
         <DialogContent
           showCloseButton={!force}
           onEscapeKeyDown={force ? (e) => e.preventDefault() : undefined}
@@ -43,17 +53,28 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
   }
 
   return (
-    <Dialog open onOpenChange={(isOpen) => { if (!isOpen) close(dialog.id); }}>
-      <DialogContent className={dialog.type === "roleScript" || dialog.type === "mongoWrite" || dialog.type === "sqlWrite" ? "sm:max-w-2xl" : undefined}>
+    <Dialog
+      open
+      onOpenChange={(isOpen) => {
+        if (!isOpen) close(dialog.id);
+      }}
+    >
+      <DialogContent
+        className={
+          dialog.type === "roleScript" || dialog.type === "mongoWrite" || dialog.type === "sqlWrite"
+            ? "sm:max-w-2xl"
+            : undefined
+        }
+      >
         {dialog.type === "newWorkspace" && <WorkspaceDialog id={dialog.id} payload={undefined} />}
         {dialog.type === "editWorkspace" && <WorkspaceDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "confirm" && <ConfirmDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "rotateEncryption" && <RotateEncryptionDialog id={dialog.id} />}
         {dialog.type === "roleScript" && <RoleScriptDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "mongoWrite" && <MongoWriteDialog id={dialog.id} payload={dialog.payload} />}
-{dialog.type === "sqlWrite" && <SqlWriteDialog id={dialog.id} payload={dialog.payload} />}
-{dialog.type === "sqlAddColumn" && <AddColumnDialog id={dialog.id} payload={dialog.payload} />}
-{dialog.type === "sqlRenameColumn" && <RenameColumnDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlWrite" && <SqlWriteDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlAddColumn" && <AddColumnDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlRenameColumn" && <RenameColumnDialog id={dialog.id} payload={dialog.payload} />}
       </DialogContent>
     </Dialog>
   );
@@ -63,7 +84,9 @@ export function DialogHost() {
   const stack = useDialogStore((s) => s.stack);
   return (
     <>
-      {stack.map((d) => <DialogEntry key={d.id} dialog={d} />)}
+      {stack.map((d) => (
+        <DialogEntry key={d.id} dialog={d} />
+      ))}
     </>
   );
 }

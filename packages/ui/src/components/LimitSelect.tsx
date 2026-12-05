@@ -6,9 +6,15 @@ export function LimitSelect({ value, onValueChange }: { value: number; onValueCh
     <div className="flex items-center gap-2 text-sm">
       <span className="text-muted-foreground">Limit</span>
       <Select value={String(value)} onValueChange={(v) => onValueChange(Number(v))}>
-        <SelectTrigger size="sm" className="w-20"><SelectValue /></SelectTrigger>
+        <SelectTrigger size="sm" className="w-20">
+          <SelectValue />
+        </SelectTrigger>
         <SelectContent>
-          {[100, 250, 500].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
+          {[100, 250, 500].map((n) => (
+            <SelectItem key={n} value={String(n)}>
+              {n}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>

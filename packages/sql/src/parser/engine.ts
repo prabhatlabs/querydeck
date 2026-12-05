@@ -41,7 +41,10 @@ export function typesOf(ast: AST[]): string[] {
     const s = stmt as Node | null;
     if (!s || typeof s !== "object" || typeof s.type !== "string") return;
     const n = normType(s.type);
-    if (!seen.has(n)) { seen.add(n); out.push(n); }
+    if (!seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
     if (n === "with") {
       const bind = Array.isArray(s.bind) ? s.bind : [];
       bind.forEach((b) => visit((b as Node)?.statement));
@@ -53,7 +56,8 @@ export function typesOf(ast: AST[]): string[] {
 }
 
 // Maintenance/DDL/session-control forms map to the "ddl" policy operation.
-const DDL_PREFIXES = /^(drop|create|alter|truncate|grant|revoke|comment|refresh|reindex|cluster|vacuum|analyze|security|do|set|copy|call|deallocate|prepare|execute|listen|notify|unlisten|begin|commit|rollback|abort|start|transaction|end|lock|discard|reset|close|fetch|move|declare|checkpoint|reassign|owned)/;
+const DDL_PREFIXES =
+  /^(drop|create|alter|truncate|grant|revoke|comment|refresh|reindex|cluster|vacuum|analyze|security|do|set|copy|call|deallocate|prepare|execute|listen|notify|unlisten|begin|commit|rollback|abort|start|transaction|end|lock|discard|reset|close|fetch|move|declare|checkpoint|reassign|owned)/;
 
 /** Most-restrictive operation for policy evaluation (ddl > delete > update > insert > read). */
 export function opOf(types: string[]): SqlOperation {
@@ -83,7 +87,10 @@ export function tablesOf(ast: AST[]): QualifiedTable[] {
   // Pass 1: collect CTE aliases so they are not mistaken for real tables.
   const cte = new Set<string>();
   const walkCte = (v: unknown): void => {
-    if (Array.isArray(v)) { v.forEach(walkCte); return; }
+    if (Array.isArray(v)) {
+      v.forEach(walkCte);
+      return;
+    }
     const n = v as Node | null;
     if (!n || typeof n !== "object") return;
     if (n.type === "with" && Array.isArray(n.bind)) {
@@ -105,16 +112,31 @@ export function tablesOf(ast: AST[]): QualifiedTable[] {
     out.set(r.schema ? `${r.schema}.${r.table}` : r.table, r);
   };
   const walk = (v: unknown): void => {
-    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+      return;
+    }
     const n = v as Node | null;
     if (!n || typeof n !== "object") return;
     switch (n.type) {
-      case "table": add(n.name); break;
-      case "insert": add(n.into); break;
-      case "update": add(n.table); break;
-      case "delete": add(n.from); break;
-      case "truncate table": if (Array.isArray(n.tables)) n.tables.forEach(add); break;
-      case "drop table": if (Array.isArray(n.names)) n.names.forEach(add); break;
+      case "table":
+        add(n.name);
+        break;
+      case "insert":
+        add(n.into);
+        break;
+      case "update":
+        add(n.table);
+        break;
+      case "delete":
+        add(n.from);
+        break;
+      case "truncate table":
+        if (Array.isArray(n.tables)) n.tables.forEach(add);
+        break;
+      case "drop table":
+        if (Array.isArray(n.names)) n.names.forEach(add);
+        break;
     }
     Object.values(n).forEach(walk);
   };

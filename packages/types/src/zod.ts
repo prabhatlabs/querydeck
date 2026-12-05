@@ -5,7 +5,13 @@ export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
 export const ViewModeSchema = z.enum(["grid", "list"]);
 export const SortDirSchema = z.enum(["asc", "desc"]);
 export const FilterOperatorSchema = z.enum([
-  "contains", "equals", "not_equals", "starts_with", "ends_with", "is_null", "is_not_null",
+  "contains",
+  "equals",
+  "not_equals",
+  "starts_with",
+  "ends_with",
+  "is_null",
+  "is_not_null",
 ]);
 export const TableFilterSchema = z.object({
   column: z.string().min(1).max(128),
@@ -39,13 +45,21 @@ export const UpdateWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
-export const CreateAgentSchema = z.object({ name: z.string().min(1).max(64), workspaceIds: z.array(z.string()).default([]) });
+export const CreateAgentSchema = z.object({
+  name: z.string().min(1).max(64),
+  workspaceIds: z.array(z.string()).default([]),
+});
 export const LoginSchema = z.object({ password: z.string().min(1) });
 export const ChangePasswordSchema = z.object({ currentPassword: z.string(), newPassword: z.string().min(8) });
-export const SqlQuerySchema = z.object({ workspace: z.string(), sql: z.string().min(1).max(100_000), explain: z.boolean().optional() });
+export const SqlQuerySchema = z.object({
+  workspace: z.string(),
+  sql: z.string().min(1).max(100_000),
+  explain: z.boolean().optional(),
+});
 export const MongoFindSchema = z.object({
   workspace: z.string().min(1),
-  db: z.string().min(1), collection: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
   filter: z.record(z.unknown()).default({}),
   projection: z.record(z.unknown()).optional(),
   sort: z.record(MongoSortDirSchema).optional(),
@@ -54,18 +68,21 @@ export const MongoFindSchema = z.object({
 });
 export const MongoCountSchema = z.object({
   workspace: z.string().min(1),
-  db: z.string().min(1), collection: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
   filter: z.record(z.unknown()).default({}),
 });
 export const MongoAggregateSchema = z.object({
   workspace: z.string().min(1),
-  db: z.string().min(1), collection: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
   pipeline: z.array(z.record(z.unknown())).min(1),
 });
 export const MongoWriteSchema = z.object({
   workspace: z.string().min(1),
   op: MongoWriteOpSchema,
-  db: z.string().min(1), collection: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
   filter: z.record(z.unknown()).optional(),
   document: z.unknown().optional(),
   update: z.unknown().optional(),
@@ -85,7 +102,11 @@ export const SqlAddColumnSchema = z.object({
   schema: z.string().min(1),
   table: z.string().min(1),
   column: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name"),
-  dataType: z.string().min(1).max(64).regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type"),
+  dataType: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type"),
   nullable: z.boolean().optional(),
   defaultValue: z.string().nullable().optional(),
 });
@@ -136,20 +157,23 @@ export const DataQuerySchema = z.object({
   sortBy: z.string().optional(),
   sortDir: SortDirSchema.default("asc"),
   // Sent as a JSON string so a GET request can carry multiple filter rows.
-  filters: z.string().optional().transform((raw, ctx) => {
-    if (!raw) return undefined;
-    try {
-      const parsed = z.array(TableFilterSchema).max(20).safeParse(JSON.parse(raw));
-      if (!parsed.success) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid filters" });
+  filters: z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw) return undefined;
+      try {
+        const parsed = z.array(TableFilterSchema).max(20).safeParse(JSON.parse(raw));
+        if (!parsed.success) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid filters" });
+          return z.NEVER;
+        }
+        return parsed.data;
+      } catch {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "filters must be valid JSON" });
         return z.NEVER;
       }
-      return parsed.data;
-    } catch {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "filters must be valid JSON" });
-      return z.NEVER;
-    }
-  }),
+    }),
   filterCol: z.string().optional(),
   filterVal: z.string().optional(),
 });
@@ -173,7 +197,10 @@ export const LogQuerySchema = z.object({
 // --- Engine endpoint query schemas (shared by controllers; no inline re-declarations) ---
 export const WorkspaceQuerySchema = z.object({ workspace: z.string().min(1) });
 export const SqlTablesQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1).optional() });
-export const SqlDescribeQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1), table: z.string().min(1) });
+export const SqlDescribeQuerySchema = WorkspaceQuerySchema.extend({
+  schema: z.string().min(1),
+  table: z.string().min(1),
+});
 export const SqlSchemaGraphQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1) });
 export const MongoDbQuerySchema = WorkspaceQuerySchema.extend({ db: z.string().min(1) });
 export const MongoCollectionQuerySchema = MongoDbQuerySchema.extend({ collection: z.string().min(1) });
@@ -181,7 +208,9 @@ export const MongoSchemaGraphQuerySchema = MongoDbQuerySchema;
 export const SetBindingSchema = z.object({ workspaceIds: z.array(z.string()) });
 
 // --- Agent policies (validated server-side before storage; spec §9.2, default deny) ---
-export const RoleNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{2,62}$/, "role name must be a valid identifier (3-63 chars)");
+export const RoleNameSchema = z
+  .string()
+  .regex(/^[a-zA-Z_][a-zA-Z0-9_]{2,62}$/, "role name must be a valid identifier (3-63 chars)");
 export const RoleScriptQuerySchema = z.object({
   workspace: z.string().min(1),
   mode: z.enum(["read", "write"]).default("read"),
@@ -190,10 +219,18 @@ export const RoleScriptQuerySchema = z.object({
 });
 
 const SqlOperationsSchema = z.object({
-  read: z.boolean(), insert: z.boolean(), update: z.boolean(), delete: z.boolean(), ddl: z.boolean(),
+  read: z.boolean(),
+  insert: z.boolean(),
+  update: z.boolean(),
+  delete: z.boolean(),
+  ddl: z.boolean(),
 });
 const MongoOperationsSchema = z.object({
-  find: z.boolean(), aggregate: z.boolean(), insert: z.boolean(), update: z.boolean(), delete: z.boolean(),
+  find: z.boolean(),
+  aggregate: z.boolean(),
+  insert: z.boolean(),
+  update: z.boolean(),
+  delete: z.boolean(),
 });
 const SqlLimitsSchema = z.object({
   maxRows: z.number().int().min(1).max(100_000),
@@ -208,20 +245,28 @@ const MongoLimitsSchema = z.object({
 export const SqlPolicySchema = z.object({
   operations: SqlOperationsSchema,
   limits: SqlLimitsSchema,
-  scopes: z.array(z.object({
-    scope: z.enum(["workspace", "schema", "table"]),
-    schema: z.string().optional(),
-    table: z.string().optional(),
-    operations: SqlOperationsSchema,
-  })).optional(),
+  scopes: z
+    .array(
+      z.object({
+        scope: z.enum(["workspace", "schema", "table"]),
+        schema: z.string().optional(),
+        table: z.string().optional(),
+        operations: SqlOperationsSchema,
+      }),
+    )
+    .optional(),
 });
 export const MongoPolicySchema = z.object({
   operations: MongoOperationsSchema,
   limits: MongoLimitsSchema,
-  scopes: z.array(z.object({
-    scope: z.enum(["workspace", "db", "collection"]),
-    db: z.string().optional(),
-    collection: z.string().optional(),
-    operations: MongoOperationsSchema,
-  })).optional(),
+  scopes: z
+    .array(
+      z.object({
+        scope: z.enum(["workspace", "db", "collection"]),
+        db: z.string().optional(),
+        collection: z.string().optional(),
+        operations: MongoOperationsSchema,
+      }),
+    )
+    .optional(),
 });

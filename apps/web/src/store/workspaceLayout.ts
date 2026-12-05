@@ -22,10 +22,7 @@ function clampWidth(px: number, min: number, max: number, fallback: number): num
 
 // Keyboard arrows move one step at a time; dragging snaps on release.
 function snapSizes(min: number, max: number): number[] {
-  return Array.from(
-    { length: Math.round((max - min) / WIDTH_STEP) + 1 },
-    (_, i) => min + i * WIDTH_STEP,
-  );
+  return Array.from({ length: Math.round((max - min) / WIDTH_STEP) + 1 }, (_, i) => min + i * WIDTH_STEP);
 }
 
 export const asideSnapSizes = snapSizes(ASIDE_MIN_WIDTH, ASIDE_MAX_WIDTH);
@@ -44,7 +41,8 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
       asideWidth: ASIDE_DEFAULT_WIDTH,
       detailWidth: DETAIL_DEFAULT_WIDTH,
       setAsideWidth: (px) => set({ asideWidth: clampWidth(px, ASIDE_MIN_WIDTH, ASIDE_MAX_WIDTH, ASIDE_DEFAULT_WIDTH) }),
-      setDetailWidth: (px) => set({ detailWidth: clampWidth(px, DETAIL_MIN_WIDTH, DETAIL_MAX_WIDTH, DETAIL_DEFAULT_WIDTH) }),
+      setDetailWidth: (px) =>
+        set({ detailWidth: clampWidth(px, DETAIL_MIN_WIDTH, DETAIL_MAX_WIDTH, DETAIL_DEFAULT_WIDTH) }),
     }),
     {
       name: "querydeck:workspaceLayout",
@@ -52,8 +50,18 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
         const saved = persisted as Partial<WorkspaceLayoutState> | undefined;
         return {
           ...current,
-          asideWidth: clampWidth(saved?.asideWidth ?? ASIDE_DEFAULT_WIDTH, ASIDE_MIN_WIDTH, ASIDE_MAX_WIDTH, ASIDE_DEFAULT_WIDTH),
-          detailWidth: clampWidth(saved?.detailWidth ?? DETAIL_DEFAULT_WIDTH, DETAIL_MIN_WIDTH, DETAIL_MAX_WIDTH, DETAIL_DEFAULT_WIDTH),
+          asideWidth: clampWidth(
+            saved?.asideWidth ?? ASIDE_DEFAULT_WIDTH,
+            ASIDE_MIN_WIDTH,
+            ASIDE_MAX_WIDTH,
+            ASIDE_DEFAULT_WIDTH,
+          ),
+          detailWidth: clampWidth(
+            saved?.detailWidth ?? DETAIL_DEFAULT_WIDTH,
+            DETAIL_MIN_WIDTH,
+            DETAIL_MAX_WIDTH,
+            DETAIL_DEFAULT_WIDTH,
+          ),
         };
       },
     },

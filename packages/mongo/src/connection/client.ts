@@ -24,7 +24,10 @@ export function createMongoClient(url: string, opts: MongoClientOptions = {}) {
 
 export type MongoClientHandle = ReturnType<typeof createMongoClient>;
 
-export function testMongoConnection(url: string, opts: MongoClientOptions = {}): Promise<ProbeResult<{ version?: string }>> {
+export function testMongoConnection(
+  url: string,
+  opts: MongoClientOptions = {},
+): Promise<ProbeResult<{ version?: string }>> {
   return probeConnection({
     create: () => createMongoClient(url, opts),
     run: async (client) => {

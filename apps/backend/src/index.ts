@@ -38,7 +38,9 @@ process.on("uncaughtException", (err) => {
 const db = openDb();
 const app = new Hono();
 
-app.get("/health", (c) => c.json({ ok: true, service: "querydeck", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }));
+app.get("/health", (c) =>
+  c.json({ ok: true, service: "querydeck", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }),
+);
 
 app.use("*", hostOriginGuard);
 app.use("/api/*", bodyLimitGuard);
@@ -59,10 +61,22 @@ app.route("/", mcpRoute); // /mcp + /mcp-health
 // returned WITHOUT internal details.
 app.onError((err, c) => {
   if (isQueryDeckError(err)) {
-    return c.json({ error: err.code, message: err.message, ...(err.issues !== undefined ? { issues: err.issues } : {}) }, err.status as ContentfulStatusCode);
+    return c.json(
+      { error: err.code, message: err.message, ...(err.issues !== undefined ? { issues: err.issues } : {}) },
+      err.status as ContentfulStatusCode,
+    );
   }
   console.error("[querydeck] unhandled error:", err instanceof Error ? err.stack : err);
-  logQuery(db, { duration_ms: null, actor_type: "system", actor_id: "querydeck", workspace_id: null, operation: `server_error: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`, policy_decision: "n/a", status: "failure", summary: null });
+  logQuery(db, {
+    duration_ms: null,
+    actor_type: "system",
+    actor_id: "querydeck",
+    workspace_id: null,
+    operation: `server_error: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`,
+    policy_decision: "n/a",
+    status: "failure",
+    summary: null,
+  });
   return c.json({ error: "internal", message: "internal server error" }, 500);
 });
 

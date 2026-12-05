@@ -35,11 +35,26 @@ export interface DetailPanelProps {
 }
 
 export default function DetailPanel({
-  cols, colType, detailView, setDetailView, detailJson, setDetailJson,
-  detailFields, setDetailFields, detailPending, onClose, onSaveJson, onSaveForm,
-  title = "Row details", description, emptyMessage = "No fields.", error,
-  labelClassName = "font-mono text-xs", hasSelection = true,
-  noSelectionMessage = "No record selected.", jsonEditor,
+  cols,
+  colType,
+  detailView,
+  setDetailView,
+  detailJson,
+  setDetailJson,
+  detailFields,
+  setDetailFields,
+  detailPending,
+  onClose,
+  onSaveJson,
+  onSaveForm,
+  title = "Row details",
+  description,
+  emptyMessage = "No fields.",
+  error,
+  labelClassName = "font-mono text-xs",
+  hasSelection = true,
+  noSelectionMessage = "No record selected.",
+  jsonEditor,
 }: DetailPanelProps) {
   return (
     <div className="h-full w-full min-h-0 border bg-background p-2 overflow-x-hidden overflow-y-auto">
@@ -48,7 +63,9 @@ export default function DetailPanel({
           <h3 className="font-semibold">{title}</h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Close
+        </Button>
       </div>
 
       {!hasSelection ? (
@@ -61,7 +78,9 @@ export default function DetailPanel({
               <TabsTrigger value="json">JSON</TabsTrigger>
             </TabsList>
             <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+              <Button variant="outline" size="sm" onClick={onClose}>
+                Cancel
+              </Button>
               <Button size="sm" disabled={detailPending} onClick={detailView === "json" ? onSaveJson : onSaveForm}>
                 {detailPending ? "Saving..." : "Save"}
               </Button>
@@ -70,20 +89,32 @@ export default function DetailPanel({
           {error && <StateMessage variant="error" boxed={false} title={error} className="mt-2 text-xs" />}
           <TabsContent value="json" className="mt-2 overflow-y-auto h-full">
             {jsonEditor ?? (
-              <Textarea className="font-mono text-xs" rows={20} value={detailJson} onChange={(e) => setDetailJson(e.target.value)} />
+              <Textarea
+                className="font-mono text-xs"
+                rows={20}
+                value={detailJson}
+                onChange={(e) => setDetailJson(e.target.value)}
+              />
             )}
           </TabsContent>
           <TabsContent value="form" className="mt-2 space-y-2 overflow-y-auto h-full">
             {cols.length === 0 ? (
               <StateMessage variant="info" title={emptyMessage} />
-            ) : cols.map((col) => (
-              <div key={col} className="grid items-center gap-0.5">
-                <Label className={labelClassName}>
-                  {col}{colType(col) && <span className="text-muted-foreground"> ({colType(col)})</span>}
-                </Label>
-                <Input className="col-span-2 font-mono text-xs" value={detailFields[col] ?? ""} onChange={(e) => setDetailFields({ ...detailFields, [col]: e.target.value })} />
-              </div>
-            ))}
+            ) : (
+              cols.map((col) => (
+                <div key={col} className="grid items-center gap-0.5">
+                  <Label className={labelClassName}>
+                    {col}
+                    {colType(col) && <span className="text-muted-foreground"> ({colType(col)})</span>}
+                  </Label>
+                  <Input
+                    className="col-span-2 font-mono text-xs"
+                    value={detailFields[col] ?? ""}
+                    onChange={(e) => setDetailFields({ ...detailFields, [col]: e.target.value })}
+                  />
+                </div>
+              ))
+            )}
           </TabsContent>
         </Tabs>
       )}

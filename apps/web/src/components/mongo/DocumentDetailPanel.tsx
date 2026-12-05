@@ -58,7 +58,11 @@ function formUpdate(doc: Record<string, unknown>, fields: Record<string, string>
   return Object.keys(set).length > 0 ? { $set: set } : null;
 }
 
-export default function DocumentDetailPanel({ doc, onClose, onSave }: {
+export default function DocumentDetailPanel({
+  doc,
+  onClose,
+  onSave,
+}: {
   doc: Record<string, unknown> | null;
   onClose: () => void;
   onSave: (update: MongoDocumentUpdate) => Promise<void>;
@@ -84,7 +88,10 @@ export default function DocumentDetailPanel({ doc, onClose, onSave }: {
   }, [doc]);
 
   async function commit(update: MongoDocumentUpdate | null) {
-    if (!update) { onClose(); return; }
+    if (!update) {
+      onClose();
+      return;
+    }
     setPending(true);
     await onSave(update);
     onClose();

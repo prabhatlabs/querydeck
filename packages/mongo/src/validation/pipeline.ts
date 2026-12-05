@@ -9,17 +9,42 @@
 import { QueryDeckError } from "@querydeck/core";
 
 export const BLOCKED_STAGES = new Set([
-  "$out", "$merge", "$where", "$function", "$accumulator",
-  "$lookup", "$unionWith", "$graphLookup",
-  "$collStats", "$indexStats", "$planCacheStats", "$listLocalSessions", "$listSessions",
-  "$currentOp", "$changeStream", "$listSampledQueries",
+  "$out",
+  "$merge",
+  "$where",
+  "$function",
+  "$accumulator",
+  "$lookup",
+  "$unionWith",
+  "$graphLookup",
+  "$collStats",
+  "$indexStats",
+  "$planCacheStats",
+  "$listLocalSessions",
+  "$listSessions",
+  "$currentOp",
+  "$changeStream",
+  "$listSampledQueries",
 ]);
 
 const JS_OPS = new Set(["$where", "$function", "$accumulator"]);
 
 const UPDATE_OPS = new Set([
-  "$set", "$unset", "$inc", "$mul", "$min", "$max", "$currentDate", "$rename",
-  "$setOnInsert", "$push", "$pull", "$pullAll", "$addToSet", "$pop", "$bit",
+  "$set",
+  "$unset",
+  "$inc",
+  "$mul",
+  "$min",
+  "$max",
+  "$currentDate",
+  "$rename",
+  "$setOnInsert",
+  "$push",
+  "$pull",
+  "$pullAll",
+  "$addToSet",
+  "$pop",
+  "$bit",
 ]);
 
 const MAX_DEPTH = 64;
@@ -50,7 +75,8 @@ export function validateFilter(filter: Record<string, unknown>): void {
     throw QueryDeckError.blocked("filter must be a JSON object", "MONGO_FILTER_BLOCKED", 400);
   }
   const hit = findBanned(filter, JS_OPS);
-  if (hit) throw QueryDeckError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
+  if (hit)
+    throw QueryDeckError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
 }
 
 export function validatePipeline(pipeline: Record<string, unknown>[]): void {
@@ -67,7 +93,11 @@ export function validatePipeline(pipeline: Record<string, unknown>[]): void {
     }
     const op = keys[0]!;
     if (BLOCKED_STAGES.has(op)) {
-      throw QueryDeckError.blocked(`aggregation stage ${op} is blocked (write-capable, server-side JS, cross-collection or metadata)`, "MONGO_PIPELINE_BLOCKED", 400);
+      throw QueryDeckError.blocked(
+        `aggregation stage ${op} is blocked (write-capable, server-side JS, cross-collection or metadata)`,
+        "MONGO_PIPELINE_BLOCKED",
+        400,
+      );
     }
     const hit = findBanned(stage, JS_OPS);
     if (hit) throw QueryDeckError.blocked(`banned operator ${hit} in pipeline`, "MONGO_PIPELINE_BLOCKED", 400);
@@ -85,7 +115,11 @@ export function validateUpdate(update: unknown): void {
     return;
   }
   if (!update || typeof update !== "object") {
-    throw QueryDeckError.blocked("update must be a JSON object or an aggregation pipeline", "MONGO_UPDATE_BLOCKED", 400);
+    throw QueryDeckError.blocked(
+      "update must be a JSON object or an aggregation pipeline",
+      "MONGO_UPDATE_BLOCKED",
+      400,
+    );
   }
   const keys = Object.keys(update as Record<string, unknown>);
   if (keys.length === 0) {

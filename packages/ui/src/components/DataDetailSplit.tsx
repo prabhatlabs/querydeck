@@ -20,8 +20,15 @@ const DETAIL_PANEL_ID = "data-detail";
 // One standard layout for "data viewer + expanded row/document detail".
 // SQL rows and Mongo documents share this so the split behaves identically.
 export function DataDetailSplit({
-  open, viewer, detail, detailSize, detailMinSize, detailMaxSize,
-  detailSnapSizes, onDetailSizeChange, className,
+  open,
+  viewer,
+  detail,
+  detailSize,
+  detailMinSize,
+  detailMaxSize,
+  detailSnapSizes,
+  onDetailSizeChange,
+  className,
 }: DataDetailSplitProps) {
   const groupRef = useRef<HTMLDivElement | null>(null);
 

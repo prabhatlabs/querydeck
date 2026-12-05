@@ -5,11 +5,16 @@ import { Skeleton } from "../components/ui/skeleton";
 const BAR_WIDTHS = ["w-full", "w-11/12", "w-5/6", "w-3/4"];
 
 /** Vertical stack of skeleton bars — sidebar trees, document lists, editor results. */
-export function SkeletonRows({ rows = 4, className, color }: { rows?: number; className?: string, color?: string }) {
+export function SkeletonRows({ rows = 4, className, color }: { rows?: number; className?: string; color?: string }) {
   return (
     <div className={cn("space-y-2.5", className)}>
       {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className={color ? cn("h-4", color, BAR_WIDTHS[i % BAR_WIDTHS.length]) : cn("h-4", BAR_WIDTHS[i % BAR_WIDTHS.length])} />
+        <Skeleton
+          key={i}
+          className={
+            color ? cn("h-4", color, BAR_WIDTHS[i % BAR_WIDTHS.length]) : cn("h-4", BAR_WIDTHS[i % BAR_WIDTHS.length])
+          }
+        />
       ))}
     </div>
   );
@@ -37,7 +42,15 @@ export function SkeletonTable({ rows = 6, cols = 5, className }: { rows?: number
 
 /** Sidebar tree skeleton — rows shaped like the explorer's ghost tree buttons
  *  (chevron gutter + label bar). `nested` matches the indented table/collection rows. */
-export function SkeletonTree({ rows = 5, nested = false, className }: { rows?: number; nested?: boolean; className?: string }) {
+export function SkeletonTree({
+  rows = 5,
+  nested = false,
+  className,
+}: {
+  rows?: number;
+  nested?: boolean;
+  className?: string;
+}) {
   return (
     <div className={cn("space-y-0.5", className)}>
       {Array.from({ length: rows }).map((_, i) => (

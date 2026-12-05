@@ -1,6 +1,12 @@
 // Single-user auth endpoints (public: status + login; auth'd: me, change-password, logout).
 import { Hono } from "hono";
-import { authStatusHandler, loginHandler, meHandler, changePasswordHandler, logoutHandler } from "../controllers/auth.controller.js";
+import {
+  authStatusHandler,
+  loginHandler,
+  meHandler,
+  changePasswordHandler,
+  logoutHandler,
+} from "../controllers/auth.controller.js";
 
 export const authRoute = new Hono();
 

@@ -90,7 +90,8 @@ export function encryptionStatus(): {
 } {
   if (process.env.QUERYDECK_PASSPHRASE) return { source: "env", createdAt: null, updatedAt: null, keyPath: KEY_PATH };
   const file = readKeyFile();
-  if (file) return { source: "local-key", createdAt: file.created_at, updatedAt: file.updated_at ?? null, keyPath: KEY_PATH };
+  if (file)
+    return { source: "local-key", createdAt: file.created_at, updatedAt: file.updated_at ?? null, keyPath: KEY_PATH };
   return { source: "dev-fallback", createdAt: null, updatedAt: null, keyPath: KEY_PATH };
 }
 

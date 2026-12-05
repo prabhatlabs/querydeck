@@ -1,8 +1,11 @@
 import type { FilterOperator } from "@querydeck/types";
 import { FilterBuilder } from "@querydeck/ui";
 import {
-  MONGO_FILTER_OPERATORS, activeMongoFilters, hasMongoFilterDraft,
-  mongoFilterNeedsValue, type MongoFilterRow,
+  MONGO_FILTER_OPERATORS,
+  activeMongoFilters,
+  hasMongoFilterDraft,
+  mongoFilterNeedsValue,
+  type MongoFilterRow,
 } from "./mongoFilterUtils";
 
 interface MongoFilterBuilderProps {
@@ -15,7 +18,12 @@ interface MongoFilterBuilderProps {
 }
 
 export default function MongoFilterBuilder({
-  fields, filters, onAddFilter, onRemoveFilter, onUpdateFilter, onClearFilters,
+  fields,
+  filters,
+  onAddFilter,
+  onRemoveFilter,
+  onUpdateFilter,
+  onClearFilters,
 }: MongoFilterBuilderProps) {
   return (
     <FilterBuilder

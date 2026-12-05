@@ -36,8 +36,20 @@ interface FilterBuilderProps {
 }
 
 export default function FilterBuilder({
-  fields, rows, operators, activeCount, hasDraft, needsValue,
-  fieldLabel, conjunctionLabels, operatorWidth = "w-40", helperText, onAdd, onRemove, onUpdate, onClear,
+  fields,
+  rows,
+  operators,
+  activeCount,
+  hasDraft,
+  needsValue,
+  fieldLabel,
+  conjunctionLabels,
+  operatorWidth = "w-40",
+  helperText,
+  onAdd,
+  onRemove,
+  onUpdate,
+  onClear,
 }: FilterBuilderProps) {
   const [open, setOpen] = useState(false);
 
@@ -46,7 +58,11 @@ export default function FilterBuilder({
       <Button variant="outline" size="sm" className="gap-1" onClick={() => setOpen((v) => !v)}>
         <Filter className="size-3.5" />
         Filters
-        {activeCount > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{activeCount}</Badge>}
+        {activeCount > 0 && (
+          <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+            {activeCount}
+          </Badge>
+        )}
         {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </Button>
       {open && (
@@ -55,32 +71,62 @@ export default function FilterBuilder({
         <div className="order-last mt-2 w-full space-y-2">
           {rows.map((row, index) => (
             <div key={index} className="flex flex-wrap items-center gap-2">
-              <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Remove filter" onClick={() => onRemove(index)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0"
+                aria-label="Remove filter"
+                onClick={() => onRemove(index)}
+              >
                 <X className="size-3.5" />
               </Button>
-              <span className="w-10 text-sm text-muted-foreground">{index === 0 ? conjunctionLabels[0] : conjunctionLabels[1]}</span>
-              <Select value={row.field || "none"} onValueChange={(v) => onUpdate(index, { field: v === "none" ? "" : v })}>
-                <SelectTrigger className="w-44"><SelectValue placeholder={fieldLabel} /></SelectTrigger>
+              <span className="w-10 text-sm text-muted-foreground">
+                {index === 0 ? conjunctionLabels[0] : conjunctionLabels[1]}
+              </span>
+              <Select
+                value={row.field || "none"}
+                onValueChange={(v) => onUpdate(index, { field: v === "none" ? "" : v })}
+              >
+                <SelectTrigger className="w-44">
+                  <SelectValue placeholder={fieldLabel} />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{fieldLabel}</SelectItem>
-                  {fields.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                  {fields.map((f) => (
+                    <SelectItem key={f} value={f}>
+                      {f}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select value={row.operator} onValueChange={(v) => onUpdate(index, { operator: v })}>
-                <SelectTrigger className={operatorWidth}><SelectValue /></SelectTrigger>
+                <SelectTrigger className={operatorWidth}>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  {operators.map((op) => <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>)}
+                  {operators.map((op) => (
+                    <SelectItem key={op.value} value={op.value}>
+                      {op.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               {needsValue(row.operator) && (
-                <Input value={row.value} onChange={(e) => onUpdate(index, { value: e.target.value })} placeholder="value..." className="w-48" />
+                <Input
+                  value={row.value}
+                  onChange={(e) => onUpdate(index, { value: e.target.value })}
+                  placeholder="value..."
+                  className="w-48"
+                />
               )}
               {index === rows.length - 1 && (
                 <>
                   <Button variant="outline" size="sm" className="gap-1" onClick={onAdd} disabled={fields.length === 0}>
                     <Plus className="size-3.5" /> Add filter
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={onClear} disabled={!hasDraft}>Clear filters</Button>
+                  <Button variant="ghost" size="sm" onClick={onClear} disabled={!hasDraft}>
+                    Clear filters
+                  </Button>
                 </>
               )}
             </div>

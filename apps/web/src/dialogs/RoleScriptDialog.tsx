@@ -28,7 +28,9 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
   const [status, setStatus] = useState<AsyncStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { if (wsStatus === "idle") fetchWorkspaces(); }, [wsStatus, fetchWorkspaces]);
+  useEffect(() => {
+    if (wsStatus === "idle") fetchWorkspaces();
+  }, [wsStatus, fetchWorkspaces]);
 
   // Fetch on open / param change; role & schema typing is debounced.
   useEffect(() => {
@@ -52,7 +54,10 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
         }
       }
     }, 300);
-    return () => { cancelled = true; clearTimeout(t); };
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [payload.workspaceId, mode, role, schema, isPg]);
 
   const copy = async () => {
@@ -70,16 +75,23 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
       <DialogHeader>
         <DialogTitle>Database role script{workspace ? ` — ${workspace.name}` : ""}</DialogTitle>
         <DialogDescription>
-          Run this script with your admin credentials. QueryDeck never executes it — it only generates it.
-          Point the workspace URI at the restricted role for database-native enforcement.
+          Run this script with your admin credentials. QueryDeck never executes it — it only generates it. Point the
+          workspace URI at the restricted role for database-native enforcement.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3 overflow-hidden">
         <div className="grid gap-2 sm:grid-cols-3">
           <div className="space-y-1">
             <Label htmlFor="rs-mode">Mode</Label>
-            <Select value={mode} onValueChange={(v) => { if (v === "read" || v === "write") setMode(v); }}>
-              <SelectTrigger id="rs-mode"><SelectValue /></SelectTrigger>
+            <Select
+              value={mode}
+              onValueChange={(v) => {
+                if (v === "read" || v === "write") setMode(v);
+              }}
+            >
+              <SelectTrigger id="rs-mode">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="read">read</SelectItem>
                 <SelectItem value="write">write</SelectItem>
@@ -93,19 +105,28 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
           {isPg && (
             <div className="space-y-1">
               <Label htmlFor="rs-schema">Schema</Label>
-              <Input id="rs-schema" value={schema} onChange={(e) => setSchema(e.target.value)} className="font-mono text-xs" />
+              <Input
+                id="rs-schema"
+                value={schema}
+                onChange={(e) => setSchema(e.target.value)}
+                className="font-mono text-xs"
+              />
             </div>
           )}
         </div>
-         <pre className="max-h-80 overflow-auto border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+        <pre className="max-h-80 overflow-auto border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
           {status === "loading" && <SkeletonRows color="bg-background" rows={5} />}
           {status === "error" && <StateMessage variant="error" title={error} />}
           {status === "success" && script && <span>{script}</span>}
-         </pre>
+        </pre>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)}>Close</Button>
-        <Button onClick={copy} disabled={!script} className="gap-1"><Copy className="size-3.5" /> Copy</Button>
+        <Button variant="outline" onClick={() => close(id)}>
+          Close
+        </Button>
+        <Button onClick={copy} disabled={!script} className="gap-1">
+          <Copy className="size-3.5" /> Copy
+        </Button>
       </DialogFooter>
     </>
   );

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "type": "module",
   "main": "./src/index.ts",
-  "bin": { "querydeck-mcp": "./src/transport/stdio.ts" },
+  "bin": {
+    "querydeck-mcp": "./src/transport/stdio.ts"
+  },
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",

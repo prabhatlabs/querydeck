@@ -1,53 +1,81 @@
 // SQL explorer (spec §7.1) through the shared pipeline: schemas, tables, views,
 // columns, indexes, constraints. Policy-gated (read) and logged for humans AND agents.
 import { guardSql, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
-import type { Actor, SchemaRow, TableRow, DescribeTable, SqlSchemaGraph, SqlSchemaTable, SqlSchemaColumn, SqlSchemaForeignKey } from "@querydeck/types";
+import type {
+  Actor,
+  SchemaRow,
+  TableRow,
+  DescribeTable,
+  SqlSchemaGraph,
+  SqlSchemaTable,
+  SqlSchemaColumn,
+  SqlSchemaForeignKey,
+} from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 
 export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Promise<SchemaRow[]> {
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-  return withQueryLog(db, { actor, workspaceId, operation: "sql:list_schemas" }, async () => {
-    guardSql(db, actor, workspaceId, [{ op: "read" }]);
-    const sql = getClientForWorkspace(workspaceId, uri, ssl);
-    const rows = await sql`
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: "sql:list_schemas" },
+    async () => {
+      guardSql(db, actor, workspaceId, [{ op: "read" }]);
+      const sql = getClientForWorkspace(workspaceId, uri, ssl);
+      const rows = await sql`
       SELECT schema_name FROM information_schema.schemata
       WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
       ORDER BY schema_name`;
-    return rows as unknown as SchemaRow[];
-  }, (r) => `${r.length} schemas`);
+      return rows as unknown as SchemaRow[];
+    },
+    (r) => `${r.length} schemas`,
+  );
 }
 
 export async function listTables(db: Db, actor: Actor, workspaceId: string, schema?: string): Promise<TableRow[]> {
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-  return withQueryLog(db, { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` }, async () => {
-    guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
-    const sql = getClientForWorkspace(workspaceId, uri, ssl);
-    const rows = schema
-      ? await sql`
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` },
+    async () => {
+      guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      const sql = getClientForWorkspace(workspaceId, uri, ssl);
+      const rows = schema
+        ? await sql`
         SELECT table_schema, table_name, table_type
         FROM information_schema.tables
         WHERE table_schema = ${schema}
         ORDER BY table_name`
-      : await sql`
+        : await sql`
         SELECT table_schema, table_name, table_type
         FROM information_schema.tables
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
         ORDER BY table_schema, table_name`;
-    return rows as unknown as TableRow[];
-  }, (r) => `${r.length} tables`);
+      return rows as unknown as TableRow[];
+    },
+    (r) => `${r.length} tables`,
+  );
 }
 
-export async function describeTable(db: Db, actor: Actor, workspaceId: string, schema: string, table: string): Promise<DescribeTable> {
+export async function describeTable(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  schema: string,
+  table: string,
+): Promise<DescribeTable> {
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-  return withQueryLog(db, { actor, workspaceId, operation: `sql:describe ${schema}.${table}` }, async () => {
-    guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
-    const sql = getClientForWorkspace(workspaceId, uri, ssl);
-    const columns = await sql`
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: `sql:describe ${schema}.${table}` },
+    async () => {
+      guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+      const sql = getClientForWorkspace(workspaceId, uri, ssl);
+      const columns = await sql`
       SELECT column_name, data_type, udt_name, is_nullable, column_default, ordinal_position
       FROM information_schema.columns
       WHERE table_schema = ${schema} AND table_name = ${table}
       ORDER BY ordinal_position`;
-    const indexes = await sql`
+      const indexes = await sql`
       SELECT i.relname AS index_name, a.attname AS column_name,
              ix.indisunique, ix.indisprimary
       FROM pg_index ix
@@ -56,39 +84,49 @@ export async function describeTable(db: Db, actor: Actor, workspaceId: string, s
       JOIN pg_class t ON t.oid = ix.indrelid
       JOIN pg_namespace n ON n.oid = t.relnamespace
       WHERE n.nspname = ${schema} AND t.relname = ${table}`;
-    const constraints = await sql`
+      const constraints = await sql`
       SELECT tc.constraint_name, tc.constraint_type, kcu.column_name
       FROM information_schema.table_constraints tc
       LEFT JOIN information_schema.key_column_usage kcu
         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
       WHERE tc.table_schema = ${schema} AND tc.table_name = ${table}
       ORDER BY tc.constraint_name`;
-    return { columns, indexes, constraints } as unknown as DescribeTable;
-  }, (d) => `${d.columns.length} columns`);
+      return { columns, indexes, constraints } as unknown as DescribeTable;
+    },
+    (d) => `${d.columns.length} columns`,
+  );
 }
 
-export async function describeSchemaGraph(db: Db, actor: Actor, workspaceId: string, schema: string): Promise<SqlSchemaGraph> {
+export async function describeSchemaGraph(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  schema: string,
+): Promise<SqlSchemaGraph> {
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-  return withQueryLog(db, { actor, workspaceId, operation: `sql:schema_graph ${schema}` }, async () => {
-    guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
-    const sql = getClientForWorkspace(workspaceId, uri, ssl);
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: `sql:schema_graph ${schema}` },
+    async () => {
+      guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      const sql = getClientForWorkspace(workspaceId, uri, ssl);
 
-    const colRows = await sql`
+      const colRows = await sql`
       SELECT table_name, column_name, data_type, udt_name, is_nullable, column_default
       FROM information_schema.columns
       WHERE table_schema = ${schema}
       ORDER BY table_name, ordinal_position`;
 
-    const pkRows = await sql`
+      const pkRows = await sql`
       SELECT tc.table_name, kcu.column_name
       FROM information_schema.table_constraints tc
       JOIN information_schema.key_column_usage kcu
         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
       WHERE tc.table_schema = ${schema} AND tc.constraint_type = 'PRIMARY KEY'`;
 
-    const pkSet = new Set(pkRows.map((r: any) => `${r.table_name}.${r.column_name}`));
+      const pkSet = new Set(pkRows.map((r: any) => `${r.table_name}.${r.column_name}`));
 
-    const fkRows = await sql`
+      const fkRows = await sql`
       SELECT tc.table_name AS table_name, kcu.column_name AS column_name,
              ccu.table_schema AS ref_schema, ccu.table_name AS ref_table, ccu.column_name AS ref_column
       FROM information_schema.table_constraints tc
@@ -98,31 +136,34 @@ export async function describeSchemaGraph(db: Db, actor: Actor, workspaceId: str
         ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
       WHERE tc.table_schema = ${schema} AND tc.constraint_type = 'FOREIGN KEY'`;
 
-    const tablesMap = new Map<string, SqlSchemaTable>();
-    for (const r of colRows as any[]) {
-      if (!tablesMap.has(r.table_name)) {
-        tablesMap.set(r.table_name, { schema, table: r.table_name, columns: [], foreignKeys: [] });
+      const tablesMap = new Map<string, SqlSchemaTable>();
+      for (const r of colRows as any[]) {
+        if (!tablesMap.has(r.table_name)) {
+          tablesMap.set(r.table_name, { schema, table: r.table_name, columns: [], foreignKeys: [] });
+        }
+        tablesMap.get(r.table_name)!.columns.push({
+          name: r.column_name,
+          dataType: r.data_type,
+          udtName: r.udt_name,
+          isNullable: r.is_nullable === "YES",
+          defaultValue: r.column_default,
+          isPrimaryKey: pkSet.has(`${r.table_name}.${r.column_name}`),
+        });
       }
-      tablesMap.get(r.table_name)!.columns.push({
-        name: r.column_name,
-        dataType: r.data_type,
-        udtName: r.udt_name,
-        isNullable: r.is_nullable === "YES",
-        defaultValue: r.column_default,
-        isPrimaryKey: pkSet.has(`${r.table_name}.${r.column_name}`),
-      });
-    }
-    for (const r of fkRows as any[]) {
-      const t = tablesMap.get(r.table_name);
-      if (t) t.foreignKeys.push({
-        column: r.column_name,
-        referencedSchema: r.ref_schema,
-        referencedTable: r.ref_table,
-        referencedColumn: r.ref_column,
-      });
-    }
+      for (const r of fkRows as any[]) {
+        const t = tablesMap.get(r.table_name);
+        if (t)
+          t.foreignKeys.push({
+            column: r.column_name,
+            referencedSchema: r.ref_schema,
+            referencedTable: r.ref_table,
+            referencedColumn: r.ref_column,
+          });
+      }
 
-    const tables = [...tablesMap.values()].sort((a, b) => a.table.localeCompare(b.table));
-    return { schema, tables };
-  }, (g) => `${g.tables.length} tables`);
+      const tables = [...tablesMap.values()].sort((a, b) => a.table.localeCompare(b.table));
+      return { schema, tables };
+    },
+    (g) => `${g.tables.length} tables`,
+  );
 }

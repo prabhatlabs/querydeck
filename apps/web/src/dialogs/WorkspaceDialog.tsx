@@ -13,11 +13,25 @@ import type { DialogPayloadMap } from "./types";
 import type { Engine, SslMode, UpdateWorkspaceInput } from "@querydeck/types";
 import { isEngine, isSslMode } from "@querydeck/types";
 
-export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"] }) {
+export function WorkspaceDialog({
+  id,
+  payload,
+}: {
+  id: string;
+  payload?: DialogPayloadMap["newWorkspace"] | DialogPayloadMap["editWorkspace"];
+}) {
   const close = useDialogStore((s) => s.close);
-  const { status, fetch, items, detail, loadDetail, create, update } = useWorkspacesStore(useShallow((s) => ({
-    status: s.status, fetch: s.fetch, items: s.items, detail: s.detail, loadDetail: s.loadDetail, create: s.create, update: s.update,
-  })));
+  const { status, fetch, items, detail, loadDetail, create, update } = useWorkspacesStore(
+    useShallow((s) => ({
+      status: s.status,
+      fetch: s.fetch,
+      items: s.items,
+      detail: s.detail,
+      loadDetail: s.loadDetail,
+      create: s.create,
+      update: s.update,
+    })),
+  );
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<Engine>("postgres");
   const [uri, setUri] = useState("");
@@ -31,19 +45,23 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
   const current = items.find((w) => w.id === workspaceId) ?? null;
   // Detail is redacted server-side — the URI field starts empty on edit and the
   // redacted URI is only a placeholder; blank keeps the stored connection.
-  const redactedUri = workspaceId ? detail[workspaceId]?.connection_uri_redacted ?? null : null;
+  const redactedUri = workspaceId ? (detail[workspaceId]?.connection_uri_redacted ?? null) : null;
 
-  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
+  useEffect(() => {
+    if (status === "idle") fetch();
+  }, [status, fetch]);
 
   useEffect(() => {
     if (isEdit && workspaceId && !loaded) {
-      loadDetail(workspaceId).then((d) => {
-        setName(d.name);
-        setEngine(d.engine);
-        setSsl(d.ssl_mode);
-        setBaseline({ name: d.name, ssl: d.ssl_mode });
-        setLoaded(true);
-      }).catch(() => setLoaded(true));
+      loadDetail(workspaceId)
+        .then((d) => {
+          setName(d.name);
+          setEngine(d.engine);
+          setSsl(d.ssl_mode);
+          setBaseline({ name: d.name, ssl: d.ssl_mode });
+          setLoaded(true);
+        })
+        .catch(() => setLoaded(true));
     } else if (!isEdit && !loaded) {
       setUri("postgres://querydeck:querydeck@127.0.0.1:5432/querydeck");
       setLoaded(true);
@@ -53,7 +71,8 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const save = async () => {
-    setSaving(true); setSaveError(null);
+    setSaving(true);
+    setSaveError(null);
     try {
       if (isEdit && workspaceId) {
         const trimmed = uri.trim();
@@ -66,7 +85,10 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
           patch.ssl = ssl;
         }
         if (trimmed) patch.connectionUri = trimmed;
-        if (Object.keys(patch).length === 0) { close(id); return; }
+        if (Object.keys(patch).length === 0) {
+          close(id);
+          return;
+        }
         await update(workspaceId, patch);
         toast.success("Workspace updated");
       } else {
@@ -87,7 +109,9 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
     <>
       <DialogHeader>
         <DialogTitle>{isEdit ? "Edit workspace" : "New workspace"}</DialogTitle>
-        <DialogDescription>The URI is encrypted at rest and never logged. Agents never see it — they get a QueryDeck token only.</DialogDescription>
+        <DialogDescription>
+          The URI is encrypted at rest and never logged. Agents never see it — they get a QueryDeck token only.
+        </DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
         <div className="space-y-2">
@@ -97,8 +121,15 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         {!isEdit && (
           <div className="space-y-2">
             <Label htmlFor="ws-engine">Engine</Label>
-            <Select value={engine} onValueChange={(v) => { if (isEngine(v)) setEngine(v); }}>
-              <SelectTrigger id="ws-engine"><SelectValue /></SelectTrigger>
+            <Select
+              value={engine}
+              onValueChange={(v) => {
+                if (isEngine(v)) setEngine(v);
+              }}
+            >
+              <SelectTrigger id="ws-engine">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="postgres">PostgreSQL</SelectItem>
                 <SelectItem value="mongodb">MongoDB</SelectItem>
@@ -111,15 +142,24 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         )}
         <div className="space-y-2">
           <Label htmlFor="ws-ssl">SSL / TLS</Label>
-          <Select value={ssl} onValueChange={(v) => { if (isSslMode(v)) setSsl(v); }}>
-            <SelectTrigger id="ws-ssl"><SelectValue /></SelectTrigger>
+          <Select
+            value={ssl}
+            onValueChange={(v) => {
+              if (isSslMode(v)) setSsl(v);
+            }}
+          >
+            <SelectTrigger id="ws-ssl">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="disable">Disable (local)</SelectItem>
               <SelectItem value="prefer">Prefer (auto)</SelectItem>
               <SelectItem value="require">Require (cloud)</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">Cloud databases (Neon/Atlas/RDS) need "Require". Local Postgres works with "Disable".</p>
+          <p className="text-xs text-muted-foreground">
+            Cloud databases (Neon/Atlas/RDS) need "Require". Local Postgres works with "Disable".
+          </p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="ws-uri">Connection URI</Label>
@@ -127,18 +167,27 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
             <StateMessage variant="loading" title="Loading current values…" className="text-xs" />
           ) : (
             <>
-              <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs"
-                placeholder={isEdit ? redactedUri ?? "postgres://user:••••@host:5432/db" : undefined} />
-              {isEdit && <p className="text-xs text-muted-foreground">Leave blank to keep the current connection URI</p>}
+              <Input
+                id="ws-uri"
+                value={uri}
+                onChange={(e) => setUri(e.target.value)}
+                className="font-mono text-xs"
+                placeholder={isEdit ? (redactedUri ?? "postgres://user:••••@host:5432/db") : undefined}
+              />
+              {isEdit && (
+                <p className="text-xs text-muted-foreground">Leave blank to keep the current connection URI</p>
+              )}
             </>
           )}
         </div>
         {saveError && <StateMessage variant="error" boxed={false} title={saveError} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)}>Cancel</Button>
+        <Button variant="outline" onClick={() => close(id)}>
+          Cancel
+        </Button>
         <Button disabled={saving || !name || (!isEdit && !uri.trim())} onClick={save}>
-          {saving ? "Saving..." : (isEdit ? "Save" : "Create")}
+          {saving ? "Saving..." : isEdit ? "Save" : "Create"}
         </Button>
       </DialogFooter>
     </>

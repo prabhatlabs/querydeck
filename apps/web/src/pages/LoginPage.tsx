@@ -10,19 +10,24 @@ import { Label } from "@querydeck/ui/components/ui/label";
 
 export default function LoginPage() {
   const nav = useNavigate();
-  const { authStatus, fetchStatus, login } = useAuthStore(useShallow((s) => ({ authStatus: s.authStatus, fetchStatus: s.fetchStatus, login: s.login })));
+  const { authStatus, fetchStatus, login } = useAuthStore(
+    useShallow((s) => ({ authStatus: s.authStatus, fetchStatus: s.fetchStatus, login: s.login })),
+  );
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => {
+    fetchStatus();
+  }, [fetchStatus]);
 
   // Initial-setup hint: only shown while the server reports an initial password.
   const initialPassword = authStatus?.initialPassword ?? null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setPending(true); setError(null);
+    setPending(true);
+    setError(null);
     try {
       await login(password);
       nav("/", { replace: true });
@@ -54,7 +59,8 @@ export default function LoginPage() {
               />
               {initialPassword && (
                 <p className="text-xs text-muted-foreground">
-                  Default password is <code>{initialPassword}</code> — change it after logging in. (Initial-setup hint; hidden once changed.)
+                  Default password is <code>{initialPassword}</code> — change it after logging in. (Initial-setup hint;
+                  hidden once changed.)
                 </p>
               )}
             </div>

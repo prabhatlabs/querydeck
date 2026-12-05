@@ -93,7 +93,8 @@ function hostPartsFromUrl(url: URL): { hosts: ConnectionHost[]; hostname: string
  */
 function parseFallback(trimmed: string): ParsedConnectionUri {
   const sepIdx = trimmed.indexOf("://");
-  if (sepIdx === -1) throw new Error("invalid connection URI: missing scheme (expected e.g. postgres:// or mongodb://)");
+  if (sepIdx === -1)
+    throw new Error("invalid connection URI: missing scheme (expected e.g. postgres:// or mongodb://)");
   const protocol = trimmed.slice(0, sepIdx).toLowerCase();
   const after = trimmed.slice(sepIdx + 3);
   const slashIdx = after.indexOf("/");

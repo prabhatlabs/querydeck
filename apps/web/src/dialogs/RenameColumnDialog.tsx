@@ -18,7 +18,10 @@ export function RenameColumnDialog({ id, payload }: { id: string; payload: Dialo
 
   const submit = async () => {
     setError(null);
-    if (!to.trim() || to.trim() === from) { setError("New name required and different."); return; }
+    if (!to.trim() || to.trim() === from) {
+      setError("New name required and different.");
+      return;
+    }
     setPending(true);
     try {
       await api.sqlRenameColumn({ workspace: workspaceId, schema, table, from, to: to.trim() });
@@ -27,24 +30,39 @@ export function RenameColumnDialog({ id, payload }: { id: string; payload: Dialo
       close(id);
     } catch (err) {
       const m = err instanceof Error ? err.message : "Failed";
-      setError(m); toast.error(m);
-    } finally { setPending(false); }
+      setError(m);
+      toast.error(m);
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Rename column — {schema}.{table}</DialogTitle>
+        <DialogTitle>
+          Rename column — {schema}.{table}
+        </DialogTitle>
         <DialogDescription>Renaming {from}. DDL is policy-checked server-side.</DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
-        <div className="space-y-1"><Label>Current</Label><Input value={from} disabled /></div>
-        <div className="space-y-1"><Label>New name</Label><Input value={to} onChange={(e) => setTo(e.target.value)} /></div>
+        <div className="space-y-1">
+          <Label>Current</Label>
+          <Input value={from} disabled />
+        </div>
+        <div className="space-y-1">
+          <Label>New name</Label>
+          <Input value={to} onChange={(e) => setTo(e.target.value)} />
+        </div>
         {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>
-        <Button onClick={submit} disabled={pending}>{pending ? "Renaming..." : "Rename"}</Button>
+        <Button variant="outline" onClick={() => close(id)} disabled={pending}>
+          Cancel
+        </Button>
+        <Button onClick={submit} disabled={pending}>
+          {pending ? "Renaming..." : "Rename"}
+        </Button>
       </DialogFooter>
     </>
   );

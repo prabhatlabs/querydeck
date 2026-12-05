@@ -19,28 +19,36 @@ export async function exportTable(
 ): Promise<ExportPayload> {
   const { schema, table, format } = opts;
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-  return withQueryLog(db, { actor, workspaceId, operation: `sql:export ${schema}.${table} ${format}` }, async () => {
-    const limits = guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
-    const client = getClientForWorkspace(workspaceId, uri, ssl);
-    const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
-    const pageSize = Math.min(LIMITS.MAX_PAGE_SIZE, limits.maxRows);
-    const rows: SqlRow[] = [];
-    let total = 0;
-    for (let offset = 0; offset < limits.maxRows; offset += pageSize) {
-      const batch = await runSql(client, limits.timeoutMs, `SELECT * FROM ${qualified} LIMIT $1 OFFSET $2`, [Math.min(pageSize, limits.maxRows - offset), offset]);
-      rows.push(...batch);
-      if (batch.length < pageSize) break;
-    }
-    const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified}`);
-    total = Number(countRows[0]?.c ?? rows.length);
-    const truncated = total > rows.length;
-    const columns = rows.length > 0 ? Object.keys(rows[0]!) : [];
-    const body = format === "json" ? JSON.stringify(rows, null, 2) : toCsv(columns, rows);
-    return {
-      body,
-      contentType: format === "json" ? "application/json" : "text/csv",
-      filename: safeFilename(table, format),
-      truncated,
-    };
-  }, (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`);
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: `sql:export ${schema}.${table} ${format}` },
+    async () => {
+      const limits = guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
+      const pageSize = Math.min(LIMITS.MAX_PAGE_SIZE, limits.maxRows);
+      const rows: SqlRow[] = [];
+      let total = 0;
+      for (let offset = 0; offset < limits.maxRows; offset += pageSize) {
+        const batch = await runSql(client, limits.timeoutMs, `SELECT * FROM ${qualified} LIMIT $1 OFFSET $2`, [
+          Math.min(pageSize, limits.maxRows - offset),
+          offset,
+        ]);
+        rows.push(...batch);
+        if (batch.length < pageSize) break;
+      }
+      const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified}`);
+      total = Number(countRows[0]?.c ?? rows.length);
+      const truncated = total > rows.length;
+      const columns = rows.length > 0 ? Object.keys(rows[0]!) : [];
+      const body = format === "json" ? JSON.stringify(rows, null, 2) : toCsv(columns, rows);
+      return {
+        body,
+        contentType: format === "json" ? "application/json" : "text/csv",
+        filename: safeFilename(table, format),
+        truncated,
+      };
+    },
+    (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`,
+  );
 }

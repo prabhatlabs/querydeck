@@ -17,7 +17,13 @@ export interface StateMessageProps {
 
 /** One shared look for empty/info/loading/error states across the app. */
 export function StateMessage({
-  variant = "empty", title, description, actions, bordered = false, boxed = true, className,
+  variant = "empty",
+  title,
+  description,
+  actions,
+  bordered = false,
+  boxed = true,
+  className,
 }: StateMessageProps) {
   if (variant === "loading") {
     return <p className={cn("text-sm text-muted-foreground", className)}>{title ?? "Loading..."}</p>;

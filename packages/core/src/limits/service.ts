@@ -13,7 +13,8 @@ export const LIMITS = {
 } as const;
 
 export function checkResultSize(jsonBytes: number): { ok: boolean; reason?: string } {
-  if (jsonBytes > LIMITS.MAX_RESULT_BYTES) return { ok: false, reason: `result exceeds ${LIMITS.MAX_RESULT_BYTES} bytes` };
+  if (jsonBytes > LIMITS.MAX_RESULT_BYTES)
+    return { ok: false, reason: `result exceeds ${LIMITS.MAX_RESULT_BYTES} bytes` };
   return { ok: true };
 }
 
@@ -23,12 +24,23 @@ export function clampPageSize(n: number): number {
 }
 
 /** Combine per-agent policy limits with the global caps (never exceed global). */
-export function effectiveLimits(policyLimits?: { maxRows?: number; maxDocs?: number; maxBytes?: number; timeoutMs?: number }): EffectiveLimits {
+export function effectiveLimits(policyLimits?: {
+  maxRows?: number;
+  maxDocs?: number;
+  maxBytes?: number;
+  timeoutMs?: number;
+}): EffectiveLimits {
   const rows = policyLimits?.maxRows ?? policyLimits?.maxDocs ?? LIMITS.MAX_ROWS;
   return {
     maxRows: Math.min(Math.max(1, Math.floor(rows)), LIMITS.MAX_ROWS),
-    maxBytes: Math.min(Math.max(1, Math.floor(policyLimits?.maxBytes ?? LIMITS.MAX_RESULT_BYTES)), LIMITS.MAX_RESULT_BYTES),
-    timeoutMs: Math.min(Math.max(1, Math.floor(policyLimits?.timeoutMs ?? LIMITS.QUERY_TIMEOUT_MS)), LIMITS.QUERY_TIMEOUT_MS),
+    maxBytes: Math.min(
+      Math.max(1, Math.floor(policyLimits?.maxBytes ?? LIMITS.MAX_RESULT_BYTES)),
+      LIMITS.MAX_RESULT_BYTES,
+    ),
+    timeoutMs: Math.min(
+      Math.max(1, Math.floor(policyLimits?.timeoutMs ?? LIMITS.QUERY_TIMEOUT_MS)),
+      LIMITS.QUERY_TIMEOUT_MS,
+    ),
   };
 }
 

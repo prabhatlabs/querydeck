@@ -17,7 +17,12 @@ const DEFAULT_PORT = Number(process.env.QUERYDECK_PORT ?? 3101);
 const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
 const BACKEND_ENTRY = process.env.QUERYDECK_BACKEND_ENTRY ?? join(REPO_ROOT, "apps/backend/src/index.ts");
 
-interface State { port: number; pid: number; version: string; started_at: string }
+interface State {
+  port: number;
+  pid: number;
+  version: string;
+  started_at: string;
+}
 
 async function health(port: number): Promise<boolean> {
   try {
@@ -33,11 +38,19 @@ async function ensureBackend(): Promise<number> {
     try {
       const s = JSON.parse(readFileSync(STATE_FILE, "utf8")) as State;
       if (await health(s.port)) return s.port;
-    } catch { /* stale state file */ }
-    try { unlinkSync(STATE_FILE); } catch { /* ignore */ }
+    } catch {
+      /* stale state file */
+    }
+    try {
+      unlinkSync(STATE_FILE);
+    } catch {
+      /* ignore */
+    }
   }
   if (!existsSync(BACKEND_ENTRY)) {
-    throw new Error(`QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`);
+    throw new Error(
+      `QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
+    );
   }
   mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
   const child = spawn("bun", ["run", BACKEND_ENTRY], {
@@ -47,15 +60,29 @@ async function ensureBackend(): Promise<number> {
     cwd: REPO_ROOT,
   });
   child.unref();
-  writeFileSync(STATE_FILE, JSON.stringify({ port: DEFAULT_PORT, pid: child.pid ?? 0, version: VERSION, started_at: new Date().toISOString() } satisfies State), { mode: 0o600 });
+  writeFileSync(
+    STATE_FILE,
+    JSON.stringify({
+      port: DEFAULT_PORT,
+      pid: child.pid ?? 0,
+      version: VERSION,
+      started_at: new Date().toISOString(),
+    } satisfies State),
+    { mode: 0o600 },
+  );
   for (let i = 0; i < 50; i++) {
     if (await health(DEFAULT_PORT)) return DEFAULT_PORT;
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`);
+  throw new Error(
+    `QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
+  );
 }
 
-interface JsonRpcMessage { id?: string | number | null; method?: string }
+interface JsonRpcMessage {
+  id?: string | number | null;
+  method?: string;
+}
 
 /** Forward one stdio JSON-RPC message to /mcp and write the response back to stdout. */
 async function forward(port: number, token: string, line: string): Promise<void> {
@@ -67,7 +94,11 @@ async function forward(port: number, token: string, line: string): Promise<void>
   }
   const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-querydeck-token": token },
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "x-querydeck-token": token,
+    },
     body: line,
   });
   if (res.status === 202 || res.status === 204) return; // notification accepted — no response
@@ -77,19 +108,33 @@ async function forward(port: number, token: string, line: string): Promise<void>
     try {
       const body = JSON.parse(text) as { message?: string; error?: string };
       detail = body.message ?? body.error ?? detail;
-    } catch { /* keep raw text */ }
+    } catch {
+      /* keep raw text */
+    }
     if (res.status === 401) {
-      console.error("QueryDeck MCP: invalid or missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
+      console.error(
+        "QueryDeck MCP: invalid or missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).",
+      );
     }
     if (msg.id !== undefined && msg.id !== null) {
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: `QueryDeck backend (${res.status}): ${detail}` } }) + "\n");
+      process.stdout.write(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: msg.id,
+          error: { code: -32000, message: `QueryDeck backend (${res.status}): ${detail}` },
+        }) + "\n",
+      );
     }
     return;
   }
   const contentType = res.headers.get("content-type") ?? "";
   if (contentType.includes("text/event-stream")) {
     for (const evt of text.split("\n\n")) {
-      const data = evt.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+      const data = evt
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).trim())
+        .join("\n");
       if (data) process.stdout.write(data + "\n");
     }
   } else if (text.trim()) {
@@ -100,7 +145,9 @@ async function forward(port: number, token: string, line: string): Promise<void>
 export async function runShim(): Promise<void> {
   const token = process.env.QUERYDECK_AGENT_TOKEN ?? process.env.QUERYDECK_TOKEN;
   if (!token) {
-    console.error("QueryDeck MCP: missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).");
+    console.error(
+      "QueryDeck MCP: missing agent token. Set QUERYDECK_AGENT_TOKEN to a profile token issued in the QueryDeck UI (Agents tab).",
+    );
     process.exit(1);
   }
   const port = await ensureBackend();

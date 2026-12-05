@@ -23,7 +23,9 @@ export function activeFilters<R>(
   valueOf: (row: R) => string,
   noValueOps: readonly string[],
 ): R[] {
-  return rows.filter((row) => isCompleteFilter(fieldOf(row), (row as { operator: string }).operator, valueOf(row), noValueOps));
+  return rows.filter((row) =>
+    isCompleteFilter(fieldOf(row), (row as { operator: string }).operator, valueOf(row), noValueOps),
+  );
 }
 
 export function hasFilterDraft<R>(rows: R[], fieldOf: (row: R) => string, valueOf: (row: R) => string): boolean {

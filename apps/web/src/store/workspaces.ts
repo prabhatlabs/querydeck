@@ -1,6 +1,14 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AsyncStatus, WorkspacePublic, WorkspaceDetail, WorkspaceTestResult, CreateWorkspaceInput, UpdateWorkspaceInput, SslMode } from "@querydeck/types";
+import type {
+  AsyncStatus,
+  WorkspacePublic,
+  WorkspaceDetail,
+  WorkspaceTestResult,
+  CreateWorkspaceInput,
+  UpdateWorkspaceInput,
+  SslMode,
+} from "@querydeck/types";
 
 type WorkspacesState = {
   items: WorkspacePublic[];

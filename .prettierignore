@@ -1,0 +1,18 @@
+# Dependencies + builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Lockfile
+bun.lock
+
+# Local runtime data and secrets
+data/
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+.querydeck/

@@ -16,7 +16,10 @@ import type { ColumnRow } from "@querydeck/types";
 
 const OP_TITLES = { insert: "Insert row", update: "Update rows", delete: "Delete rows" } as const;
 
-function parseJsonObject(text: string, label: string): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
+function parseJsonObject(
+  text: string,
+  label: string,
+): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
   try {
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -33,12 +36,20 @@ function coerce(text: string, dataType: string): unknown {
   if (t === "") return undefined;
   if (t.toLowerCase() === "null") return null;
   if (/int|numeric|decimal|real|double|float|serial/i.test(dataType)) {
-    const n = Number(t); if (!Number.isNaN(n)) return n;
+    const n = Number(t);
+    if (!Number.isNaN(n)) return n;
   }
   if (/bool/i.test(dataType)) {
-    if (t === "true") return true; if (t === "false") return false;
+    if (t === "true") return true;
+    if (t === "false") return false;
   }
-  if (/json/i.test(dataType)) { try { return JSON.parse(t); } catch { /* fallthrough */ } }
+  if (/json/i.test(dataType)) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      /* fallthrough */
+    }
+  }
   return t;
 }
 
@@ -48,9 +59,13 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
   const [columns, setColumns] = useState<ColumnRow[]>([]);
   const [mode, setMode] = useState<"structured" | "json">("structured");
 
-  const [recordText, setRecordText] = useState(payload.initialRecord ? JSON.stringify(payload.initialRecord, null, 2) : "{\n  \n}");
+  const [recordText, setRecordText] = useState(
+    payload.initialRecord ? JSON.stringify(payload.initialRecord, null, 2) : "{\n  \n}",
+  );
   const [setText, setSetText] = useState(payload.initialSet ? JSON.stringify(payload.initialSet, null, 2) : "{\n  \n}");
-  const [whereText, setWhereText] = useState(payload.initialWhere ? JSON.stringify(payload.initialWhere, null, 2) : "{\n  \n}");
+  const [whereText, setWhereText] = useState(
+    payload.initialWhere ? JSON.stringify(payload.initialWhere, null, 2) : "{\n  \n}",
+  );
 
   const [recordFields, setRecordFields] = useState<Record<string, string>>({});
   const [setFields, setSetFields] = useState<Record<string, string>>({});
@@ -60,7 +75,10 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    api.describe(workspaceId, schema, table).then((d) => setColumns(d.columns)).catch(() => setColumns([]));
+    api
+      .describe(workspaceId, schema, table)
+      .then((d) => setColumns(d.columns))
+      .catch(() => setColumns([]));
   }, [workspaceId, schema, table]);
 
   const typeOf = (col: string) => columns.find((c) => c.column_name === col)?.data_type ?? "text";
@@ -71,7 +89,10 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
     if (op === "insert") {
       if (mode === "json") {
         const rec = parseJsonObject(recordText, "Record");
-        if (!rec.ok) { setError(rec.error); return; }
+        if (!rec.ok) {
+          setError(rec.error);
+          return;
+        }
         body = { record: rec.value };
       } else {
         const rec: Record<string, unknown> = {};
@@ -79,18 +100,33 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
           const c = coerce(v, typeOf(k));
           if (c !== undefined) rec[k] = c;
         }
-        if (Object.keys(rec).length === 0) { setError("Record must have at least one field."); return; }
+        if (Object.keys(rec).length === 0) {
+          setError("Record must have at least one field.");
+          return;
+        }
         body = { record: rec };
       }
     } else {
       if (mode === "json") {
         const wh = parseJsonObject(whereText, "Where");
-        if (!wh.ok) { setError(wh.error); return; }
-        if (Object.keys(wh.value).length === 0) { setError("Empty WHERE is refused."); return; }
+        if (!wh.ok) {
+          setError(wh.error);
+          return;
+        }
+        if (Object.keys(wh.value).length === 0) {
+          setError("Empty WHERE is refused.");
+          return;
+        }
         if (op === "update") {
           const st = parseJsonObject(setText, "Set");
-          if (!st.ok) { setError(st.error); return; }
-          if (Object.keys(st.value).length === 0) { setError("Set must have at least one field."); return; }
+          if (!st.ok) {
+            setError(st.error);
+            return;
+          }
+          if (Object.keys(st.value).length === 0) {
+            setError("Set must have at least one field.");
+            return;
+          }
           body = { set: st.value, where: wh.value };
         } else {
           body = { where: wh.value };
@@ -101,14 +137,20 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
           const c = coerce(v, typeOf(k));
           if (c !== undefined) wh[k] = c;
         }
-        if (Object.keys(wh).length === 0) { setError("Empty WHERE is refused."); return; }
+        if (Object.keys(wh).length === 0) {
+          setError("Empty WHERE is refused.");
+          return;
+        }
         if (op === "update") {
           const st: Record<string, unknown> = {};
           for (const [k, v] of Object.entries(setFields)) {
             const c = coerce(v, typeOf(k));
             if (c !== undefined) st[k] = c;
           }
-          if (Object.keys(st).length === 0) { setError("Set must have at least one field."); return; }
+          if (Object.keys(st).length === 0) {
+            setError("Set must have at least one field.");
+            return;
+          }
           body = { set: st, where: wh };
         } else {
           body = { where: wh };
@@ -116,14 +158,19 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
       }
     }
     if (op === "insert" && Object.keys(body.record ?? {}).length === 0) {
-      setError("Record must have at least one field."); return;
+      setError("Record must have at least one field.");
+      return;
     }
-    const unchanged = op === "insert"
-      ? false
-      : op === "update"
-        ? deepEqual(body.set, payload.initialSet) && deepEqual(body.where, payload.initialWhere)
-        : deepEqual(body.where, payload.initialWhere);
-    if (unchanged) { close(id); return; }
+    const unchanged =
+      op === "insert"
+        ? false
+        : op === "update"
+          ? deepEqual(body.set, payload.initialSet) && deepEqual(body.where, payload.initialWhere)
+          : deepEqual(body.where, payload.initialWhere);
+    if (unchanged) {
+      close(id);
+      return;
+    }
 
     setPending(true);
     try {
@@ -140,12 +187,23 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
     }
   };
 
-  const renderFields = (state: Record<string, string>, setState: (v: Record<string, string>) => void, labelPrefix: string) => (
+  const renderFields = (
+    state: Record<string, string>,
+    setState: (v: Record<string, string>) => void,
+    labelPrefix: string,
+  ) => (
     <div className="space-y-2">
       {columns.map((c) => (
         <div key={c.column_name} className="grid grid-cols-3 items-center gap-2">
-          <Label className="text-xs">{c.column_name} <span className="text-muted-foreground">({c.data_type})</span></Label>
-          <Input className="col-span-2" value={state[c.column_name] ?? ""} onChange={(e) => setState({ ...state, [c.column_name]: e.target.value })} placeholder={labelPrefix} />
+          <Label className="text-xs">
+            {c.column_name} <span className="text-muted-foreground">({c.data_type})</span>
+          </Label>
+          <Input
+            className="col-span-2"
+            value={state[c.column_name] ?? ""}
+            onChange={(e) => setState({ ...state, [c.column_name]: e.target.value })}
+            placeholder={labelPrefix}
+          />
         </div>
       ))}
     </div>
@@ -154,14 +212,18 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{OP_TITLES[op]} — {schema}.{table}</DialogTitle>
+        <DialogTitle>
+          {OP_TITLES[op]} — {schema}.{table}
+        </DialogTitle>
         <DialogDescription>Writes are policy-checked server-side. Empty WHERE clauses are refused.</DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <Label className="text-xs">Mode</Label>
           <Select value={mode} onValueChange={(v) => setMode(v as "structured" | "json")}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-40">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="structured">Structured</SelectItem>
               <SelectItem value="json">Advanced JSON</SelectItem>
@@ -179,13 +241,25 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
             {op !== "insert" && (
               <div className="space-y-1">
                 <Label htmlFor="sw-where">WHERE (JSON)</Label>
-                <JsonEditor id="sw-where" value={whereText} onChange={setWhereText} className="font-mono text-xs" rows={4} />
+                <JsonEditor
+                  id="sw-where"
+                  value={whereText}
+                  onChange={setWhereText}
+                  className="font-mono text-xs"
+                  rows={4}
+                />
               </div>
             )}
             {op === "insert" && (
               <div className="space-y-1">
                 <Label htmlFor="sw-record">Record (JSON)</Label>
-                <JsonEditor id="sw-record" value={recordText} onChange={setRecordText} className="font-mono text-xs" rows={8} />
+                <JsonEditor
+                  id="sw-record"
+                  value={recordText}
+                  onChange={setRecordText}
+                  className="font-mono text-xs"
+                  rows={8}
+                />
               </div>
             )}
             {op === "update" && (
@@ -200,19 +274,30 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
             {op === "insert" && renderFields(recordFields, setRecordFields, "value")}
             {op === "update" && (
               <>
-                <div className="space-y-1"><Label className="text-xs font-semibold">SET</Label>{renderFields(setFields, setSetFields, "new value")}</div>
-                <div className="space-y-1"><Label className="text-xs font-semibold">WHERE</Label>{renderFields(whereFields, setWhereFields, "value")}</div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">SET</Label>
+                  {renderFields(setFields, setSetFields, "new value")}
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">WHERE</Label>
+                  {renderFields(whereFields, setWhereFields, "value")}
+                </div>
               </>
             )}
             {op === "delete" && (
-              <div className="space-y-1"><Label className="text-xs font-semibold">WHERE</Label>{renderFields(whereFields, setWhereFields, "value")}</div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">WHERE</Label>
+                {renderFields(whereFields, setWhereFields, "value")}
+              </div>
             )}
           </>
         )}
         {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>
+        <Button variant="outline" onClick={() => close(id)} disabled={pending}>
+          Cancel
+        </Button>
         <Button variant={op === "delete" ? "destructive" : "default"} onClick={submit} disabled={pending}>
           {pending ? "Writing..." : OP_TITLES[op]}
         </Button>

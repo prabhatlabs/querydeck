@@ -16,7 +16,14 @@ export interface JsonEditorProps {
 }
 
 export default function JsonEditor({
-  value, onChange, rows = 4, className = "", id, placeholder, disabled, "aria-invalid": ariaInvalid,
+  value,
+  onChange,
+  rows = 4,
+  className = "",
+  id,
+  placeholder,
+  disabled,
+  "aria-invalid": ariaInvalid,
 }: JsonEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -73,8 +80,12 @@ export default function JsonEditor({
 
   useEffect(() => {
     let live = true;
-    import("monaco-editor").then((m) => { if (live) m.editor.setTheme(monacoTheme); });
-    return () => { live = false; };
+    import("monaco-editor").then((m) => {
+      if (live) m.editor.setTheme(monacoTheme);
+    });
+    return () => {
+      live = false;
+    };
   }, [monacoTheme]);
 
   useEffect(() => {

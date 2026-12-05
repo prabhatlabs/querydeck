@@ -18,10 +18,17 @@ export function ChangePasswordDialog({ id, payload }: { id: string; payload: { f
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
-    setPending(true); setError(null);
-    try { await changePassword(current, next); toast.success("Password changed"); close(id); }
-    catch (e) { setError(e instanceof Error ? e.message : "Failed to change password"); }
-    finally { setPending(false); }
+    setPending(true);
+    setError(null);
+    try {
+      await changePassword(current, next);
+      toast.success("Password changed");
+      close(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to change password");
+    } finally {
+      setPending(false);
+    }
   };
   const mismatch = confirm && next !== confirm;
   const canSubmit = current && next.length >= 8 && !mismatch && !pending;
@@ -30,7 +37,9 @@ export function ChangePasswordDialog({ id, payload }: { id: string; payload: { f
     <>
       <DialogHeader>
         <DialogTitle>Change password</DialogTitle>
-        {force && <DialogDescription>You logged in with the default password — please change it now.</DialogDescription>}
+        {force && (
+          <DialogDescription>You logged in with the default password — please change it now.</DialogDescription>
+        )}
       </DialogHeader>
       <div className="space-y-3">
         <div className="space-y-2">
@@ -44,13 +53,21 @@ export function ChangePasswordDialog({ id, payload }: { id: string; payload: { f
         <div className="space-y-2">
           <Label htmlFor="cp-confirm">Confirm new password</Label>
           <Input id="cp-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          {mismatch && <StateMessage variant="error" boxed={false} title="Passwords do not match." className="text-xs" />}
+          {mismatch && (
+            <StateMessage variant="error" boxed={false} title="Passwords do not match." className="text-xs" />
+          )}
         </div>
         {error && <StateMessage variant="error" boxed={false} title={error} />}
       </div>
       <DialogFooter>
-        {!force && <Button variant="outline" onClick={() => close(id)}>Cancel</Button>}
-        <Button disabled={!canSubmit} onClick={submit}>Save</Button>
+        {!force && (
+          <Button variant="outline" onClick={() => close(id)}>
+            Cancel
+          </Button>
+        )}
+        <Button disabled={!canSubmit} onClick={submit}>
+          Save
+        </Button>
       </DialogFooter>
     </>
   );

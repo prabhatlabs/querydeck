@@ -69,11 +69,17 @@ export const PG_ERROR_MAP: Record<string, string> = {
   SSL_NOT_SUPPORTED: "server does not support SSL — try sslmode=disable",
 };
 
-export function testPgConnection(url: string, opts: PgClientOptions = {}): Promise<ProbeResult<{ user?: string; version?: string }>> {
+export function testPgConnection(
+  url: string,
+  opts: PgClientOptions = {},
+): Promise<ProbeResult<{ user?: string; version?: string }>> {
   return probeConnection({
     create: () => createPgClient(url, opts),
     run: async (sql) => {
-      const rows = (await sql`SELECT current_user AS user, version() AS version`) as unknown as { user: string; version: string }[];
+      const rows = (await sql`SELECT current_user AS user, version() AS version`) as unknown as {
+        user: string;
+        version: string;
+      }[];
       return { user: rows[0]?.user, version: String(rows[0]?.version ?? "").slice(0, 80) };
     },
     close: (sql) => sql.end({ timeout: 5 }),

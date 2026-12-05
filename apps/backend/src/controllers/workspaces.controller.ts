@@ -4,9 +4,18 @@
 // uses the pooled client (no fresh connection per poll).
 import type { Context } from "hono";
 import {
-  openDb, logQuery, HUMAN_ACTOR, QueryDeckError,
-  createWorkspace, listWorkspacesPublic, getWorkspace, updateWorkspace, deleteWorkspace,
-  getConnectionUri, redactUri, parseConnectionUri,
+  openDb,
+  logQuery,
+  HUMAN_ACTOR,
+  QueryDeckError,
+  createWorkspace,
+  listWorkspacesPublic,
+  getWorkspace,
+  updateWorkspace,
+  deleteWorkspace,
+  getConnectionUri,
+  redactUri,
+  parseConnectionUri,
 } from "@querydeck/core";
 import { testPgConnection, pingPgConnection } from "@querydeck/sql";
 import { testMongoConnection, pingMongoConnection } from "@querydeck/mongo";
@@ -52,7 +61,15 @@ export async function getWorkspaceHandler(c: Context) {
 export async function createWorkspaceHandler(c: Context) {
   const input = await parseBody(c, CreateWorkspaceSchema);
   const w = createWorkspace(db, input);
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: w.id, operation: `create_workspace:${input.name}`, policy_decision: "n/a", status: "success", summary: input.engine });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: w.id,
+    operation: `create_workspace:${input.name}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: input.engine,
+  });
   return c.json(w, 201);
 }
 
@@ -60,14 +77,30 @@ export async function updateWorkspaceHandler(c: Context) {
   const input = await parseBody(c, UpdateWorkspaceSchema);
   const w = updateWorkspace(db, c.req.param("id")!, input);
   if (!w) throw new QueryDeckError("workspace not found", "WORKSPACE_NOT_FOUND", 404);
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: w.id, operation: `update_workspace:${w.name}`, policy_decision: "n/a", status: "success", summary: input.connectionUri !== undefined ? "connection updated" : "settings updated" });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: w.id,
+    operation: `update_workspace:${w.name}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: input.connectionUri !== undefined ? "connection updated" : "settings updated",
+  });
   return c.json(w);
 }
 
 export async function deleteWorkspaceHandler(c: Context) {
   const w = needWorkspace(c.req.param("id")!);
   deleteWorkspace(db, w.id);
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: w.id, operation: `delete_workspace:${w.name}`, policy_decision: "n/a", status: "success", summary: "bindings and policies removed" });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: w.id,
+    operation: `delete_workspace:${w.name}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: "bindings and policies removed",
+  });
   return c.json({ deleted: true });
 }
 
@@ -77,10 +110,17 @@ export async function testWorkspaceHandler(c: Context) {
   const uri = body.connectionUri ?? getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const ssl = body.ssl ?? w.ssl_mode;
-  const result = w.engine === "postgres"
-    ? await testPgConnection(uri, { ssl })
-    : await testMongoConnection(uri, { ssl });
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: w.id, operation: `test_connection:${redactUri(uri)}`, policy_decision: "n/a", status: result.ok ? "success" : "failure", summary: result.ok ? "ok" : result.error });
+  const result =
+    w.engine === "postgres" ? await testPgConnection(uri, { ssl }) : await testMongoConnection(uri, { ssl });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: w.id,
+    operation: `test_connection:${redactUri(uri)}`,
+    policy_decision: "n/a",
+    status: result.ok ? "success" : "failure",
+    summary: result.ok ? "ok" : result.error,
+  });
   return c.json({ ...result, host: safeHost(uri) });
 }
 
@@ -88,8 +128,9 @@ export async function pingWorkspaceHandler(c: Context) {
   const w = needWorkspace(c.req.param("id")!);
   const uri = getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
-  const result = w.engine === "postgres"
-    ? await pingPgConnection(w.id, uri, w.ssl_mode)
-    : await pingMongoConnection(w.id, uri, w.ssl_mode);
+  const result =
+    w.engine === "postgres"
+      ? await pingPgConnection(w.id, uri, w.ssl_mode)
+      : await pingMongoConnection(w.id, uri, w.ssl_mode);
   return c.json({ ...result, host: safeHost(uri) });
 }

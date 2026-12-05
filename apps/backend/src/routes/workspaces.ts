@@ -1,5 +1,13 @@
 import { Hono } from "hono";
-import { listWorkspacesHandler, getWorkspaceHandler, createWorkspaceHandler, updateWorkspaceHandler, deleteWorkspaceHandler, testWorkspaceHandler, pingWorkspaceHandler } from "../controllers/workspaces.controller.js";
+import {
+  listWorkspacesHandler,
+  getWorkspaceHandler,
+  createWorkspaceHandler,
+  updateWorkspaceHandler,
+  deleteWorkspaceHandler,
+  testWorkspaceHandler,
+  pingWorkspaceHandler,
+} from "../controllers/workspaces.controller.js";
 
 export const workspacesRoute = new Hono();
 

@@ -5,7 +5,11 @@ export default function RequireAuth() {
   const status = useAuthStore((s) => s.status);
 
   if (status === "loading" || status === "idle") {
-    return <div className="flex min-h-dvh items-center justify-center bg-background text-muted-foreground">Checking sign-in...</div>;
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background text-muted-foreground">
+        Checking sign-in...
+      </div>
+    );
   }
   if (status !== "authenticated") {
     return <Navigate to="/login" replace />;

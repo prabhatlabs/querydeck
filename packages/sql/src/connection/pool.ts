@@ -14,7 +14,11 @@ export function getClientForWorkspace(workspaceId: string, connectionUri: string
 }
 
 /** Health ping over the POOLED client (the UI polls this; it used to open a fresh connection every 30s). */
-export async function pingPgConnection(workspaceId: string, connectionUri: string, ssl?: SslMode): Promise<{ ok: boolean; error?: string }> {
+export async function pingPgConnection(
+  workspaceId: string,
+  connectionUri: string,
+  ssl?: SslMode,
+): Promise<{ ok: boolean; error?: string }> {
   const client = getClientForWorkspace(workspaceId, connectionUri, ssl);
   try {
     await client`SELECT 1`;

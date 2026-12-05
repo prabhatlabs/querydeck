@@ -1,7 +1,14 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
 import type {
-  AsyncStatus, SchemaRow, TableRow, DescribeTable, PageQuery, PageResult, QueryResult, ExplainResult,
+  AsyncStatus,
+  SchemaRow,
+  TableRow,
+  DescribeTable,
+  PageQuery,
+  PageResult,
+  QueryResult,
+  ExplainResult,
 } from "@querydeck/types";
 
 // Per-operation state so concurrent ops never clobber one shared status.
@@ -40,7 +47,9 @@ const initialState = () => ({
   currentTable: null as string | null,
   describe: { status: "idle", error: null, item: null } as ItemOp<DescribeTable>,
   data: {
-    status: "idle", error: null, page: null,
+    status: "idle",
+    error: null,
+    page: null,
     params: { page: 1, pageSize: 100, sortDir: "asc" } as PageQuery,
   } as SqlExplorerState["data"],
   query: { status: "idle", error: null, result: null } as SqlExplorerState["query"],
@@ -94,7 +103,12 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
       set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "success", error: null, items } } });
     } catch (err) {
       if (get().workspaceId !== w) return;
-      set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "error", error: errorMessage(err, "Failed to fetch tables"), items: [] } } });
+      set({
+        tablesBySchema: {
+          ...get().tablesBySchema,
+          [schema]: { status: "error", error: errorMessage(err, "Failed to fetch tables"), items: [] },
+        },
+      });
     }
   },
 

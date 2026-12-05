@@ -19,6 +19,8 @@
     "build": "bun run --filter '*' build",
     "build:web": "bun run --filter @querydeck/web build",
     "typecheck": "bun run --filter '*' typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "mcp:stdio": "bun run --filter @querydeck/mcp mcp:stdio",
     "spike:sql-parser": "bun run --filter @querydeck/sql spike:sql-parser",
     "spike:postgres": "bun run --filter @querydeck/sql spike:postgres",
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.8.3"
   }
 }

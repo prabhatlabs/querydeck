@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { ReactFlow, Background, Controls, MiniMap, Handle, Position, useNodesState, useEdgesState } from "@xyflow/react";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  Handle,
+  Position,
+  useNodesState,
+  useEdgesState,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { StateMessage } from "@querydeck/ui";
 import { api } from "../../lib/api";
@@ -40,7 +49,8 @@ export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props)
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true); setError(null);
+    setLoading(true);
+    setError(null);
     (async () => {
       try {
         if (engine === "postgres") {
@@ -51,17 +61,29 @@ export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props)
           }
           const g = await api.sqlSchemaGraph(workspaceId, sch || "public");
           const built = buildSql(g);
-          if (!cancelled) { setNodes(built.nodes); setEdges(built.edges); }
+          if (!cancelled) {
+            setNodes(built.nodes);
+            setEdges(built.edges);
+          }
         } else {
           let dbName = db;
           if (!dbName) {
             const dbs = await api.mongoDatabases(workspaceId);
             dbName = dbs.length ? dbs[0].name : null;
           }
-          if (!dbName) { if (!cancelled) { setNodes([]); setEdges([]); } return; }
+          if (!dbName) {
+            if (!cancelled) {
+              setNodes([]);
+              setEdges([]);
+            }
+            return;
+          }
           const g = await api.mongoSchemaGraph(workspaceId, dbName);
           const built = buildMongo(g);
-          if (!cancelled) { setNodes(built.nodes); setEdges(built.edges); }
+          if (!cancelled) {
+            setNodes(built.nodes);
+            setEdges(built.edges);
+          }
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load schema");
@@ -69,7 +91,9 @@ export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props)
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [workspaceId, engine, schema, db]);
 
   if (loading) return <StateMessage variant="loading" title="Loading schema…" className="p-4" />;
@@ -105,7 +129,14 @@ function buildSql(g: SqlSchemaGraph) {
       id: `${t.schema}.${t.table}`,
       type: "table",
       position: { x: (i % cols) * 260, y: Math.floor(i / cols) * 220 },
-      data: { title: t.table, columns: t.columns.map((c) => ({ name: c.name, type: c.dataType === "USER-DEFINED" && c.udtName ? c.udtName : c.dataType, pk: c.isPrimaryKey })) },
+      data: {
+        title: t.table,
+        columns: t.columns.map((c) => ({
+          name: c.name,
+          type: c.dataType === "USER-DEFINED" && c.udtName ? c.udtName : c.dataType,
+          pk: c.isPrimaryKey,
+        })),
+      },
     });
   });
   g.tables.forEach((t) => {

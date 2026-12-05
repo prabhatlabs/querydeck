@@ -34,7 +34,8 @@ const EFFECT_OPTIONS: { value: BgEffect; label: string }[] = [
 ];
 
 function sourceText(s: EncryptionStatus): string {
-  if (s.source === "env") return "Key comes from the QUERYDECK_PASSPHRASE environment variable. Unset it to manage the key here.";
+  if (s.source === "env")
+    return "Key comes from the QUERYDECK_PASSPHRASE environment variable. Unset it to manage the key here.";
   if (s.source === "local-key") {
     const created = s.createdAt ? ` Created ${new Date(s.createdAt).toLocaleString()}.` : "";
     return `App-managed key file at ${s.keyPath} — created automatically, no setup needed.${created}`;
@@ -52,8 +53,17 @@ export default function SettingsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.encryptionStatus().then((s) => { if (!cancelled) setEnc(s); }).catch(() => { /* status row stays quiet */ });
-    return () => { cancelled = true; };
+    api
+      .encryptionStatus()
+      .then((s) => {
+        if (!cancelled) setEnc(s);
+      })
+      .catch(() => {
+        /* status row stays quiet */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -63,12 +73,16 @@ export default function SettingsPage() {
         <div className="mt-6 divide-y border bg-background">
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><Sun className="size-4" /> Color mode</div>
+              <div className="flex items-center gap-2 font-medium">
+                <Sun className="size-4" /> Color mode
+              </div>
               <p className="text-xs text-muted-foreground">Choose light, dark, or match your system.</p>
             </div>
             <div className="w-fit shrink-0">
               <Select value={theme ?? "dark"} onValueChange={(v) => setTheme(v)}>
-                <SelectTrigger className="w-48 capitalize"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48 capitalize">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="light">Light</SelectItem>
                   <SelectItem value="dark">Dark</SelectItem>
@@ -80,15 +94,21 @@ export default function SettingsPage() {
 
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><Palette className="size-4" /> Theme</div>
+              <div className="flex items-center gap-2 font-medium">
+                <Palette className="size-4" /> Theme
+              </div>
               <p className="text-xs text-muted-foreground">Choose a color palette for light and dark mode.</p>
             </div>
             <div className="w-fit shrink-0">
               <Select value={prefs.palette} onValueChange={(v) => setPalette(v as ThemePalette)}>
-                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {THEME_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -97,15 +117,21 @@ export default function SettingsPage() {
 
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><Layers className="size-4" /> Background effect</div>
+              <div className="flex items-center gap-2 font-medium">
+                <Layers className="size-4" /> Background effect
+              </div>
               <p className="text-xs text-muted-foreground">Add a subtle texture to page backgrounds.</p>
             </div>
             <div className="w-fit shrink-0">
               <Select value={prefs.effect} onValueChange={(v) => setEffect(v as BgEffect)}>
-                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {EFFECT_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -114,33 +140,52 @@ export default function SettingsPage() {
 
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><ShieldCheck className="size-4" /> Encryption</div>
+              <div className="flex items-center gap-2 font-medium">
+                <ShieldCheck className="size-4" /> Encryption
+              </div>
               <p className="text-xs text-muted-foreground break-words">
                 {enc ? sourceText(enc) : "Saved connection URIs are encrypted at rest."}
               </p>
             </div>
             <div className="w-fit shrink-0">
-              <Button className="w-48" onClick={() => open("rotateEncryption")} disabled={enc?.source === "env"}>Change encryption key</Button>
+              <Button className="w-48" onClick={() => open("rotateEncryption")} disabled={enc?.source === "env"}>
+                Change encryption key
+              </Button>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><KeyRound className="size-4" /> Password</div>
+              <div className="flex items-center gap-2 font-medium">
+                <KeyRound className="size-4" /> Password
+              </div>
               <p className="text-xs text-muted-foreground">Change your password.</p>
             </div>
             <div className="w-fit shrink-0">
-              <Button className="w-48" onClick={() => open("changePassword", {})}>Change password</Button>
+              <Button className="w-48" onClick={() => open("changePassword", {})}>
+                Change password
+              </Button>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 font-medium"><LogOut className="size-4" /> Session</div>
+              <div className="flex items-center gap-2 font-medium">
+                <LogOut className="size-4" /> Session
+              </div>
               <p className="text-xs text-muted-foreground">Sign out of QueryDeck.</p>
             </div>
             <div className="w-fit shrink-0">
-              <Button className="w-48" variant="destructive" onClick={() => { logout(); nav("/login", { replace: true }); }}>Log out</Button>
+              <Button
+                className="w-48"
+                variant="destructive"
+                onClick={() => {
+                  logout();
+                  nav("/login", { replace: true });
+                }}
+              >
+                Log out
+              </Button>
             </div>
           </div>
         </div>

@@ -27,13 +27,19 @@ function assertWorkspacesExist(db: Db, workspaceIds: string[]): void {
 function insertDefaultPolicies(db: Db, agentId: string, workspaceIds: string[], skipExisting: boolean): void {
   for (const wid of workspaceIds) {
     if (skipExisting) {
-      const existing = db.prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`).get(agentId, wid);
+      const existing = db
+        .prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`)
+        .get(agentId, wid);
       if (existing) continue;
     }
     const w = db.prepare(`SELECT engine FROM workspaces WHERE id = ?`).get(wid) as { engine: string } | undefined;
     if (!w) continue;
     const policy = w.engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY;
-    db.prepare(`INSERT OR REPLACE INTO agent_policies (agent_id, workspace_id, policy_json) VALUES (?, ?, ?)`).run(agentId, wid, JSON.stringify(policy));
+    db.prepare(`INSERT OR REPLACE INTO agent_policies (agent_id, workspace_id, policy_json) VALUES (?, ?, ?)`).run(
+      agentId,
+      wid,
+      JSON.stringify(policy),
+    );
   }
 }
 
@@ -46,7 +52,11 @@ export function createAgent(db: Db, name: string, workspaceIds: string[]): { age
   const token = generateToken();
   db.exec("BEGIN");
   try {
-    db.prepare(`INSERT INTO agents (id, name, token_hash, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`).run(id, name, hashToken(token));
+    db.prepare(`INSERT INTO agents (id, name, token_hash, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`).run(
+      id,
+      name,
+      hashToken(token),
+    );
     for (const wid of workspaceIds) {
       db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run(id, wid);
     }
@@ -62,12 +72,16 @@ export function createAgent(db: Db, name: string, workspaceIds: string[]): { age
 export function getAgentPublic(db: Db, id: string): AgentPublic | null {
   const a = db.prepare(`SELECT * FROM agents WHERE id = ?`).get(id) as AgentRow | undefined;
   if (!a) return null;
-  const ws = (db.prepare(`SELECT workspace_id FROM agent_workspaces WHERE agent_id = ?`).all(id) as { workspace_id: string }[]).map((r) => r.workspace_id);
+  const ws = (
+    db.prepare(`SELECT workspace_id FROM agent_workspaces WHERE agent_id = ?`).all(id) as { workspace_id: string }[]
+  ).map((r) => r.workspace_id);
   return { id: a.id, name: a.name, workspaceIds: ws, created_at: a.created_at, revoked: !!a.revoked_at };
 }
 
 export function listAgents(db: Db): AgentPublic[] {
-  return (db.prepare(`SELECT id FROM agents ORDER BY created_at DESC`).all() as { id: string }[]).map((r) => getAgentPublic(db, r.id)!);
+  return (db.prepare(`SELECT id FROM agents ORDER BY created_at DESC`).all() as { id: string }[]).map((r) =>
+    getAgentPublic(db, r.id)!,
+  );
 }
 
 export function revokeAgent(db: Db, id: string): boolean {

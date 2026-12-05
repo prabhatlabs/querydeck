@@ -4,7 +4,15 @@ export function Page({ children }: { children: ReactNode }) {
   return <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-6 text-foreground">{children}</div>;
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div>
@@ -19,5 +27,3 @@ export function PageHeader({ title, description, actions }: { title: string; des
 export function PageBody({ children }: { children: ReactNode }) {
   return <div className="max-w-5xl mx-auto">{children}</div>;
 }
-
-

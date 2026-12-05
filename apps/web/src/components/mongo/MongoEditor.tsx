@@ -28,7 +28,15 @@ function flattenDocuments(docs: Record<string, unknown>[]) {
   return { columns, rows };
 }
 
-export default function MongoEditor({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
+export default function MongoEditor({
+  workspaceId,
+  dbName,
+  collection,
+}: {
+  workspaceId: string;
+  dbName: string;
+  collection: string;
+}) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"find" | "aggregate">("find");
@@ -36,9 +44,15 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [inputError, setInputError] = useState<string | null>(null);
-  const { find, aggregate, setFindParam, runFind, runAggregate } = useMongoBrowserStore(useShallow((s) => ({
-    find: s.find, aggregate: s.aggregate, setFindParam: s.setFindParam, runFind: s.runFind, runAggregate: s.runAggregate,
-  })));
+  const { find, aggregate, setFindParam, runFind, runAggregate } = useMongoBrowserStore(
+    useShallow((s) => ({
+      find: s.find,
+      aggregate: s.aggregate,
+      setFindParam: s.setFindParam,
+      runFind: s.runFind,
+      runAggregate: s.runAggregate,
+    })),
+  );
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
 
@@ -56,9 +70,10 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
     (async () => {
       const monaco = await import("monaco-editor");
       if (disposed || !mountRef.current) return;
-      const initial = mode === "aggregate"
-        ? { db: dbName, collection, pipeline: [{ $match: {} }, { $count: "n" }] }
-        : { db: dbName, collection, filter: {}, limit: 100 };
+      const initial =
+        mode === "aggregate"
+          ? { db: dbName, collection, pipeline: [{ $match: {} }, { $count: "n" }] }
+          : { db: dbName, collection, filter: {}, limit: 100 };
       editorRef.current = monaco.editor.create(mountRef.current, {
         value: JSON.stringify(initial, null, 2),
         language: "json",
@@ -66,15 +81,23 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
         minimap: { enabled: false },
       });
     })();
-    return () => { disposed = true; editorRef.current?.dispose(); editorRef.current = null; };
+    return () => {
+      disposed = true;
+      editorRef.current?.dispose();
+      editorRef.current = null;
+    };
     // Theme changes are applied via setTheme below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, dbName, collection]);
 
   useEffect(() => {
     let live = true;
-    import("monaco-editor").then((m) => { if (live) m.editor.setTheme(monacoTheme); });
-    return () => { live = false; };
+    import("monaco-editor").then((m) => {
+      if (live) m.editor.setTheme(monacoTheme);
+    });
+    return () => {
+      live = false;
+    };
   }, [monacoTheme]);
 
   function run() {
@@ -102,15 +125,24 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
       }
       runAggregate(workspaceId, body.db, body.collection, body.pipeline as Record<string, unknown>[]);
     } else {
-      setFindParam({ filter: JSON.stringify(body.filter ?? {}), limit: typeof body.limit === "number" ? body.limit : 100, skip: 0 });
+      setFindParam({
+        filter: JSON.stringify(body.filter ?? {}),
+        limit: typeof body.limit === "number" ? body.limit : 100,
+        skip: 0,
+      });
       runFind(workspaceId, body.db, body.collection);
     }
   }
 
   function toggleSort(col: string) {
-    if (sortCol !== col) { setSortCol(col); setSortDir("asc"); }
-    else if (sortDir === "asc") setSortDir("desc");
-    else { setSortCol(undefined); setSortDir("asc"); }
+    if (sortCol !== col) {
+      setSortCol(col);
+      setSortDir("asc");
+    } else if (sortDir === "asc") setSortDir("desc");
+    else {
+      setSortCol(undefined);
+      setSortDir("asc");
+    }
   }
 
   const docCount: number = result === null ? 0 : isFindResponse(result) ? result.total : result.count;
@@ -118,24 +150,35 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
   const { columns, rows } = flattenDocuments(docs);
   const sortedRows = [...rows].sort((a, b) => {
     if (!sortCol) return 0;
-    const va = a[sortCol], vb = b[sortCol];
-    const cmp = typeof va === "number" && typeof vb === "number"
-      ? va - vb
-      : text(va).localeCompare(text(vb));
+    const va = a[sortCol],
+      vb = b[sortCol];
+    const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : text(va).localeCompare(text(vb));
     return sortDir === "desc" ? -cmp : cmp;
   });
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Tabs value={mode} onValueChange={(v) => { if (v === "find" || v === "aggregate") { setMode(v); setInputError(null); } }}>
+        <Tabs
+          value={mode}
+          onValueChange={(v) => {
+            if (v === "find" || v === "aggregate") {
+              setMode(v);
+              setInputError(null);
+            }
+          }}
+        >
           <TabsList>
             <TabsTrigger value="find">Find</TabsTrigger>
             <TabsTrigger value="aggregate">Aggregate</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button onClick={run} disabled={running}>{running ? "Running..." : "Run"}</Button>
-        <span className="text-xs text-muted-foreground">Structured JSON only — banned: $out, $merge, $where, $function.</span>
+        <Button onClick={run} disabled={running}>
+          {running ? "Running..." : "Run"}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          Structured JSON only — banned: $out, $merge, $where, $function.
+        </span>
       </div>
 
       <div ref={mountRef} className="mt-3 h-[260px] overflow-hidden rounded-md border" />
@@ -151,7 +194,9 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
             {columns.length > 0 && <Badge variant="secondary">{columns.length} fields</Badge>}
           </div>
           {docs.length === 0 ? (
-            <div className="mt-2"><StateMessage variant="empty" bordered title="No documents." /></div>
+            <div className="mt-2">
+              <StateMessage variant="empty" bordered title="No documents." />
+            </div>
           ) : (
             <Tabs value={view} onValueChange={(v) => setView(v as "table" | "json")} className="mt-2">
               <TabsList>
@@ -164,9 +209,19 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
                     <TableRow>
                       {columns.map((col) => (
                         <TableHead key={col}>
-                          <Button variant="ghost" size="sm" className="h-auto gap-1 p-0 font-semibold" onClick={() => toggleSort(col)}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto gap-1 p-0 font-semibold"
+                            onClick={() => toggleSort(col)}
+                          >
                             {col}
-                            {sortCol === col && (sortDir === "asc" ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />)}
+                            {sortCol === col &&
+                              (sortDir === "asc" ? (
+                                <ChevronUp className="size-3.5" />
+                              ) : (
+                                <ChevronDown className="size-3.5" />
+                              ))}
                           </Button>
                         </TableHead>
                       ))}
@@ -175,14 +230,18 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
                   <TableBody>
                     {sortedRows.map((row, i) => (
                       <TableRow key={i}>
-                        {columns.map((col) => <TableCell key={col}>{text(row[col])}</TableCell>)}
+                        {columns.map((col) => (
+                          <TableCell key={col}>{text(row[col])}</TableCell>
+                        ))}
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </TabsContent>
               <TabsContent value="json">
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(result.documents, null, 2)}</pre>
+                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                  {JSON.stringify(result.documents, null, 2)}
+                </pre>
               </TabsContent>
             </Tabs>
           )}

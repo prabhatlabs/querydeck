@@ -15,7 +15,10 @@ import type { DialogPayloadMap } from "./types";
 
 const OP_TITLES = { insert: "Insert document", update: "Update documents", delete: "Delete documents" } as const;
 
-function parseJsonObject(text: string, label: string): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
+function parseJsonObject(
+  text: string,
+  label: string,
+): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
   try {
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -32,7 +35,13 @@ function isEmptyUpdate(value: unknown): boolean {
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length === 0) return true;
   // The default editor is { "$set": { ... } }; an empty operator body changes nothing.
-  return entries.every(([, v]) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v as Record<string, unknown>).length === 0);
+  return entries.every(
+    ([, v]) =>
+      v !== null &&
+      typeof v === "object" &&
+      !Array.isArray(v) &&
+      Object.keys(v as Record<string, unknown>).length === 0,
+  );
 }
 
 export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogPayloadMap["mongoWrite"] }) {
@@ -40,7 +49,9 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
   const write = useMongoBrowserStore((s) => s.write);
   const { workspaceId, db, collection, op } = payload;
   const [documentText, setDocumentText] = useState("{\n  \n}");
-  const [filterText, setFilterText] = useState(payload.initialFilter ? JSON.stringify(payload.initialFilter, null, 2) : "{}");
+  const [filterText, setFilterText] = useState(
+    payload.initialFilter ? JSON.stringify(payload.initialFilter, null, 2) : "{}",
+  );
   const [updateText, setUpdateText] = useState('{\n  "$set": {\n    \n  }\n}');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -51,31 +62,44 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
     let unchanged = false;
     if (op === "insert") {
       const doc = parseJsonObject(documentText, "Document");
-      if (!doc.ok) { setError(doc.error); return; }
-      if (Object.keys(doc.value).length === 0) { setError("Document must have at least one field."); return; }
+      if (!doc.ok) {
+        setError(doc.error);
+        return;
+      }
+      if (Object.keys(doc.value).length === 0) {
+        setError("Document must have at least one field.");
+        return;
+      }
       body = { document: doc.value };
     } else {
       const filter = parseJsonObject(filterText, "Filter");
-      if (!filter.ok) { setError(filter.error); return; }
+      if (!filter.ok) {
+        setError(filter.error);
+        return;
+      }
       if (Object.keys(filter.value).length === 0) {
         setError("Empty filters are refused — specify at least one condition (server-side BROAD_FILTER guard).");
         return;
       }
       if (op === "update") {
         const update = parseJsonObject(updateText, "Update");
-        if (!update.ok) { setError(update.error); return; }
-        unchanged = deepEqual(filter.value, payload.initialFilter) && (
-          payload.initialUpdate
-            ? deepEqual(update.value, payload.initialUpdate)
-            : isEmptyUpdate(update.value)
-        );
+        if (!update.ok) {
+          setError(update.error);
+          return;
+        }
+        unchanged =
+          deepEqual(filter.value, payload.initialFilter) &&
+          (payload.initialUpdate ? deepEqual(update.value, payload.initialUpdate) : isEmptyUpdate(update.value));
         body = { filter: filter.value, update: update.value };
       } else {
         unchanged = deepEqual(filter.value, payload.initialFilter);
         body = { filter: filter.value };
       }
     }
-    if (unchanged) { close(id); return; }
+    if (unchanged) {
+      close(id);
+      return;
+    }
 
     setPending(true);
     try {
@@ -95,9 +119,12 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{OP_TITLES[op]} — {db}.{collection}</DialogTitle>
+        <DialogTitle>
+          {OP_TITLES[op]} — {db}.{collection}
+        </DialogTitle>
         <DialogDescription>
-          Writes are policy-checked server-side. Banned operators ($where, $function, $out, $merge, $lookup, …) are rejected.
+          Writes are policy-checked server-side. Banned operators ($where, $function, $out, $merge, $lookup, …) are
+          rejected.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
@@ -109,26 +136,46 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
             </p>
             <div className="space-y-1">
               <Label htmlFor="mw-filter">Filter (JSON)</Label>
-              <JsonEditor id="mw-filter" value={filterText} onChange={setFilterText} className="font-mono text-xs" rows={4} />
+              <JsonEditor
+                id="mw-filter"
+                value={filterText}
+                onChange={setFilterText}
+                className="font-mono text-xs"
+                rows={4}
+              />
             </div>
           </>
         )}
         {op === "insert" && (
           <div className="space-y-1">
             <Label htmlFor="mw-document">Document (JSON)</Label>
-            <JsonEditor id="mw-document" value={documentText} onChange={setDocumentText} className="font-mono text-xs" rows={8} />
+            <JsonEditor
+              id="mw-document"
+              value={documentText}
+              onChange={setDocumentText}
+              className="font-mono text-xs"
+              rows={8}
+            />
           </div>
         )}
         {op === "update" && (
           <div className="space-y-1">
             <Label htmlFor="mw-update">Update (JSON)</Label>
-            <JsonEditor id="mw-update" value={updateText} onChange={setUpdateText} className="font-mono text-xs" rows={6} />
+            <JsonEditor
+              id="mw-update"
+              value={updateText}
+              onChange={setUpdateText}
+              className="font-mono text-xs"
+              rows={6}
+            />
           </div>
         )}
         {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>
+        <Button variant="outline" onClick={() => close(id)} disabled={pending}>
+          Cancel
+        </Button>
         <Button variant={op === "delete" ? "destructive" : "default"} onClick={submit} disabled={pending}>
           {pending ? "Writing..." : OP_TITLES[op]}
         </Button>

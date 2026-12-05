@@ -3,8 +3,36 @@
 // and agents alike. Errors are QueryDeckErrors mapped by app.onError.
 import type { Context } from "hono";
 import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, QueryDeckError } from "@querydeck/core";
-import { listSchemas, listTables, describeTable, executeQuery, explainQuery, readTablePage, exportTable, generatePgReadOnlyRole, generatePgWriteRole, insertRecord, updateRecord, deleteRecord, addColumn, renameColumn, describeSchemaGraph } from "@querydeck/sql";
-import { SqlQuerySchema, DataQuerySchema, SqlExportQuerySchema, WorkspaceQuerySchema, SqlTablesQuerySchema, SqlDescribeQuerySchema, RoleScriptQuerySchema, SqlWriteSchema, SqlAddColumnSchema, SqlRenameColumnSchema, SqlSchemaGraphQuerySchema } from "@querydeck/types/zod";
+import {
+  listSchemas,
+  listTables,
+  describeTable,
+  executeQuery,
+  explainQuery,
+  readTablePage,
+  exportTable,
+  generatePgReadOnlyRole,
+  generatePgWriteRole,
+  insertRecord,
+  updateRecord,
+  deleteRecord,
+  addColumn,
+  renameColumn,
+  describeSchemaGraph,
+} from "@querydeck/sql";
+import {
+  SqlQuerySchema,
+  DataQuerySchema,
+  SqlExportQuerySchema,
+  WorkspaceQuerySchema,
+  SqlTablesQuerySchema,
+  SqlDescribeQuerySchema,
+  RoleScriptQuerySchema,
+  SqlWriteSchema,
+  SqlAddColumnSchema,
+  SqlRenameColumnSchema,
+  SqlSchemaGraphQuerySchema,
+} from "@querydeck/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -51,29 +79,52 @@ export async function sqlWriteHandler(c: Context) {
   const { workspace, op, schema, table } = body;
   if (op === "insert") {
     if (!body.record) throw new QueryDeckError("record is required for insert", "INVALID_WRITE", 400);
-    return c.json(await insertRecord(db, HUMAN_ACTOR, workspace, { schema, table, record: body.record as Record<string, unknown> }));
+    return c.json(
+      await insertRecord(db, HUMAN_ACTOR, workspace, { schema, table, record: body.record as Record<string, unknown> }),
+    );
   }
   if (op === "update") {
-    if (!body.set || !body.where) throw new QueryDeckError("set and where are required for update", "INVALID_WRITE", 400);
-    return c.json(await updateRecord(db, HUMAN_ACTOR, workspace, { schema, table, set: body.set as Record<string, unknown>, where: body.where as Record<string, unknown> }));
+    if (!body.set || !body.where)
+      throw new QueryDeckError("set and where are required for update", "INVALID_WRITE", 400);
+    return c.json(
+      await updateRecord(db, HUMAN_ACTOR, workspace, {
+        schema,
+        table,
+        set: body.set as Record<string, unknown>,
+        where: body.where as Record<string, unknown>,
+      }),
+    );
   }
   if (!body.where) throw new QueryDeckError("where is required for delete", "INVALID_WRITE", 400);
-  return c.json(await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }));
+  return c.json(
+    await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }),
+  );
 }
 
 export async function addColumnHandler(c: Context) {
   const body = await parseBody(c, SqlAddColumnSchema);
-  return c.json(await addColumn(db, HUMAN_ACTOR, body.workspace, {
-    schema: body.schema, table: body.table, column: body.column,
-    dataType: body.dataType, nullable: body.nullable, defaultValue: body.defaultValue ?? null,
-  }));
+  return c.json(
+    await addColumn(db, HUMAN_ACTOR, body.workspace, {
+      schema: body.schema,
+      table: body.table,
+      column: body.column,
+      dataType: body.dataType,
+      nullable: body.nullable,
+      defaultValue: body.defaultValue ?? null,
+    }),
+  );
 }
 
 export async function renameColumnHandler(c: Context) {
   const body = await parseBody(c, SqlRenameColumnSchema);
-  return c.json(await renameColumn(db, HUMAN_ACTOR, body.workspace, {
-    schema: body.schema, table: body.table, from: body.from, to: body.to,
-  }));
+  return c.json(
+    await renameColumn(db, HUMAN_ACTOR, body.workspace, {
+      schema: body.schema,
+      table: body.table,
+      from: body.from,
+      to: body.to,
+    }),
+  );
 }
 
 export async function schemaGraphHandler(c: Context) {
@@ -87,8 +138,9 @@ export async function roleScriptHandler(c: Context) {
   const q = parseQuery(c, RoleScriptQuerySchema);
   const { uri } = resolveWorkspaceForEngine(db, q.workspace, "postgres");
   const dbName = parseConnectionUri(uri).database || "postgres";
-  const script = q.mode === "write"
-    ? generatePgWriteRole(q.role, dbName, q.schema)
-    : generatePgReadOnlyRole(q.role, dbName, q.schema);
+  const script =
+    q.mode === "write"
+      ? generatePgWriteRole(q.role, dbName, q.schema)
+      : generatePgReadOnlyRole(q.role, dbName, q.schema);
   return c.json({ script });
 }

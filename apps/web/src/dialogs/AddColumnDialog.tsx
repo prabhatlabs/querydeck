@@ -24,7 +24,10 @@ export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPa
 
   const submit = async () => {
     setError(null);
-    if (!column.trim()) { setError("Column name is required."); return; }
+    if (!column.trim()) {
+      setError("Column name is required.");
+      return;
+    }
     const def = defaultValue.trim();
     if (def && !/^(null|true|false|now\(\)|'(?:[^']|'')*'|[0-9.+-]+)$/i.test(def)) {
       setError("Default must be null, true, false, now(), a quoted string, or a number.");
@@ -32,47 +35,84 @@ export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPa
     }
     setPending(true);
     try {
-      await api.sqlAddColumn({ workspace: workspaceId, schema, table, column: column.trim(), dataType, nullable, defaultValue: defaultValue.trim() === "" ? null : defaultValue.trim() });
+      await api.sqlAddColumn({
+        workspace: workspaceId,
+        schema,
+        table,
+        column: column.trim(),
+        dataType,
+        nullable,
+        defaultValue: defaultValue.trim() === "" ? null : defaultValue.trim(),
+      });
       toast.success(`Added column ${column}`);
       payload.onSuccess?.();
       close(id);
     } catch (err) {
       const m = err instanceof Error ? err.message : "Failed";
-      setError(m); toast.error(m);
-    } finally { setPending(false); }
+      setError(m);
+      toast.error(m);
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Add column — {schema}.{table}</DialogTitle>
+        <DialogTitle>
+          Add column — {schema}.{table}
+        </DialogTitle>
         <DialogDescription>DDL is policy-checked server-side (ddl operation).</DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
-        <div className="space-y-1"><Label>Column name</Label><Input value={column} onChange={(e) => setColumn(e.target.value)} /></div>
+        <div className="space-y-1">
+          <Label>Column name</Label>
+          <Input value={column} onChange={(e) => setColumn(e.target.value)} />
+        </div>
         <div className="space-y-1">
           <Label>Data type</Label>
           <Select value={dataType} onValueChange={setDataType}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
         <div className="space-y-1">
           <Label>Nullable</Label>
           <Select value={nullable ? "yes" : "no"} onValueChange={(v) => setNullable(v === "yes")}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="yes">Nullable</SelectItem>
               <SelectItem value="no">NOT NULL</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1"><Label>Default (optional)</Label><Input value={defaultValue} onChange={(e) => setDefaultValue(e.target.value)} placeholder="leave empty for none" /></div>
+        <div className="space-y-1">
+          <Label>Default (optional)</Label>
+          <Input
+            value={defaultValue}
+            onChange={(e) => setDefaultValue(e.target.value)}
+            placeholder="leave empty for none"
+          />
+        </div>
         {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>
-        <Button onClick={submit} disabled={pending}>{pending ? "Adding..." : "Add column"}</Button>
+        <Button variant="outline" onClick={() => close(id)} disabled={pending}>
+          Cancel
+        </Button>
+        <Button onClick={submit} disabled={pending}>
+          {pending ? "Adding..." : "Add column"}
+        </Button>
       </DialogFooter>
     </>
   );

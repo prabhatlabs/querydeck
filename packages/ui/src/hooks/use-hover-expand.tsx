@@ -19,41 +19,57 @@ export function useHoverExpand(onExpand: (index: number) => void): HoverExpand {
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function startHover(index: number, element: HTMLElement) {
-    if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
     const rect = element.getBoundingClientRect();
     setHovered({ index, top: rect.top + rect.height / 2 - 14, left: rect.left - 32 });
   }
 
   function endHover() {
-    hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120);
+    hoverTimeoutRef.current = setTimeout(() => {
+      if (!buttonHoverRef.current) setHovered(null);
+    }, 120);
   }
 
   function clearHover() {
-    if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
     buttonHoverRef.current = false;
     setHovered(null);
   }
 
-  const expandButton = hovered && typeof document !== "undefined" ? createPortal(
-    <Button
-      variant="secondary"
-      size="icon-sm"
-      className="z-[9999]"
-      style={{ position: "fixed", top: hovered.top, left: hovered.left }}
-      onMouseEnter={() => {
-        buttonHoverRef.current = true;
-        if (hoverTimeoutRef.current) { clearTimeout(hoverTimeoutRef.current); hoverTimeoutRef.current = null; }
-      }}
-      onMouseLeave={() => {
-        buttonHoverRef.current = false;
-        hoverTimeoutRef.current = setTimeout(() => { if (!buttonHoverRef.current) setHovered(null); }, 120);
-      }}
-      onClick={() => onExpand(hovered.index)}
-    >
-      <Maximize2 className="size-3.5" />
-    </Button>,
-    document.body,
-  ) : null;
+  const expandButton =
+    hovered && typeof document !== "undefined"
+      ? createPortal(
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className="z-[9999]"
+            style={{ position: "fixed", top: hovered.top, left: hovered.left }}
+            onMouseEnter={() => {
+              buttonHoverRef.current = true;
+              if (hoverTimeoutRef.current) {
+                clearTimeout(hoverTimeoutRef.current);
+                hoverTimeoutRef.current = null;
+              }
+            }}
+            onMouseLeave={() => {
+              buttonHoverRef.current = false;
+              hoverTimeoutRef.current = setTimeout(() => {
+                if (!buttonHoverRef.current) setHovered(null);
+              }, 120);
+            }}
+            onClick={() => onExpand(hovered.index)}
+          >
+            <Maximize2 className="size-3.5" />
+          </Button>,
+          document.body,
+        )
+      : null;
 
   return { startHover, endHover, clearHover, expandButton };
 }

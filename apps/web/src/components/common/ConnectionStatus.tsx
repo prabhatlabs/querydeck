@@ -28,13 +28,9 @@ function StatusChip({ label, status, addr }: { label: string; status: Status; ad
           <span className={`size-1.5 rounded-full ${dotColor(status)}`} />
           <span className="text-[10px] leading-2.5">{label}</span>
         </span>
-        <span className="max-w-40 truncate pl-2.5 text-[8px] leading-2.5 opacity-50">
-          {addr ?? "—"}
-        </span>
+        <span className="max-w-40 truncate pl-2.5 text-[8px] leading-2.5 opacity-50">{addr ?? "—"}</span>
       </TooltipTrigger>
-      <TooltipContent side="bottom">
-        {`${label}: ${statusTitle(status)}${addr ? ` · ${addr}` : ""}`}
-      </TooltipContent>
+      <TooltipContent side="bottom">{`${label}: ${statusTitle(status)}${addr ? ` · ${addr}` : ""}`}</TooltipContent>
     </Tooltip>
   );
 }
@@ -73,12 +69,18 @@ export default function ConnectionStatus() {
     };
     check();
     const t = setInterval(check, 10000);
-    return () => { cancelled = true; clearInterval(t); };
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {
     setDbHost(null); // no stale host when switching workspaces
-    if (!id) { setDb("idle"); return; }
+    if (!id) {
+      setDb("idle");
+      return;
+    }
     let cancelled = false;
     const check = async () => {
       setDb("checking");
@@ -94,7 +96,10 @@ export default function ConnectionStatus() {
     };
     check();
     const t = setInterval(check, 30000);
-    return () => { cancelled = true; clearInterval(t); };
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
   }, [id]);
 
   return (

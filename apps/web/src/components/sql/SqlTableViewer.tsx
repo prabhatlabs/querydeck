@@ -27,9 +27,16 @@ interface SqlTableViewerProps {
 }
 
 export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, exportJson }: SqlTableViewerProps) {
-  const { data, setPageParam, fetchData, patchRow, describe, fetchDescribe } = useSqlExplorerStore(useShallow((s) => ({
-    data: s.data, setPageParam: s.setPageParam, fetchData: s.fetchData, patchRow: s.patchRow, describe: s.describe, fetchDescribe: s.fetchDescribe,
-  })));
+  const { data, setPageParam, fetchData, patchRow, describe, fetchDescribe } = useSqlExplorerStore(
+    useShallow((s) => ({
+      data: s.data,
+      setPageParam: s.setPageParam,
+      fetchData: s.fetchData,
+      patchRow: s.patchRow,
+      describe: s.describe,
+      fetchDescribe: s.fetchDescribe,
+    })),
+  );
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
 
@@ -49,7 +56,8 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
 
   const p = data.params;
   const page = data.page;
-  const cols = (page?.columns && page.columns.length > 0) ? page.columns : (describe.item?.columns.map((c) => c.column_name) ?? []);
+  const cols =
+    page?.columns && page.columns.length > 0 ? page.columns : (describe.item?.columns.map((c) => c.column_name) ?? []);
   const rows = page?.rows ?? [];
   const displayRows = rows.map((row, index) => ({ row, index }));
   if (p.sortBy) {
@@ -58,7 +66,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       const va = a.row[col];
       const vb = b.row[col];
       let cmp = 0;
-      if (va === null || va === undefined) cmp = (vb === null || vb === undefined) ? 0 : -1;
+      if (va === null || va === undefined) cmp = vb === null || vb === undefined ? 0 : -1;
       else if (vb === null || vb === undefined) cmp = 1;
       else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
       else cmp = String(va).localeCompare(String(vb));
@@ -66,7 +74,9 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     });
   }
 
-  useEffect(() => { setSelected(new Set()); }, [page]);
+  useEffect(() => {
+    setSelected(new Set());
+  }, [page]);
 
   useEffect(() => {
     if (expandedIndex === null || expandedIndex < 0) return;
@@ -76,7 +86,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     const fields: Record<string, string> = {};
     for (const c of cols) {
       const v = row[c];
-      fields[c] = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+      fields[c] = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
     }
     setDetailFields(fields);
   }, [expandedIndex, rows, cols]);
@@ -98,7 +108,14 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   }, [rows, expandedIndex]);
 
   useEffect(() => {
-    setPageParam({ page: 1, sortBy: undefined, sortDir: "asc", filters: undefined, filterCol: undefined, filterVal: undefined });
+    setPageParam({
+      page: 1,
+      sortBy: undefined,
+      sortDir: "asc",
+      filters: undefined,
+      filterCol: undefined,
+      filterVal: undefined,
+    });
     setFilters([createEmptyFilter()]);
     fetchDescribe(workspaceId, schema, table);
     fetchData(workspaceId, schema, table);
@@ -110,7 +127,12 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     const current = p.filters ?? [];
     const t = setTimeout(() => {
       if (!sameFilters(next, current)) {
-        setPageParam({ filters: next.length > 0 ? next : undefined, filterCol: undefined, filterVal: undefined, page: 1 });
+        setPageParam({
+          filters: next.length > 0 ? next : undefined,
+          filterCol: undefined,
+          filterVal: undefined,
+          page: 1,
+        });
         fetchData(workspaceId, schema, table);
       }
     }, 300);
@@ -130,19 +152,30 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     if (c.data_type === "USER-DEFINED" && c.udt_name) return c.udt_name;
     return c.data_type;
   };
-  const pkCols = (describe.item?.constraints ?? []).filter((c) => c.constraint_type === "PRIMARY KEY").map((c) => c.column_name).filter(Boolean) as string[];
+  const pkCols = (describe.item?.constraints ?? [])
+    .filter((c) => c.constraint_type === "PRIMARY KEY")
+    .map((c) => c.column_name)
+    .filter(Boolean) as string[];
 
   function coerceValue(text: string, dataType: string): unknown {
     const t = text.trim();
     if (t === "") return null;
     if (t.toLowerCase() === "null") return null;
     if (/int|numeric|decimal|real|double|float|serial/i.test(dataType)) {
-      const n = Number(t); if (!Number.isNaN(n)) return n;
+      const n = Number(t);
+      if (!Number.isNaN(n)) return n;
     }
     if (/bool/i.test(dataType)) {
-      if (t === "true") return true; if (t === "false") return false;
+      if (t === "true") return true;
+      if (t === "false") return false;
     }
-    if (/json/i.test(dataType)) { try { return JSON.parse(t); } catch { /* fallthrough */ } }
+    if (/json/i.test(dataType)) {
+      try {
+        return JSON.parse(t);
+      } catch {
+        /* fallthrough */
+      }
+    }
     return t;
   }
 
@@ -205,7 +238,8 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   function toggleColumn(col: string) {
     setHiddenCols((prev) => {
       const next = new Set(prev);
-      if (next.has(col)) next.delete(col); else next.add(col);
+      if (next.has(col)) next.delete(col);
+      else next.add(col);
       return next;
     });
   }
@@ -246,7 +280,8 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   function toggleRow(i: number) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(i)) next.delete(i); else next.add(i);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
       return next;
     });
   }
@@ -257,16 +292,39 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   function openWrite(op: "insert" | "update" | "delete") {
     const where = selectedRows.length > 0 ? selectedRows[0] : undefined;
     open("sqlWrite", {
-      workspaceId, schema, table, op,
+      workspaceId,
+      schema,
+      table,
+      op,
       initialWhere: where,
-      onSuccess: () => { setSelected(new Set()); fetchData(workspaceId, schema, table); },
+      onSuccess: () => {
+        setSelected(new Set());
+        fetchData(workspaceId, schema, table);
+      },
     });
   }
   function openAddColumn() {
-    open("sqlAddColumn", { workspaceId, schema, table, onSuccess: () => { fetchDescribe(workspaceId, schema, table); fetchData(workspaceId, schema, table); } });
+    open("sqlAddColumn", {
+      workspaceId,
+      schema,
+      table,
+      onSuccess: () => {
+        fetchDescribe(workspaceId, schema, table);
+        fetchData(workspaceId, schema, table);
+      },
+    });
   }
   function openRenameColumn(col: string) {
-    open("sqlRenameColumn", { workspaceId, schema, table, from: col, onSuccess: () => { fetchDescribe(workspaceId, schema, table); fetchData(workspaceId, schema, table); } });
+    open("sqlRenameColumn", {
+      workspaceId,
+      schema,
+      table,
+      from: col,
+      onSuccess: () => {
+        fetchDescribe(workspaceId, schema, table);
+        fetchData(workspaceId, schema, table);
+      },
+    });
   }
 
   async function saveDetailJson() {
@@ -274,12 +332,20 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     const row = rows[expandedIndex];
     if (!row) return;
     let parsed: Record<string, unknown>;
-    try { parsed = JSON.parse(detailJson); } catch { toast.error("Invalid JSON"); return; }
+    try {
+      parsed = JSON.parse(detailJson);
+    } catch {
+      toast.error("Invalid JSON");
+      return;
+    }
     const changed: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parsed)) {
       if (!deepEqual(value, row[key])) changed[key] = value;
     }
-    if (Object.keys(changed).length === 0) { setExpandedIndex(null); return; }
+    if (Object.keys(changed).length === 0) {
+      setExpandedIndex(null);
+      return;
+    }
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
     const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
     setDetailPending(true);
@@ -288,8 +354,11 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       toast.success("Updated");
       patchRow(expandedIndex, changed);
       setExpandedIndex(null);
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
-    finally { setDetailPending(false); }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setDetailPending(false);
+    }
   }
 
   async function saveDetailForm() {
@@ -301,7 +370,10 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       const v = coerceValue(detailFields[c] ?? "", colType(c));
       if (v !== undefined && !deepEqual(v, row[c])) setObj[c] = v;
     }
-    if (Object.keys(setObj).length === 0) { setExpandedIndex(null); return; }
+    if (Object.keys(setObj).length === 0) {
+      setExpandedIndex(null);
+      return;
+    }
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
     const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
     setDetailPending(true);
@@ -310,100 +382,107 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       toast.success("Updated");
       patchRow(expandedIndex, setObj);
       setExpandedIndex(null);
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Update failed"); }
-    finally { setDetailPending(false); }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setDetailPending(false);
+    }
   }
 
   const currPage = page?.page ?? p.page ?? 1;
   const pageCount = page?.pageCount ?? 1;
 
   return (
-      <Tabs value={view} onValueChange={(v) => setView(v as TableViewerView)} className="relative flex min-h-0 h-full min-w-0 flex-1 flex-col gap-0 overflow-x-hidden">
-        <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
-          <TableViewerHeader
-            schema={schema}
-            table={table}
-            rowCount={page?.total ?? 0}
-            view={view}
-            openWrite={openWrite}
+    <Tabs
+      value={view}
+      onValueChange={(v) => setView(v as TableViewerView)}
+      className="relative flex min-h-0 h-full min-w-0 flex-1 flex-col gap-0 overflow-x-hidden"
+    >
+      <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
+        <TableViewerHeader
+          schema={schema}
+          table={table}
+          rowCount={page?.total ?? 0}
+          view={view}
+          openWrite={openWrite}
+          openAddColumn={openAddColumn}
+          exportUrl={exportUrl}
+          exportJson={exportJson}
+        />
+        {view === "data" && (
+          <TableFilters
+            cols={cols}
+            filters={filters}
+            onAddFilter={addFilter}
+            onRemoveFilter={removeFilter}
+            onUpdateFilter={updateFilter}
+            onClearFilters={clearFilters}
+            mode={mode}
+            setMode={setMode}
+            pageSize={p.pageSize ?? 100}
+            setLimit={setLimit}
+            currPage={currPage}
+            pageCount={pageCount}
+            goPage={goPage}
+            onRefresh={() => fetchData(workspaceId, schema, table)}
+            p={p}
+            columnOrder={columnOrder}
+            hiddenCols={hiddenCols}
+            onToggleColumn={toggleColumn}
+            onReorderColumn={reorderColumn}
+            onSort={handleSort}
+            onClearSort={clearSort}
+          />
+        )}
+      </div>
+      <TabsContent value="data" className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {data.status === "error" ? (
+          <StateMessage variant="error" boxed={false} title={data.error} className="mt-4" />
+        ) : (
+          <TableDataBody
+            data={data}
+            mode={mode}
+            cols={visibleCols}
+            rows={rows}
+            displayRows={displayRows}
+            selected={selected}
+            toggleRow={toggleRow}
+            toggleAll={toggleAll}
+            editing={editing}
+            setEditing={setEditing}
+            onBeginEdit={beginEdit}
+            editValue={editValue}
+            setEditValue={setEditValue}
+            saveCell={saveCell}
+            colType={colType}
+            expandedIndex={expandedIndex}
+            setExpandedIndex={setExpandedIndex}
+            openRenameColumn={openRenameColumn}
             openAddColumn={openAddColumn}
-            exportUrl={exportUrl}
-            exportJson={exportJson}
+            p={p}
+            toggleSort={toggleSort}
+            detailView={detailView}
+            setDetailView={setDetailView}
+            detailJson={detailJson}
+            setDetailJson={setDetailJson}
+            detailFields={detailFields}
+            setDetailFields={setDetailFields}
+            detailPending={detailPending}
+            saveDetailJson={saveDetailJson}
+            saveDetailForm={saveDetailForm}
           />
-          {view === "data" && (
-            <TableFilters
-              cols={cols}
-              filters={filters}
-              onAddFilter={addFilter}
-              onRemoveFilter={removeFilter}
-              onUpdateFilter={updateFilter}
-              onClearFilters={clearFilters}
-              mode={mode}
-              setMode={setMode}
-              pageSize={p.pageSize ?? 100}
-              setLimit={setLimit}
-              currPage={currPage}
-              pageCount={pageCount}
-              goPage={goPage}
-              onRefresh={() => fetchData(workspaceId, schema, table)}
-              p={p}
-              columnOrder={columnOrder}
-              hiddenCols={hiddenCols}
-              onToggleColumn={toggleColumn}
-              onReorderColumn={reorderColumn}
-              onSort={handleSort}
-              onClearSort={clearSort}
-            />
-          )}
-        </div>
-        <TabsContent value="data" className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {data.status === "error" ? (
-            <StateMessage variant="error" boxed={false} title={data.error} className="mt-4" />
-          ) : (
-            <TableDataBody
-              data={data}
-              mode={mode}
-              cols={visibleCols}
-              rows={rows}
-              displayRows={displayRows}
-              selected={selected}
-              toggleRow={toggleRow}
-              toggleAll={toggleAll}
-              editing={editing}
-              setEditing={setEditing}
-              onBeginEdit={beginEdit}
-              editValue={editValue}
-              setEditValue={setEditValue}
-              saveCell={saveCell}
-              colType={colType}
-              expandedIndex={expandedIndex}
-              setExpandedIndex={setExpandedIndex}
-              openRenameColumn={openRenameColumn}
-              openAddColumn={openAddColumn}
-              p={p}
-              toggleSort={toggleSort}
-              detailView={detailView}
-              setDetailView={setDetailView}
-              detailJson={detailJson}
-              setDetailJson={setDetailJson}
-              detailFields={detailFields}
-              setDetailFields={setDetailFields}
-              detailPending={detailPending}
-              saveDetailJson={saveDetailJson}
-              saveDetailForm={saveDetailForm}
-            />
-          )}
-        </TabsContent>
-        <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">
-          <TableStructure
-            schema={schema}
-            table={table}
-            describe={describe.item}
-            status={describe.status}
-            error={describe.error}
-            onAddColumn={openAddColumn}
-          />
-        </TabsContent>
-      </Tabs>
+        )}
+      </TabsContent>
+      <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">
+        <TableStructure
+          schema={schema}
+          table={table}
+          describe={describe.item}
+          status={describe.status}
+          error={describe.error}
+          onAddColumn={openAddColumn}
+        />
+      </TabsContent>
+    </Tabs>
   );
 }

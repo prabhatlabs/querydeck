@@ -15,7 +15,9 @@ export interface AppUser {
 export function ensureDefaultUser(db: Db) {
   const u = db.prepare(`SELECT * FROM app_user WHERE id = 1`).get() as AppUser | undefined;
   if (!u) {
-    db.prepare(`INSERT INTO app_user (id, password_hash, must_change) VALUES (1, ?, 1)`).run(hashPassword(DEFAULT_PASSWORD));
+    db.prepare(`INSERT INTO app_user (id, password_hash, must_change) VALUES (1, ?, 1)`).run(
+      hashPassword(DEFAULT_PASSWORD),
+    );
   }
 }
 
@@ -30,7 +32,12 @@ export function checkLogin(db: Db, password: string): boolean {
   return verifyPassword(password, u.password_hash);
 }
 
-export function changePassword(db: Db, current: string, next: string, keepToken?: string | null): { ok: boolean; error?: string } {
+export function changePassword(
+  db: Db,
+  current: string,
+  next: string,
+  keepToken?: string | null,
+): { ok: boolean; error?: string } {
   ensureDefaultUser(db);
   const u = getUser(db);
   if (!u) return { ok: false, error: "user_not_found" };

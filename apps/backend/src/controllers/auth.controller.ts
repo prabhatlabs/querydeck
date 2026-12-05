@@ -4,9 +4,20 @@
 // every other session.
 import type { Context } from "hono";
 import {
-  openDb, logQuery, HUMAN_ACTOR, QueryDeckError, checkRateLimit,
-  ensureDefaultUser, getUser, checkLogin, changePassword,
-  createSession, validateSession, destroySession, parseSessionCookie, DEFAULT_PASSWORD,
+  openDb,
+  logQuery,
+  HUMAN_ACTOR,
+  QueryDeckError,
+  checkRateLimit,
+  ensureDefaultUser,
+  getUser,
+  checkLogin,
+  changePassword,
+  createSession,
+  validateSession,
+  destroySession,
+  parseSessionCookie,
+  DEFAULT_PASSWORD,
 } from "@querydeck/core";
 import { LoginSchema, ChangePasswordSchema } from "@querydeck/types/zod";
 import { parseBody } from "../http.js";
@@ -34,17 +45,41 @@ export function authStatusHandler(c: Context) {
 export async function loginHandler(c: Context) {
   const { password } = await parseBody(c, LoginSchema);
   if (!checkRateLimit("human:login", 10)) {
-    logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "login", policy_decision: "blocked", status: "blocked", summary: "rate limited" });
+    logQuery(db, {
+      actor_type: "human",
+      actor_id: HUMAN_ACTOR.id,
+      workspace_id: null,
+      operation: "login",
+      policy_decision: "blocked",
+      status: "blocked",
+      summary: "rate limited",
+    });
     throw new QueryDeckError("too many login attempts — retry in a minute", "RATE_LIMITED", 429);
   }
   if (!checkLogin(db, password)) {
-    logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "login_failed", policy_decision: "blocked", status: "blocked", summary: "wrong password" });
+    logQuery(db, {
+      actor_type: "human",
+      actor_id: HUMAN_ACTOR.id,
+      workspace_id: null,
+      operation: "login_failed",
+      policy_decision: "blocked",
+      status: "blocked",
+      summary: "wrong password",
+    });
     throw new QueryDeckError("invalid_password", "INVALID_PASSWORD", 401);
   }
   db.prepare(`UPDATE app_user SET last_login = CURRENT_TIMESTAMP WHERE id = 1`).run();
   const { token, expiresAt } = createSession(db);
   const u = getUser(db)!;
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "login", policy_decision: "n/a", status: "success", summary: "session created" });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: null,
+    operation: "login",
+    policy_decision: "n/a",
+    status: "success",
+    summary: "session created",
+  });
   c.header("Set-Cookie", sessionCookie(token, expiresAt));
   return c.json({ ok: true, mustChange: !!u.must_change });
 }
@@ -60,7 +95,15 @@ export async function changePasswordHandler(c: Context) {
   const input = await parseBody(c, ChangePasswordSchema);
   const res = changePassword(db, input.currentPassword, input.newPassword, token);
   if (!res.ok) throw new QueryDeckError(res.error ?? "change failed", "CHANGE_PASSWORD_FAILED", 400);
-  logQuery(db, { actor_type: "human", actor_id: HUMAN_ACTOR.id, workspace_id: null, operation: "change_password", policy_decision: "n/a", status: "success", summary: "password changed; other sessions revoked" });
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: null,
+    operation: "change_password",
+    policy_decision: "n/a",
+    status: "success",
+    summary: "password changed; other sessions revoked",
+  });
   return c.json({ ok: true, mustChange: false });
 }
 

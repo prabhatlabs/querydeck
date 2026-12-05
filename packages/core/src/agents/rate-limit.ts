@@ -14,6 +14,20 @@ export function checkRateLimit(actorId: string, perMinute = 120): boolean {
 }
 
 /** Audit log for refusals that happen OUTSIDE an operation context (e.g. bad MCP token). */
-export function logBlocked(db: Db, agentId: string, workspaceId: string | null, operation: string, reason: string): void {
-  logQuery(db, { actor_type: "agent", actor_id: agentId, workspace_id: workspaceId, operation, policy_decision: "blocked", status: "blocked", summary: reason });
+export function logBlocked(
+  db: Db,
+  agentId: string,
+  workspaceId: string | null,
+  operation: string,
+  reason: string,
+): void {
+  logQuery(db, {
+    actor_type: "agent",
+    actor_id: agentId,
+    workspace_id: workspaceId,
+    operation,
+    policy_decision: "blocked",
+    status: "blocked",
+    summary: reason,
+  });
 }

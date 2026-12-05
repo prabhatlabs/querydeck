@@ -1,17 +1,17 @@
 export type ExportFormat = "csv" | "json";
 
 export type SqlWriteOp = "insert" | "update" | "delete";
-export interface SchemaRow { schema_name: string }
-export interface TableRow { table_schema: string; table_name: string; table_type: string }
+export interface SchemaRow {
+  schema_name: string;
+}
+export interface TableRow {
+  table_schema: string;
+  table_name: string;
+  table_type: string;
+}
 
 export type FilterOperator =
-  | "contains"
-  | "equals"
-  | "not_equals"
-  | "starts_with"
-  | "ends_with"
-  | "is_null"
-  | "is_not_null";
+  "contains" | "equals" | "not_equals" | "starts_with" | "ends_with" | "is_null" | "is_not_null";
 
 /** One row in the table data viewer's filter builder. Rows combine with AND. */
 export interface TableFilter {

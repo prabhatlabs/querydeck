@@ -35,10 +35,18 @@ function agentContext(db: Db, actor: Actor, workspaceId: string) {
     throw QueryDeckError.blocked("agent not found or revoked", "AGENT_REVOKED", 401);
   }
   if (!agent.workspaceIds.includes(workspaceId)) {
-    throw QueryDeckError.blocked(`agent ${actor.id} is not bound to workspace ${workspaceId}`, "WORKSPACE_NOT_BOUND", 403);
+    throw QueryDeckError.blocked(
+      `agent ${actor.id} is not bound to workspace ${workspaceId}`,
+      "WORKSPACE_NOT_BOUND",
+      403,
+    );
   }
   if (!checkRateLimit(actor.id, LIMITS.RATE_LIMIT_PER_MIN)) {
-    throw QueryDeckError.blocked(`rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`, "RATE_LIMITED", 429);
+    throw QueryDeckError.blocked(
+      `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+      "RATE_LIMITED",
+      429,
+    );
   }
   return agent;
 }

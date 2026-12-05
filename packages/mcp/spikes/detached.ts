@@ -12,5 +12,7 @@ writeFileSync(STATE, JSON.stringify({ pid: child.pid }), { mode: 0o600 });
 console.log(`spawned detached pid=${child.pid}`);
 console.log(`state file exists=${existsSync(STATE)}`);
 console.log("PASS  detached spawn works (Linux; Windows/macOS need Phase 5 tests)");
-try { unlinkSync(STATE); } catch {}
+try {
+  unlinkSync(STATE);
+} catch {}
 process.kill(child.pid!, "SIGTERM");

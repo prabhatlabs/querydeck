@@ -15,17 +15,29 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@querydeck/ui/components/ui/sidebar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@querydeck/ui/components/ui/dropdown-menu";
 import { Database, LayoutDashboard, Users, ScrollText, Plus, ChevronsUpDown, Settings } from "lucide-react";
 import { EngineBadge } from "../../components/EngineBadge";
 
 function WorkspaceSwitcher() {
-  const { items, status, fetch } = useWorkspacesStore(useShallow((s) => ({ items: s.items, status: s.status, fetch: s.fetch })));
+  const { items, status, fetch } = useWorkspacesStore(
+    useShallow((s) => ({ items: s.items, status: s.status, fetch: s.fetch })),
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const open = useDialogStore((s) => s.open);
 
-  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
+  useEffect(() => {
+    if (status === "idle") fetch();
+  }, [status, fetch]);
 
   // current workspace from URL
   const match = location.pathname.match(/\/workspaces\/([^/]+)/);
@@ -44,14 +56,18 @@ function WorkspaceSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg">
-        <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center">
-          <Database className="size-4" />
-        </div>
-        <div className="grid flex-1 text-left text-sm leading-tight">
-          <span className="truncate font-semibold">{current?.name ?? "Select workspace"}</span>
-          {current ? <EngineBadge engine={current.engine} /> : <span className="truncate text-xs text-muted-foreground">No workspace selected</span>}
-        </div>
-        <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
+          <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center">
+            <Database className="size-4" />
+          </div>
+          <div className="grid flex-1 text-left text-sm leading-tight">
+            <span className="truncate font-semibold">{current?.name ?? "Select workspace"}</span>
+            {current ? (
+              <EngineBadge engine={current.engine} />
+            ) : (
+              <span className="truncate text-xs text-muted-foreground">No workspace selected</span>
+            )}
+          </div>
+          <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end">
@@ -107,17 +123,20 @@ export function AppSidebar() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton render={<Link to="/" />}>
-                  <LayoutDashboard className="size-4" /><span>Workspaces</span>
+                  <LayoutDashboard className="size-4" />
+                  <span>Workspaces</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton render={<Link to="/agents" />}>
-                  <Users className="size-4" /><span>Agents</span>
+                  <Users className="size-4" />
+                  <span>Agents</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton render={<Link to="/log" />}>
-                  <ScrollText className="size-4" /><span>Query Log</span>
+                  <ScrollText className="size-4" />
+                  <span>Query Log</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -128,7 +147,8 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton render={<Link to="/settings" />}>
-              <Settings className="size-4" /><span>Settings</span>
+              <Settings className="size-4" />
+              <span>Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

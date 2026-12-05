@@ -25,11 +25,13 @@ function HomeLink() {
       </span>
       <span className="hidden sm:inline font-bold pr-1">Deck</span>
     </Link>
-  )
+  );
 }
 
 function WorkspaceSelector() {
-  const { items, status, fetch } = useWorkspacesStore(useShallow((s) => ({ items: s.items, status: s.status, fetch: s.fetch })));
+  const { items, status, fetch } = useWorkspacesStore(
+    useShallow((s) => ({ items: s.items, status: s.status, fetch: s.fetch })),
+  );
   const open = useDialogStore((s) => s.open);
   const navigate = useNavigate();
   const location = useLocation();

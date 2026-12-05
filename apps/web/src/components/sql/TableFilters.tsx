@@ -3,9 +3,21 @@ import { ChevronDown, ChevronUp, Columns3, GripVertical, LayoutGrid, List, Refre
 import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
 import { FilterBuilder, LimitSelect, SortMenu, type FilterBuilderRow, type SortOption } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@querydeck/ui/components/ui/pagination";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@querydeck/ui/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilterUtils";
 
@@ -34,16 +46,38 @@ interface TableFiltersProps {
 }
 
 export default function TableFilters({
-  cols, filters, onAddFilter, onRemoveFilter, onUpdateFilter, onClearFilters,
-  mode, setMode, pageSize, setLimit, currPage, pageCount, goPage, onRefresh,
-  p, columnOrder, hiddenCols, onToggleColumn, onReorderColumn, onSort, onClearSort,
+  cols,
+  filters,
+  onAddFilter,
+  onRemoveFilter,
+  onUpdateFilter,
+  onClearFilters,
+  mode,
+  setMode,
+  pageSize,
+  setLimit,
+  currPage,
+  pageCount,
+  goPage,
+  onRefresh,
+  p,
+  columnOrder,
+  hiddenCols,
+  onToggleColumn,
+  onReorderColumn,
+  onSort,
+  onClearSort,
 }: TableFiltersProps) {
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const draggingRef = useRef(false);
 
-  const filterRows: FilterBuilderRow[] = filters.map((f) => ({ field: f.column, operator: f.operator, value: f.value ?? "" }));
+  const filterRows: FilterBuilderRow[] = filters.map((f) => ({
+    field: f.column,
+    operator: f.operator,
+    value: f.value ?? "",
+  }));
   const sortOptions: SortOption[] = [
     { id: "clear", label: "Clear sort", active: !p.sortBy, onClick: onClearSort },
     ...cols.map((col) => ({
@@ -51,7 +85,8 @@ export default function TableFilters({
       label: (
         <span className="flex items-center justify-between gap-2">
           {col}
-          {p.sortBy === col && (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />)}
+          {p.sortBy === col &&
+            (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />)}
         </span>
       ),
       active: p.sortBy === col,
@@ -64,8 +99,12 @@ export default function TableFilters({
       <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 min-w-0">
         <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)} className="w-fit">
           <TabsList>
-            <TabsTrigger value="grid" aria-label="Grid view" className="px-2"><LayoutGrid className="size-4" /></TabsTrigger>
-            <TabsTrigger value="list" aria-label="List view" className="px-2"><List className="size-4" /></TabsTrigger>
+            <TabsTrigger value="grid" aria-label="Grid view" className="px-2">
+              <LayoutGrid className="size-4" />
+            </TabsTrigger>
+            <TabsTrigger value="list" aria-label="List view" className="px-2">
+              <List className="size-4" />
+            </TabsTrigger>
           </TabsList>
         </Tabs>
         <FilterBuilder
@@ -80,11 +119,13 @@ export default function TableFilters({
           operatorWidth="w-36"
           onAdd={onAddFilter}
           onRemove={onRemoveFilter}
-          onUpdate={(index, patch) => onUpdateFilter(index, {
-            ...(patch.field !== undefined ? { column: patch.field } : {}),
-            ...(patch.operator !== undefined ? { operator: patch.operator as FilterOperator } : {}),
-            ...(patch.value !== undefined ? { value: patch.value } : {}),
-          })}
+          onUpdate={(index, patch) =>
+            onUpdateFilter(index, {
+              ...(patch.field !== undefined ? { column: patch.field } : {}),
+              ...(patch.operator !== undefined ? { operator: patch.operator as FilterOperator } : {}),
+              ...(patch.value !== undefined ? { value: patch.value } : {}),
+            })
+          }
           onClear={onClearFilters}
         />
 
@@ -106,7 +147,9 @@ export default function TableFilters({
           <DropdownMenuContent
             align="start"
             className="w-64 bg-popover before:backdrop-blur-none"
-            onInteractOutside={(e) => { if (draggingRef.current) e.preventDefault(); }}
+            onInteractOutside={(e) => {
+              if (draggingRef.current) e.preventDefault();
+            }}
           >
             <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
               Visible columns <span className="font-normal opacity-70">— drag to reorder</span>
@@ -131,13 +174,20 @@ export default function TableFilters({
                     document.removeEventListener("pointerdown", release, true);
                     document.removeEventListener("keydown", onKey, true);
                   };
-                  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") release(); };
+                  const onKey = (e: KeyboardEvent) => {
+                    if (e.key === "Escape") release();
+                  };
                   document.addEventListener("pointerdown", release, true);
                   document.addEventListener("keydown", onKey, true);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); onReorderColumn(idx, idx - 1); }
-                  else if (e.key === "ArrowDown" && idx < columnOrder.length - 1) { e.preventDefault(); onReorderColumn(idx, idx + 1); }
+                  if (e.key === "ArrowUp" && idx > 0) {
+                    e.preventDefault();
+                    onReorderColumn(idx, idx - 1);
+                  } else if (e.key === "ArrowDown" && idx < columnOrder.length - 1) {
+                    e.preventDefault();
+                    onReorderColumn(idx, idx + 1);
+                  }
                 }}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -168,19 +218,41 @@ export default function TableFilters({
           <Pagination className="mx-0 w-auto justify-end">
             <PaginationContent>
               <PaginationItem>
-                <PaginationPrevious size={"sm"} href="#" text="Prev" aria-disabled={currPage <= 1} className={currPage <= 1 ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => { e.preventDefault(); if (currPage > 1) goPage(currPage - 1); }} />
+                <PaginationPrevious
+                  size={"sm"}
+                  href="#"
+                  text="Prev"
+                  aria-disabled={currPage <= 1}
+                  className={currPage <= 1 ? "pointer-events-none opacity-50" : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (currPage > 1) goPage(currPage - 1);
+                  }}
+                />
               </PaginationItem>
               <PaginationItem>
-                <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>Page {currPage} / {pageCount}</PaginationLink>
+                <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>
+                  Page {currPage} / {pageCount}
+                </PaginationLink>
               </PaginationItem>
               <PaginationItem>
-                <PaginationNext size={"sm"} href="#" text="Next" aria-disabled={currPage >= pageCount} className={currPage >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => { e.preventDefault(); if (currPage < pageCount) goPage(currPage + 1); }} />
+                <PaginationNext
+                  size={"sm"}
+                  href="#"
+                  text="Next"
+                  aria-disabled={currPage >= pageCount}
+                  className={currPage >= pageCount ? "pointer-events-none opacity-50" : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (currPage < pageCount) goPage(currPage + 1);
+                  }}
+                />
               </PaginationItem>
             </PaginationContent>
           </Pagination>
-          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={onRefresh}><RefreshCw className="size-4" /></Button>
+          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={onRefresh}>
+            <RefreshCw className="size-4" />
+          </Button>
         </div>
       </div>
     </>

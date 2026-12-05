@@ -12,7 +12,11 @@ export function getClientForWorkspace(workspaceId: string, connectionUri: string
   return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}`, () => createMongoClient(connectionUri, { ssl }));
 }
 
-export async function pingMongoConnection(workspaceId: string, connectionUri: string, ssl?: SslMode): Promise<{ ok: boolean; error?: string }> {
+export async function pingMongoConnection(
+  workspaceId: string,
+  connectionUri: string,
+  ssl?: SslMode,
+): Promise<{ ok: boolean; error?: string }> {
   const client = getClientForWorkspace(workspaceId, connectionUri, ssl);
   try {
     await client.db("admin").command({ ping: 1 });

@@ -2,8 +2,16 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 import { setAtPath } from "../lib/valueUtils";
 import type {
-  AsyncStatus, DatabaseRow, CollectionRow, DescribeCollection,
-  FindResponse, AggregateResponse, CountResponse, WriteResult, MongoWriteOp, MongoSortDir,
+  AsyncStatus,
+  DatabaseRow,
+  CollectionRow,
+  DescribeCollection,
+  FindResponse,
+  AggregateResponse,
+  CountResponse,
+  WriteResult,
+  MongoWriteOp,
+  MongoSortDir,
 } from "@querydeck/types";
 
 // Per-operation state so concurrent ops never clobber one shared status.
@@ -35,7 +43,13 @@ export type MongoBrowserState = {
   setFindParam: (patch: Partial<FindParams>) => void;
   patchDocument: (index: number, path: string, value: unknown) => void;
   abortFind: () => void;
-  write: (w: string, op: MongoWriteOp, db: string, collection: string, body: { filter?: Record<string, unknown>; document?: unknown; update?: unknown }) => Promise<WriteResult>;
+  write: (
+    w: string,
+    op: MongoWriteOp,
+    db: string,
+    collection: string,
+    body: { filter?: Record<string, unknown>; document?: unknown; update?: unknown },
+  ) => Promise<WriteResult>;
   clear: () => void;
 };
 
@@ -69,7 +83,10 @@ function abortInFlightFind() {
 }
 
 /** Parse a JSON object param, surfacing errors instead of silently falling back. */
-function parseObjectParam(text: string, label: string): { ok: true; value: Record<string, unknown> | undefined } | { ok: false; error: string } {
+function parseObjectParam(
+  text: string,
+  label: string,
+): { ok: true; value: Record<string, unknown> | undefined } | { ok: false; error: string } {
   if (!text.trim()) return { ok: true, value: undefined };
   try {
     const value: unknown = JSON.parse(text);
@@ -119,7 +136,12 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
       set({ collectionsByDb: { ...get().collectionsByDb, [db]: { status: "success", error: null, items } } });
     } catch (err) {
       if (get().workspaceId !== w) return;
-      set({ collectionsByDb: { ...get().collectionsByDb, [db]: { status: "error", error: errorMessage(err, "Failed to fetch collections"), items: [] } } });
+      set({
+        collectionsByDb: {
+          ...get().collectionsByDb,
+          [db]: { status: "error", error: errorMessage(err, "Failed to fetch collections"), items: [] },
+        },
+      });
     }
   },
 
@@ -169,12 +191,19 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
     findAbort = ctrl;
     set({ currentDb: db, currentCollection: collection, find: { status: "loading", error: null, result: null } });
     try {
-      const result = await api.mongoFind({
-        workspace: w, db, collection,
-        filter: filter.value ?? {}, projection: projection.value,
-        sort: sort.value as Record<string, MongoSortDir> | undefined,
-        limit: p.limit, skip: p.skip,
-      }, ctrl.signal);
+      const result = await api.mongoFind(
+        {
+          workspace: w,
+          db,
+          collection,
+          filter: filter.value ?? {},
+          projection: projection.value,
+          sort: sort.value as Record<string, MongoSortDir> | undefined,
+          limit: p.limit,
+          skip: p.skip,
+        },
+        ctrl.signal,
+      );
       if (seq !== findSeq) return; // stale response — a newer request owns the view
       set({ find: { status: "success", error: null, result } });
     } catch (err) {

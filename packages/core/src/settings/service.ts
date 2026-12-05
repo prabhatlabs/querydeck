@@ -21,9 +21,7 @@ function isEffect(value: unknown): value is BgEffect {
 }
 
 export function getUiPreferences(db: Db): UiPreferences {
-  const row = db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(UI_KEY) as
-    | { value: string }
-    | undefined;
+  const row = db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(UI_KEY) as { value: string } | undefined;
   if (!row) return DEFAULT_UI_PREFERENCES;
   try {
     const parsed = JSON.parse(row.value) as Partial<UiPreferences>;

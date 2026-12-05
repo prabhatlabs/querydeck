@@ -3,8 +3,31 @@
 // shared schemas from @querydeck/types/zod (no inline re-declarations).
 import type { Context } from "hono";
 import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine } from "@querydeck/core";
-import { listDatabases, listCollections, describeCollection, findDocs, countDocs, aggregateDocs, writeDocs, exportDocs, generateMongoReadOnlyUser, generateMongoWriteUser, describeSchemaGraph } from "@querydeck/mongo";
-import { MongoFindSchema, MongoCountSchema, MongoAggregateSchema, MongoWriteSchema, MongoExportQuerySchema, WorkspaceQuerySchema, MongoDbQuerySchema, MongoCollectionQuerySchema, RoleScriptQuerySchema, MongoSchemaGraphQuerySchema } from "@querydeck/types/zod";
+import {
+  listDatabases,
+  listCollections,
+  describeCollection,
+  findDocs,
+  countDocs,
+  aggregateDocs,
+  writeDocs,
+  exportDocs,
+  generateMongoReadOnlyUser,
+  generateMongoWriteUser,
+  describeSchemaGraph,
+} from "@querydeck/mongo";
+import {
+  MongoFindSchema,
+  MongoCountSchema,
+  MongoAggregateSchema,
+  MongoWriteSchema,
+  MongoExportQuerySchema,
+  WorkspaceQuerySchema,
+  MongoDbQuerySchema,
+  MongoCollectionQuerySchema,
+  RoleScriptQuerySchema,
+  MongoSchemaGraphQuerySchema,
+} from "@querydeck/types/zod";
 import { parseBody, parseQuery } from "../http.js";
 
 const db = openDb();
@@ -63,8 +86,7 @@ export async function roleScriptHandler(c: Context) {
   const q = parseQuery(c, RoleScriptQuerySchema);
   const { uri } = resolveWorkspaceForEngine(db, q.workspace, "mongodb");
   const dbName = parseConnectionUri(uri).database || "admin";
-  const script = q.mode === "write"
-    ? generateMongoWriteUser(q.role, dbName)
-    : generateMongoReadOnlyUser(q.role, dbName);
+  const script =
+    q.mode === "write" ? generateMongoWriteUser(q.role, dbName) : generateMongoReadOnlyUser(q.role, dbName);
   return c.json({ script });
 }

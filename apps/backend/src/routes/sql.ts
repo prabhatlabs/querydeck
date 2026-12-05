@@ -1,5 +1,17 @@
 import { Hono } from "hono";
-import { listSchemasHandler, listTablesHandler, describeTableHandler, readDataHandler, runQueryHandler, exportDataHandler, roleScriptHandler, sqlWriteHandler, addColumnHandler, renameColumnHandler, schemaGraphHandler } from "../controllers/sql.controller.js";
+import {
+  listSchemasHandler,
+  listTablesHandler,
+  describeTableHandler,
+  readDataHandler,
+  runQueryHandler,
+  exportDataHandler,
+  roleScriptHandler,
+  sqlWriteHandler,
+  addColumnHandler,
+  renameColumnHandler,
+  schemaGraphHandler,
+} from "../controllers/sql.controller.js";
 
 export const sqlRoute = new Hono();
 

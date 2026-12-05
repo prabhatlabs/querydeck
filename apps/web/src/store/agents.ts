@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AsyncStatus, AgentPublic, CreateAgentResponse, EffectivePermissions, AgentPolicy } from "@querydeck/types";
+import type {
+  AsyncStatus,
+  AgentPublic,
+  CreateAgentResponse,
+  EffectivePermissions,
+  AgentPolicy,
+} from "@querydeck/types";
 
 type AgentPolicies = { workspaceId: string; policy: AgentPolicy | null }[];
 
@@ -97,8 +103,15 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
 
   setSelected: (id) => set({ selected: id }),
 
-  clear: () => set({
-    items: [], status: "idle", error: null, selected: null,
-    permissions: {}, policies: {}, loadingPermissions: {}, loadingPolicies: {},
-  }),
+  clear: () =>
+    set({
+      items: [],
+      status: "idle",
+      error: null,
+      selected: null,
+      permissions: {},
+      policies: {},
+      loadingPermissions: {},
+      loadingPolicies: {},
+    }),
 }));

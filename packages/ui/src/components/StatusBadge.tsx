@@ -12,5 +12,9 @@ export function StatusBadge({ status }: { status: RecordStatus | string }) {
 }
 
 export function PolicyBadge({ decision }: { decision: string }) {
-  return <Badge variant={decision === "allowed" ? "default" : decision === "blocked" ? "destructive" : "secondary"}>{decision}</Badge>;
+  return (
+    <Badge variant={decision === "allowed" ? "default" : decision === "blocked" ? "destructive" : "secondary"}>
+      {decision}
+    </Badge>
+  );
 }

@@ -24,7 +24,7 @@ Within a scope, the operation flag decides. Unknown operations are denied. This 
 
 ## Restricted DB roles (defense in depth)
 
-**PostgreSQL** — run once with your *admin* credentials (generators in `packages/sql/src/roles.ts`):
+**PostgreSQL** — run once with your _admin_ credentials (generators in `packages/sql/src/roles.ts`):
 
 ```sql
 -- Read-only agent role (example):
@@ -39,7 +39,11 @@ Then point the workspace URI at the restricted user, so even a policy bug can't 
 **MongoDB** (`packages/mongo/src/roles.ts`):
 
 ```js
-db.getSiblingDB("app").createUser({ user: "querydeck_agent_ro", pwd: "CHANGE_ME", roles: [{ role: "read", db: "app" }] });
+db.getSiblingDB("app").createUser({
+  user: "querydeck_agent_ro",
+  pwd: "CHANGE_ME",
+  roles: [{ role: "read", db: "app" }],
+});
 ```
 
 ## Limits of the model (read these)

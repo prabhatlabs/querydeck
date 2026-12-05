@@ -15,5 +15,7 @@ export function verifyPassword(password: string, stored: string): boolean {
     const expected = Buffer.from(hashB64, "base64");
     const actual = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
     return timingSafeEqual(actual, expected);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }

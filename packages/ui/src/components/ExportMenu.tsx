@@ -12,8 +12,16 @@ export function ExportMenu({ csvUrl, jsonUrl }: { csvUrl: string; jsonUrl: strin
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem asChild><a href={csvUrl} download>As CSV</a></DropdownMenuItem>
-        <DropdownMenuItem asChild><a href={jsonUrl} download>As JSON</a></DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={csvUrl} download>
+            As CSV
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={jsonUrl} download>
+            As JSON
+          </a>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

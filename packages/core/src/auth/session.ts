@@ -13,13 +13,18 @@ export function createSession(db: Db): { token: string; expiresAt: string } {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_TTL_MS);
   db.prepare(`DELETE FROM auth_sessions WHERE expires_at < ?`).run(new Date().toISOString());
-  db.prepare(`INSERT INTO auth_sessions (token_hash, expires_at) VALUES (?, ?)`).run(hashSessionToken(token), expires.toISOString());
+  db.prepare(`INSERT INTO auth_sessions (token_hash, expires_at) VALUES (?, ?)`).run(
+    hashSessionToken(token),
+    expires.toISOString(),
+  );
   return { token, expiresAt: expires.toISOString() };
 }
 
 export function validateSession(db: Db, token: string | null | undefined): boolean {
   if (!token) return false;
-  const row = db.prepare(`SELECT expires_at FROM auth_sessions WHERE token_hash = ?`).get(hashSessionToken(token)) as any;
+  const row = db
+    .prepare(`SELECT expires_at FROM auth_sessions WHERE token_hash = ?`)
+    .get(hashSessionToken(token)) as any;
   if (!row) return false;
   if (new Date(row.expires_at).getTime() < Date.now()) {
     db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).run(hashSessionToken(token));

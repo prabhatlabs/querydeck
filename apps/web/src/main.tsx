@@ -9,13 +9,21 @@ import "./index.css";
 
 function AuthBootstrap() {
   const loadUser = useAuthStore((s) => s.loadUser);
-  useEffect(() => { loadUser(); }, [loadUser]);
+  useEffect(() => {
+    loadUser();
+  }, [loadUser]);
   return null;
 }
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="dark" storageKey="querydeck-ui-theme" enableSystem disableTransitionOnChange>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="dark"
+      storageKey="querydeck-ui-theme"
+      enableSystem
+      disableTransitionOnChange
+    >
       <ThemeSettingsProvider>
         <AuthBootstrap />
         <RouterProvider router={router} />

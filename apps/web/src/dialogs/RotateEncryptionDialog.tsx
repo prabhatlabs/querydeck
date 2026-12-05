@@ -15,14 +15,17 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
-    setPending(true); setError(null);
+    setPending(true);
+    setError(null);
     try {
       const r = await api.rotateEncryption(next);
       close(id);
       toast.success(`Re-encrypted ${r.reencrypted} workspace(s)`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to rotate encryption key");
+    } finally {
+      setPending(false);
     }
-    catch (e) { setError(e instanceof Error ? e.message : "Failed to rotate encryption key"); }
-    finally { setPending(false); }
   };
   const mismatch = confirm && next !== confirm;
   const canSubmit = next.length >= 8 && !mismatch && !pending;
@@ -48,8 +51,12 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
         {error && <StateMessage variant="error" boxed={false} title={error} />}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(id)}>Cancel</Button>
-        <Button disabled={!canSubmit} onClick={submit}>Save</Button>
+        <Button variant="outline" onClick={() => close(id)}>
+          Cancel
+        </Button>
+        <Button disabled={!canSubmit} onClick={submit}>
+          Save
+        </Button>
       </DialogFooter>
     </>
   );

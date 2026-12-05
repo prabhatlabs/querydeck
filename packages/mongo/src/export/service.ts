@@ -27,19 +27,27 @@ export async function exportDocs(
 ): Promise<ExportPayload> {
   const { db: dbName, collection, format } = opts;
   const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-  return withQueryLog(db, { actor, workspaceId, operation: `mongo:export ${dbName}.${collection} ${format}` }, async () => {
-    const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
-    const client = getClientForWorkspace(workspaceId, uri, ssl);
-    const col = client.db(dbName).collection(collection);
-    const docs = serialize(await col.find({}).limit(limits.maxRows).maxTimeMS(limits.timeoutMs).toArray()) as Record<string, unknown>[];
-    const total = await col.countDocuments({}, { maxTimeMS: limits.timeoutMs });
-    const truncated = total > docs.length;
-    const body = format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docColumns(docs), docs);
-    return {
-      body,
-      contentType: format === "json" ? "application/json" : "text/csv",
-      filename: safeFilename(collection, format),
-      truncated,
-    };
-  }, (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`);
+  return withQueryLog(
+    db,
+    { actor, workspaceId, operation: `mongo:export ${dbName}.${collection} ${format}` },
+    async () => {
+      const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const col = client.db(dbName).collection(collection);
+      const docs = serialize(await col.find({}).limit(limits.maxRows).maxTimeMS(limits.timeoutMs).toArray()) as Record<
+        string,
+        unknown
+      >[];
+      const total = await col.countDocuments({}, { maxTimeMS: limits.timeoutMs });
+      const truncated = total > docs.length;
+      const body = format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docColumns(docs), docs);
+      return {
+        body,
+        contentType: format === "json" ? "application/json" : "text/csv",
+        filename: safeFilename(collection, format),
+        truncated,
+      };
+    },
+    (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`,
+  );
 }

@@ -1,5 +1,13 @@
 import { Hono } from "hono";
-import { listAgentsHandler, createAgentHandler, revokeAgentHandler, setBindingHandler, getPermissionsHandler, listPoliciesHandler, setPolicyHandler } from "../controllers/agents.controller.js";
+import {
+  listAgentsHandler,
+  createAgentHandler,
+  revokeAgentHandler,
+  setBindingHandler,
+  getPermissionsHandler,
+  listPoliciesHandler,
+  setPolicyHandler,
+} from "../controllers/agents.controller.js";
 
 export const agentsRoute = new Hono();
 

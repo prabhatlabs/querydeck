@@ -4,7 +4,12 @@ import { useShallow } from "zustand/react/shallow";
 import { DataDetailSplit, StateMessage } from "@querydeck/ui";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
-import { DETAIL_MAX_WIDTH, DETAIL_MIN_WIDTH, detailSnapSizes, useWorkspaceLayoutStore } from "../../store/workspaceLayout";
+import {
+  DETAIL_MAX_WIDTH,
+  DETAIL_MIN_WIDTH,
+  detailSnapSizes,
+  useWorkspaceLayoutStore,
+} from "../../store/workspaceLayout";
 import DocumentCards from "./DocumentCard";
 import DocumentDetailPanel, { type MongoDocumentUpdate } from "./DocumentDetailPanel";
 
@@ -34,19 +39,49 @@ interface DocumentDataBodyProps {
 }
 
 export default function DocumentDataBody({
-  find, count, describe, docs, mode, selected, detailIndex, detailDoc, hasFilter,
-  expandButton, onToggle, onToggleAll, onUpdateField, onHover, onHoverEnd, onCloseDetail, onSaveDetail,
+  find,
+  count,
+  describe,
+  docs,
+  mode,
+  selected,
+  detailIndex,
+  detailDoc,
+  hasFilter,
+  expandButton,
+  onToggle,
+  onToggleAll,
+  onUpdateField,
+  onHover,
+  onHoverEnd,
+  onCloseDetail,
+  onSaveDetail,
 }: DocumentDataBodyProps) {
-  const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })));
+  const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(
+    useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })),
+  );
   const allSelected = docs.length > 0 && docs.every((_, i) => selected.has(i));
 
   return (
     <>
       {find.status === "error" && <StateMessage variant="error" title={find.error} className="mt-4" />}
-      {count.status === "error" && <StateMessage variant="error" boxed={false} title={`Count failed: ${count.error}`} className="mt-2 text-xs" />}
-      {describe.status === "error" && <StateMessage variant="error" boxed={false} title={`Describe failed: ${describe.error}`} className="mt-2 text-xs" />}
+      {count.status === "error" && (
+        <StateMessage variant="error" boxed={false} title={`Count failed: ${count.error}`} className="mt-2 text-xs" />
+      )}
+      {describe.status === "error" && (
+        <StateMessage
+          variant="error"
+          boxed={false}
+          title={`Describe failed: ${describe.error}`}
+          className="mt-2 text-xs"
+        />
+      )}
       <div className="mt-2 flex shrink-0 items-center gap-2">
-        <Checkbox checked={allSelected} onCheckedChange={(c) => onToggleAll(c === true)} aria-label="Select all documents" />
+        <Checkbox
+          checked={allSelected}
+          onCheckedChange={(c) => onToggleAll(c === true)}
+          aria-label="Select all documents"
+        />
         <span className="text-xs text-muted-foreground">Select all</span>
       </div>
       <DataDetailSplit
@@ -59,8 +94,9 @@ export default function DocumentDataBody({
                 <Skeleton className="h-24 w-full" />
                 <Skeleton className="h-24 w-full" />
               </div>
-            ) : find.status !== "error" && (
-              docs.length === 0 ? (
+            ) : (
+              find.status !== "error" &&
+              (docs.length === 0 ? (
                 <StateMessage variant="empty" bordered title={hasFilter ? "No documents match." : "No documents."} />
               ) : mode === "grid" ? (
                 <DocumentCards
@@ -75,23 +111,28 @@ export default function DocumentDataBody({
               ) : (
                 <div className="space-y-2">
                   {docs.map((d, i) => (
-                    <div key={i} className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => onHover(i, e.currentTarget)} onMouseLeave={onHoverEnd}>
-                      <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={(c) => onToggle(i, c === true)} />
-                      <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>
+                    <div
+                      key={i}
+                      className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`}
+                      onMouseEnter={(e) => onHover(i, e.currentTarget)}
+                      onMouseLeave={onHoverEnd}
+                    >
+                      <Checkbox
+                        className="mt-3"
+                        checked={selected.has(i)}
+                        onCheckedChange={(c) => onToggle(i, c === true)}
+                      />
+                      <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
+                        {JSON.stringify(d, null, 2)}
+                      </pre>
                     </div>
                   ))}
                 </div>
-              )
+              ))
             )}
           </div>
         }
-        detail={
-          <DocumentDetailPanel
-            doc={detailDoc}
-            onClose={onCloseDetail}
-            onSave={onSaveDetail}
-          />
-        }
+        detail={<DocumentDetailPanel doc={detailDoc} onClose={onCloseDetail} onSave={onSaveDetail} />}
         detailSize={detailWidth}
         detailMinSize={DETAIL_MIN_WIDTH}
         detailMaxSize={DETAIL_MAX_WIDTH}

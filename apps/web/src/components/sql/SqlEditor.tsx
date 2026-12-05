@@ -42,9 +42,10 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   );
   const rows = [...rawRows].sort((a, b) => {
     if (!sortCol) return 0;
-    const va = a[sortCol], vb = b[sortCol];
+    const va = a[sortCol],
+      vb = b[sortCol];
     let cmp = 0;
-    if (va === null || va === undefined) cmp = (vb === null || vb === undefined) ? 0 : -1;
+    if (va === null || va === undefined) cmp = vb === null || vb === undefined ? 0 : -1;
     else if (vb === null || vb === undefined) cmp = 1;
     else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
     else cmp = String(va).localeCompare(String(vb));
@@ -62,14 +63,17 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   };
 
   const toggleSort = (col: string) => {
-    if (sortCol !== col) { setSortCol(col); setSortDir("asc"); }
-    else if (sortDir === "asc") setSortDir("desc");
+    if (sortCol !== col) {
+      setSortCol(col);
+      setSortDir("asc");
+    } else if (sortDir === "asc") setSortDir("desc");
     else setSortCol(undefined);
   };
   const toggleRow = (i: number) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(i)) next.delete(i); else next.add(i);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
       return next;
     });
   };
@@ -86,7 +90,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     const fields: Record<string, string> = {};
     for (const c of cols) {
       const v = row[c];
-      fields[c] = v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+      fields[c] = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
     }
     setDetailFields(fields);
   }, [expandedIndex, rows, cols]);
@@ -103,15 +107,23 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
         minimap: { enabled: false },
       });
     })();
-    return () => { disposed = true; editorRef.current?.dispose(); editorRef.current = null; };
+    return () => {
+      disposed = true;
+      editorRef.current?.dispose();
+      editorRef.current = null;
+    };
     // Mount once; theme changes are applied via setTheme below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     let live = true;
-    import("monaco-editor").then((m) => { if (live) m.editor.setTheme(monacoTheme); });
-    return () => { live = false; };
+    import("monaco-editor").then((m) => {
+      if (live) m.editor.setTheme(monacoTheme);
+    });
+    return () => {
+      live = false;
+    };
   }, [monacoTheme]);
 
   const run = () => runQuery(workspaceId, editorRef.current?.getValue() ?? "", explain);
@@ -126,8 +138,16 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
           EXPLAIN
         </Button>
         <span className="text-xs text-muted-foreground">Cancel via 30s timeout.</span>
-        {queryResult?.writes && <Badge variant="destructive" className="ml-auto gap-1"><TriangleAlert className="size-3.5" /> Destructive statement — server-confirmed write</Badge>}
-        {explainResult?.analyze_executes && <Badge variant="destructive" className="ml-auto gap-1"><TriangleAlert className="size-3.5" /> EXPLAIN ANALYZE executes the query!</Badge>}
+        {queryResult?.writes && (
+          <Badge variant="destructive" className="ml-auto gap-1">
+            <TriangleAlert className="size-3.5" /> Destructive statement — server-confirmed write
+          </Badge>
+        )}
+        {explainResult?.analyze_executes && (
+          <Badge variant="destructive" className="ml-auto gap-1">
+            <TriangleAlert className="size-3.5" /> EXPLAIN ANALYZE executes the query!
+          </Badge>
+        )}
       </div>
 
       <div ref={mountRef} className="mt-3 h-75 overflow-hidden border" />
@@ -139,7 +159,9 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       {explainResult && (
         <div className="mt-4">
           {explainResult.warning && <p className="text-sm text-destructive">{explainResult.warning}</p>}
-          <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(explainResult.rows, null, 2)}</pre>
+          <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+            {JSON.stringify(explainResult.rows, null, 2)}
+          </pre>
         </div>
       )}
 
@@ -195,14 +217,18 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   containerClassName="mt-2 min-h-96"
                 />
               ) : (
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(queryResult.rows, null, 2)}</pre>
+                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                  {JSON.stringify(queryResult.rows, null, 2)}
+                </pre>
               )}
             </TabsContent>
             <TabsContent value="json">
               {queryResult.rows.length === 0 ? (
                 <StateMessage variant="empty" bordered title="No rows" />
               ) : (
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(queryResult.rows, null, 2)}</pre>
+                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                  {JSON.stringify(queryResult.rows, null, 2)}
+                </pre>
               )}
             </TabsContent>
           </Tabs>

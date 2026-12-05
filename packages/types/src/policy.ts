@@ -1,13 +1,23 @@
 export interface SqlPolicy {
   operations: { read: boolean; insert: boolean; update: boolean; delete: boolean; ddl: boolean };
   limits: { maxRows: number; maxBytes: number; timeoutMs: number };
-  scopes?: Array<{ scope: "workspace" | "schema" | "table"; schema?: string; table?: string; operations: SqlPolicy["operations"] }>;
+  scopes?: Array<{
+    scope: "workspace" | "schema" | "table";
+    schema?: string;
+    table?: string;
+    operations: SqlPolicy["operations"];
+  }>;
 }
 
 export interface MongoPolicy {
   operations: { find: boolean; aggregate: boolean; insert: boolean; update: boolean; delete: boolean };
   limits: { maxDocs: number; maxBytes: number; timeoutMs: number };
-  scopes?: Array<{ scope: "workspace" | "db" | "collection"; db?: string; collection?: string; operations: MongoPolicy["operations"] }>;
+  scopes?: Array<{
+    scope: "workspace" | "db" | "collection";
+    db?: string;
+    collection?: string;
+    operations: MongoPolicy["operations"];
+  }>;
 }
 
 export type AgentPolicy = SqlPolicy | MongoPolicy;

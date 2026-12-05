@@ -56,16 +56,28 @@ export default function MongoStructure({ dbName, collection, describe, status, e
         <div className="mt-2 divide-y border">
           {fields.length === 0 ? (
             <StateMessage variant="info" title="No fields found in sampled documents." className="px-3 py-2" />
-          ) : fields.map((field) => (
-            <div key={field.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
-              <span className="font-mono text-sm">{field.name}</span>
-              {field.types.map((type) => <Badge key={type} variant="outline" className="font-mono text-[10px]">{type}</Badge>)}
-              {field.count < describe.sample.length && (
-                <span className="text-xs text-muted-foreground">in {field.count}/{describe.sample.length} docs</span>
-              )}
-              {field.types.length > 1 && <Badge variant="secondary" className="text-[10px]">mixed</Badge>}
-            </div>
-          ))}
+          ) : (
+            fields.map((field) => (
+              <div key={field.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+                <span className="font-mono text-sm">{field.name}</span>
+                {field.types.map((type) => (
+                  <Badge key={type} variant="outline" className="font-mono text-[10px]">
+                    {type}
+                  </Badge>
+                ))}
+                {field.count < describe.sample.length && (
+                  <span className="text-xs text-muted-foreground">
+                    in {field.count}/{describe.sample.length} docs
+                  </span>
+                )}
+                {field.types.length > 1 && (
+                  <Badge variant="secondary" className="text-[10px]">
+                    mixed
+                  </Badge>
+                )}
+              </div>
+            ))
+          )}
         </div>
       </section>
 
@@ -74,13 +86,19 @@ export default function MongoStructure({ dbName, collection, describe, status, e
         <div className="mt-2 divide-y border">
           {describe.indexes.length === 0 ? (
             <StateMessage variant="info" title="No indexes." className="px-3 py-2" />
-          ) : describe.indexes.map((idx) => (
-            <div key={idx.name} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="font-mono text-sm">{idx.name}</span>
-              {idx.unique && <Badge variant="secondary" className="text-[10px]">UNIQUE</Badge>}
-              <span className="font-mono text-xs text-muted-foreground">{JSON.stringify(idx.key)}</span>
-            </div>
-          ))}
+          ) : (
+            describe.indexes.map((idx) => (
+              <div key={idx.name} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <span className="font-mono text-sm">{idx.name}</span>
+                {idx.unique && (
+                  <Badge variant="secondary" className="text-[10px]">
+                    UNIQUE
+                  </Badge>
+                )}
+                <span className="font-mono text-xs text-muted-foreground">{JSON.stringify(idx.key)}</span>
+              </div>
+            ))
+          )}
         </div>
       </section>
     </div>

@@ -8,10 +8,9 @@ export function filterJsonFor(filters: MongoFilterRow[]): string {
 }
 
 export function fieldNames(sample: Record<string, unknown>[], docs: Record<string, unknown>[]): string[] {
-  return [...new Set([
-    ...sample.flatMap((doc) => Object.keys(doc)),
-    ...docs.flatMap((doc) => Object.keys(doc)),
-  ])].sort((a, b) => a.localeCompare(b));
+  return [...new Set([...sample.flatMap((doc) => Object.keys(doc)), ...docs.flatMap((doc) => Object.keys(doc))])].sort(
+    (a, b) => a.localeCompare(b),
+  );
 }
 
 /** _id is always kept so inline edits and detail saves can target the document. */

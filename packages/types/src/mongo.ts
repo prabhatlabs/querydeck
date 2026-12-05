@@ -1,5 +1,10 @@
-export interface DatabaseRow { name: string; size_on_disk: number }
-export interface CollectionRow { name: string }
+export interface DatabaseRow {
+  name: string;
+  size_on_disk: number;
+}
+export interface CollectionRow {
+  name: string;
+}
 
 export interface DescribeCollection {
   namespace: string;

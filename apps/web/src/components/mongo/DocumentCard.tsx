@@ -27,10 +27,24 @@ function valueText(v: unknown): string {
 function coerce(text: string): unknown {
   const t = text.trim();
   if (t.toLowerCase() === "null") return null;
-  try { return JSON.parse(t); } catch { return t; }
+  try {
+    return JSON.parse(t);
+  } catch {
+    return t;
+  }
 }
 
-function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unknown; path: string; onUpdate?: (path: string, value: unknown) => void }) {
+function FieldNode({
+  name,
+  value,
+  path,
+  onUpdate,
+}: {
+  name?: string;
+  value: unknown;
+  path: string;
+  onUpdate?: (path: string, value: unknown) => void;
+}) {
   const isArray = Array.isArray(value);
   const expandable = isArray || (typeof value === "object" && value !== null);
   const [open, setOpen] = useState(false);
@@ -77,18 +91,30 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
             {name !== undefined && <span className={KEY}>{name}: </span>}
             {editing ? (
               <span className="inline-flex items-center gap-1">
-                <Input className="h-6 text-xs" value={editValue} autoFocus
+                <Input
+                  className="h-6 text-xs"
+                  value={editValue}
+                  autoFocus
                   onChange={(e) => setEditValue(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }} />
-                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={save}><Check className="size-3" /></Button>
-                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={() => setEditing(false)}><X className="size-3" /></Button>
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") save();
+                    if (e.key === "Escape") setEditing(false);
+                  }}
+                />
+                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={save}>
+                  <Check className="size-3" />
+                </Button>
+                <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={() => setEditing(false)}>
+                  <X className="size-3" />
+                </Button>
               </span>
             ) : (
               <span
                 className={`${expandable ? "text-muted-foreground" : valueClass(value)} ${leaf && onUpdate ? "cursor-pointer hover:underline" : ""}`}
                 onClick={() => {
                   if (leaf && onUpdate) {
-                    const text = value === null ? "null" : (typeof value === "object" ? JSON.stringify(value) : String(value));
+                    const text =
+                      value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value);
                     setOriginalText(text);
                     setEditValue(text);
                     setEditing(true);
@@ -113,11 +139,35 @@ function FieldNode({ name, value, path, onUpdate }: { name?: string; value: unkn
   );
 }
 
-export function DocumentCard({ doc, index, selected = false, highlighted = false, onSelect, onUpdateField, onHover, onHoverEnd }: { doc: Record<string, unknown>; index: number; selected?: boolean; highlighted?: boolean; onSelect?: (checked: boolean) => void; onUpdateField?: (path: string, value: unknown) => void; onHover?: (element: HTMLElement) => void; onHoverEnd?: () => void }) {
+export function DocumentCard({
+  doc,
+  index,
+  selected = false,
+  highlighted = false,
+  onSelect,
+  onUpdateField,
+  onHover,
+  onHoverEnd,
+}: {
+  doc: Record<string, unknown>;
+  index: number;
+  selected?: boolean;
+  highlighted?: boolean;
+  onSelect?: (checked: boolean) => void;
+  onUpdateField?: (path: string, value: unknown) => void;
+  onHover?: (element: HTMLElement) => void;
+  onHoverEnd?: () => void;
+}) {
   const [open, setOpen] = useState(true);
   return (
-    <div className={`border ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : "border-b-0"}`} onMouseEnter={(e) => onHover?.(e.currentTarget)} onMouseLeave={onHoverEnd}>
-      <div className={`flex items-center gap-2 border-b ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : ""} bg-muted/40 px-2 py-1`}>
+    <div
+      className={`border ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : "border-b-0"}`}
+      onMouseEnter={(e) => onHover?.(e.currentTarget)}
+      onMouseLeave={onHoverEnd}
+    >
+      <div
+        className={`flex items-center gap-2 border-b ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : ""} bg-muted/40 px-2 py-1`}
+      >
         {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
         <Button
           variant="ghost"
@@ -148,7 +198,23 @@ export function DocumentCard({ doc, index, selected = false, highlighted = false
   );
 }
 
-export default function DocumentCards({ docs, selected, highlightedIndex = null, onToggle, onUpdateField, onHover, onHoverEnd }: { docs: Record<string, unknown>[]; selected?: Set<number>; highlightedIndex?: number | null; onToggle?: (i: number, checked: boolean) => void; onUpdateField?: (index: number, path: string, value: unknown) => void; onHover?: (index: number, element: HTMLElement) => void; onHoverEnd?: () => void }) {
+export default function DocumentCards({
+  docs,
+  selected,
+  highlightedIndex = null,
+  onToggle,
+  onUpdateField,
+  onHover,
+  onHoverEnd,
+}: {
+  docs: Record<string, unknown>[];
+  selected?: Set<number>;
+  highlightedIndex?: number | null;
+  onToggle?: (i: number, checked: boolean) => void;
+  onUpdateField?: (index: number, path: string, value: unknown) => void;
+  onHover?: (index: number, element: HTMLElement) => void;
+  onHoverEnd?: () => void;
+}) {
   return (
     <div className="space-y-2">
       {docs.map((d, i) => (

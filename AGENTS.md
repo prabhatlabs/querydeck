@@ -8,92 +8,92 @@
 
 **MUST** follow a modular package architecture at all times.
 
-* `apps/*` = runnable applications only (e.g. `apps/backend`, `apps/web`).
-* `packages/*` = reusable libraries only (e.g. `packages/core`, `packages/sql`, `packages/mongo`, `packages/mcp`, `packages/types`, `packages/ui`).
-* Keep concerns separated:
-  * **UI** only in `apps/web` + `packages/ui`. Never put DB logic, SQL/Mongo queries, or policy enforcement in UI code.
-  * **API / services / policy** only in `apps/backend` + `packages/core`. Never put UI components in backend/core packages.
-  * **Engine-specific** logic (SQL vs Mongo) stays in `packages/sql` / `packages/mongo` respectively. Do not force a uniform abstraction where engines differ.
-  * **MCP** tools only in `packages/mcp`. Never duplicate MCP logic in UI or backend.
-* **NEVER** create a new top-level folder outside `apps/*` or `packages/*`, and **NEVER** move/rename existing top-level folders without asking.
-* **NEVER** put runnable app code (server entrypoints, Vite UI entry) inside `packages/*`.
+- `apps/*` = runnable applications only (e.g. `apps/backend`, `apps/web`).
+- `packages/*` = reusable libraries only (e.g. `packages/core`, `packages/sql`, `packages/mongo`, `packages/mcp`, `packages/types`, `packages/ui`).
+- Keep concerns separated:
+  - **UI** only in `apps/web` + `packages/ui`. Never put DB logic, SQL/Mongo queries, or policy enforcement in UI code.
+  - **API / services / policy** only in `apps/backend` + `packages/core`. Never put UI components in backend/core packages.
+  - **Engine-specific** logic (SQL vs Mongo) stays in `packages/sql` / `packages/mongo` respectively. Do not force a uniform abstraction where engines differ.
+  - **MCP** tools only in `packages/mcp`. Never duplicate MCP logic in UI or backend.
+- **NEVER** create a new top-level folder outside `apps/*` or `packages/*`, and **NEVER** move/rename existing top-level folders without asking.
+- **NEVER** put runnable app code (server entrypoints, Vite UI entry) inside `packages/*`.
 
 ## 2. Shared Packages / Workspaces — No Duplication
 
 **MUST** reuse before you write. **NEVER** duplicate code across apps or packages.
 
-* Before creating any utility, hook, type, service, or component, **search `packages/*` first** (especially `packages/core`, `packages/types`, `packages/ui`).
-* If logic is needed in 2+ places, it **MUST** live in a shared package:
-  * Shared types → `packages/types` (`@querydeck/types`)
-  * Shared core logic (connections, identity, logging, limits, policy) → `packages/core` (`@querydeck/core`)
-  * Shared UI primitives/components/hooks → `packages/ui` (`@querydeck/ui`)
-* **NEVER** copy-paste a file, function, or component into `apps/web` and `apps/backend` separately. Extract it to the correct shared package and import via the workspace dependency (`workspace:*`).
-* **NEVER** fork a shared component into a local one-off variant (e.g. `MyButton`) when `packages/ui` already has one.
+- Before creating any utility, hook, type, service, or component, **search `packages/*` first** (especially `packages/core`, `packages/types`, `packages/ui`).
+- If logic is needed in 2+ places, it **MUST** live in a shared package:
+  - Shared types → `packages/types` (`@querydeck/types`)
+  - Shared core logic (connections, identity, logging, limits, policy) → `packages/core` (`@querydeck/core`)
+  - Shared UI primitives/components/hooks → `packages/ui` (`@querydeck/ui`)
+- **NEVER** copy-paste a file, function, or component into `apps/web` and `apps/backend` separately. Extract it to the correct shared package and import via the workspace dependency (`workspace:*`).
+- **NEVER** fork a shared component into a local one-off variant (e.g. `MyButton`) when `packages/ui` already has one.
 
 ## 3. Follow Current Structure & Architecture
 
 **MUST** preserve the existing project structure, architecture, and conventions.
 
-* Long-term architecture boundaries (see `QueryDeck-Specification.md`):
-  * Human (UI) and Agent (MCP) paths MUST pass through the same services and same policy pipeline (**human/agent parity**).
-  * SQL and MongoDB remain separate slices (separate endpoints/tools/schemas). Only core concerns are shared.
-  * Access is **safe by default** — denied unless explicitly allowed, enforced server-side.
-* Keep existing naming, folder layout, import style, and `package.json` script conventions (e.g. `bun run --filter <package> <script>`).
-* **NEVER** introduce a new layer, framework, or architectural pattern (e.g. MVC, microservices, Redux, Zustand, custom router) without asking first.
-* **NEVER** change `workspaces` in the root `package.json` or rename workspace packages (`@querydeck/*`) without asking.
+- Long-term architecture boundaries (see `QueryDeck-Specification.md`):
+  - Human (UI) and Agent (MCP) paths MUST pass through the same services and same policy pipeline (**human/agent parity**).
+  - SQL and MongoDB remain separate slices (separate endpoints/tools/schemas). Only core concerns are shared.
+  - Access is **safe by default** — denied unless explicitly allowed, enforced server-side.
+- Keep existing naming, folder layout, import style, and `package.json` script conventions (e.g. `bun run --filter <package> <script>`).
+- **NEVER** introduce a new layer, framework, or architectural pattern (e.g. MVC, microservices, Redux, Zustand, custom router) without asking first.
+- **NEVER** change `workspaces` in the root `package.json` or rename workspace packages (`@querydeck/*`) without asking.
 
 ## 4. UI — TailwindCSS ONLY
 
 **MUST** use **TailwindCSS only** for all UI styling.
 
-* All styling is Tailwind utility classes. No other CSS system is allowed: **NO** Bootstrap, MUI, Ant Design, Chakra, styled-components, CSS Modules, SCSS, or `styled()`/`emotion`.
-* **NEVER** create a new global `.css` file. The only global stylesheet is `apps/web/src/index.css`.
-* **NEVER** use inline `style={{ ... }}` for static colors, spacing, or layout — express it as Tailwind classes. Inline style is only allowed for truly dynamic computed values.
-* Reuse existing `@layer base` patterns in `index.css` — do not duplicate them in components.
+- All styling is Tailwind utility classes. No other CSS system is allowed: **NO** Bootstrap, MUI, Ant Design, Chakra, styled-components, CSS Modules, SCSS, or `styled()`/`emotion`.
+- **NEVER** create a new global `.css` file. The only global stylesheet is `apps/web/src/index.css`.
+- **NEVER** use inline `style={{ ... }}` for static colors, spacing, or layout — express it as Tailwind classes. Inline style is only allowed for truly dynamic computed values.
+- Reuse existing `@layer base` patterns in `index.css` — do not duplicate them in components.
 
 ## 5. Component Discovery → shadcn
 
 **MUST** check for an existing component before building or adding one.
 
-* **Step 1 — Check:** Look in this order:
+- **Step 1 — Check:** Look in this order:
   1. `packages/ui/src/components/ui/` (shadcn primitives — e.g. `button.tsx`, `dialog.tsx`, `table.tsx`)
   2. `packages/ui/src/components/` (shared custom components)
   3. `apps/web/src/components/` (app-specific components)
-* If it exists there, **MUST reuse it** via import. **NEVER** rebuild it.
-* **Step 2 — If missing:** Load the component via **shadcn** (`components.json` in `apps/web`) into `packages/ui/src/components/ui/`, then import from `@querydeck/ui`. **NEVER** hand-roll a custom replacement for a shadcn primitive.
-* **NEVER** install a new UI library to get one component — prefer shadcn first.
+- If it exists there, **MUST reuse it** via import. **NEVER** rebuild it.
+- **Step 2 — If missing:** Load the component via **shadcn** (`components.json` in `apps/web`) into `packages/ui/src/components/ui/`, then import from `@querydeck/ui`. **NEVER** hand-roll a custom replacement for a shadcn primitive.
+- **NEVER** install a new UI library to get one component — prefer shadcn first.
 
 ## 6. Colors & Design Tokens — From `index.css` Only
 
 **MUST NOT** use raw Tailwind palette colors. Colors/tokens are defined centrally in `apps/web/src/index.css`.
 
-* **NEVER** use palette classes like `text-blue-500`, `bg-red-100`, `border-gray-300`, `text-green-600`, `bg-black`, `text-white`, etc.
-* **MUST** use semantic tokens mapped in `@theme inline`:
-  * `bg-background`, `text-foreground`, `bg-card`, `text-card-foreground`
-  * `bg-popover`, `text-popover-foreground`
-  * `bg-primary`, `text-primary-foreground`, `bg-secondary`, `text-secondary-foreground`
-  * `bg-muted`, `text-muted-foreground`, `bg-accent`, `text-accent-foreground`
-  * `bg-destructive`, `border-border`, `border-input`, `ring-ring`
-  * `bg-sidebar`, `text-sidebar-foreground`, `border-sidebar-border`, etc.
-* This is how light/dark mode works (`:root` + `.dark`). If a new color is needed, **MUST** add CSS variables in `index.css` (both `:root` and `.dark`) + a `@theme inline` mapping first. **NEVER** hardcode a hex/rgb/oklch value inside a component.
-* **NEVER** invent a new token name in a component without defining it in `index.css`.
+- **NEVER** use palette classes like `text-blue-500`, `bg-red-100`, `border-gray-300`, `text-green-600`, `bg-black`, `text-white`, etc.
+- **MUST** use semantic tokens mapped in `@theme inline`:
+  - `bg-background`, `text-foreground`, `bg-card`, `text-card-foreground`
+  - `bg-popover`, `text-popover-foreground`
+  - `bg-primary`, `text-primary-foreground`, `bg-secondary`, `text-secondary-foreground`
+  - `bg-muted`, `text-muted-foreground`, `bg-accent`, `text-accent-foreground`
+  - `bg-destructive`, `border-border`, `border-input`, `ring-ring`
+  - `bg-sidebar`, `text-sidebar-foreground`, `border-sidebar-border`, etc.
+- This is how light/dark mode works (`:root` + `.dark`). If a new color is needed, **MUST** add CSS variables in `index.css` (both `:root` and `.dark`) + a `@theme inline` mapping first. **NEVER** hardcode a hex/rgb/oklch value inside a component.
+- **NEVER** invent a new token name in a component without defining it in `index.css`.
 
 ## 7. Bun ONLY
 
 **MUST** use `bun` for all package management, workspaces, and scripts. **NEVER** use any other tool.
 
-* Install: `bun install` / `bun add` — **NEVER** `npm install`, `yarn`, or `pnpm`.
-* Create packages/workspaces: register them under `apps/*` or `packages/*` and use `bun install` from the repo root so `bun.lock` stays the single lockfile.
-* Run scripts: `bun run` / `bun run --filter <package> <script>` — **NEVER** `npm run` or invoke `node`/`tsc` directly.
-* **NEVER** add a `package-lock.json` or `yarn.lock`. Keep `bun.lock` only.
+- Install: `bun install` / `bun add` — **NEVER** `npm install`, `yarn`, or `pnpm`.
+- Create packages/workspaces: register them under `apps/*` or `packages/*` and use `bun install` from the repo root so `bun.lock` stays the single lockfile.
+- Run scripts: `bun run` / `bun run --filter <package> <script>` — **NEVER** `npm run` or invoke `node`/`tsc` directly.
+- **NEVER** add a `package-lock.json` or `yarn.lock`. Keep `bun.lock` only.
 
 ## 8. Git — No Auto Commit / Pull / Push
 
 **MUST NOT** commit, pull, push, branch, or merge unless the user explicitly asks for it in that same turn.
 
-* **NEVER** run `git commit`, `git push`, `git pull`, `git merge`, `git rebase`, or create a branch on your own initiative.
-* Leave all changes in the working tree and report a `git status` / diff summary instead.
-* The only exception is when the user explicitly says “commit”, “push”, “pull”, etc. in that turn.
+- **NEVER** run `git commit`, `git push`, `git pull`, `git merge`, `git rebase`, or create a branch on your own initiative.
+- Leave all changes in the working tree and report a `git status` / diff summary instead.
+- The only exception is when the user explicitly says “commit”, “push”, “pull”, etc. in that turn.
 
 ---
 
@@ -101,33 +101,33 @@
 
 ### 9. TypeScript Strict & Verification
 
-* **MUST** run type checking before finishing any code change: `bun run typecheck` (root) or `bun run --filter <package> typecheck` / `tsc --noEmit`.
-* Fix all type errors you introduce. **NEVER** suppress with `any`, `// @ts-ignore`, or `// @ts-expect-error` without a documented reason and asking first.
-* Keep strictness enabled (`tsconfig.json`). Do not loosen types to make a build pass.
+- **MUST** run type checking before finishing any code change: `bun run typecheck` (root) or `bun run --filter <package> typecheck` / `tsc --noEmit`.
+- Fix all type errors you introduce. **NEVER** suppress with `any`, `// @ts-ignore`, or `// @ts-expect-error` without a documented reason and asking first.
+- Keep strictness enabled (`tsconfig.json`). Do not loosen types to make a build pass.
 
 ### 10. Code Organization (Lean Components)
 
-* **MUST** keep component files (`.tsx`) lean. If a component needs large helper functions, complex handlers, or sizable logic, **extract them to top-level functions or shared modules** (in the same file above the component, or a separate helper file) and call them from the component.
-* **NEVER** inline large functions, multi-step handlers, or bulky business logic inside JSX or inside the component body when it can be a named top-level function.
-* Prefer small, named functions over anonymous inline blocks; reuse them instead of duplicating.
+- **MUST** keep component files (`.tsx`) lean. If a component needs large helper functions, complex handlers, or sizable logic, **extract them to top-level functions or shared modules** (in the same file above the component, or a separate helper file) and call them from the component.
+- **NEVER** inline large functions, multi-step handlers, or bulky business logic inside JSX or inside the component body when it can be a named top-level function.
+- Prefer small, named functions over anonymous inline blocks; reuse them instead of duplicating.
 
 ### 11. Security & Policy
 
-* **NEVER** hardcode secrets, tokens, passwords, or connection strings. **NEVER** log them.
-* All DB access and policy enforcement MUST be server-side (`apps/backend` / `packages/core`). **NEVER** trust client-side checks.
-* Agent access starts denied. Do not add an allow-rule without explicit policy code + tests.
+- **NEVER** hardcode secrets, tokens, passwords, or connection strings. **NEVER** log them.
+- All DB access and policy enforcement MUST be server-side (`apps/backend` / `packages/core`). **NEVER** trust client-side checks.
+- Agent access starts denied. Do not add an allow-rule without explicit policy code + tests.
 
 ### 12. Dependencies
 
-* Before adding any dependency, check existing `package.json` files and `bun.lock` — if it already exists in the workspace, reuse it.
-* **NEVER** add a new UI, state, or DB library without asking. Prefer what’s already installed.
-* New exact versions only via `bun add` from the root.
+- Before adding any dependency, check existing `package.json` files and `bun.lock` — if it already exists in the workspace, reuse it.
+- **NEVER** add a new UI, state, or DB library without asking. Prefer what’s already installed.
+- New exact versions only via `bun add` from the root.
 
 ### 13. Done Means Verified
 
-* For any behavior change, run the relevant `build` + `typecheck` and report the commands + results.
-* **NEVER** claim “done” without verification output.
-* Keep changes minimal and scoped — do not refactor unrelated files.
+- For any behavior change, run the relevant `build` + `typecheck` and report the commands + results.
+- **NEVER** claim “done” without verification output.
+- Keep changes minimal and scoped — do not refactor unrelated files.
 
 ---
 

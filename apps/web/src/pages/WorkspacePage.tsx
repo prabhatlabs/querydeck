@@ -1,6 +1,12 @@
 import { Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@querydeck/ui/components/ui/dropdown-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@querydeck/ui/components/ui/resizable";
 import { MoreHorizontal, Network } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -20,26 +26,52 @@ export default function WorkspacePage() {
   const currLocation = useLocation();
   const nav = useNavigate();
   const open = useDialogStore((s) => s.open);
-  const { workspaces, status, error, fetch } = useWorkspacesStore(useShallow((s) => ({ workspaces: s.items, status: s.status, error: s.error, fetch: s.fetch })));
+  const { workspaces, status, error, fetch } = useWorkspacesStore(
+    useShallow((s) => ({ workspaces: s.items, status: s.status, error: s.error, fetch: s.fetch })),
+  );
   const mongoSel = useMongoBrowserStore(useShallow((s) => ({ db: s.currentDb, collection: s.currentCollection })));
   const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
-  const { asideWidth, setAsideWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })));
+  const { asideWidth, setAsideWidth } = useWorkspaceLayoutStore(
+    useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
+  );
   const groupRef = useRef<HTMLDivElement | null>(null);
 
   const isEditor = currLocation.pathname.split("/").includes("editor");
   const isSchema = currLocation.pathname.split("/").includes("schema");
 
-  useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
+  useEffect(() => {
+    if (status === "idle") fetch();
+  }, [status, fetch]);
 
   const ws = workspaces.find((w) => w.id === id);
 
-  if (status === "loading" && !workspaces.length) return <Page><StateMessage variant="loading" /></Page>;
-  if (status === "error") return <Page><StateMessage variant="error" title={error ?? "Failed to load workspaces"} /></Page>;
-  if (!ws) return (
-    <Page>
-      <StateMessage variant="info" title="Workspace not found." className="text-base" actions={<Button variant="outline" onClick={() => nav("/")}>Back to workspaces</Button>} />
-    </Page>
-  );
+  if (status === "loading" && !workspaces.length)
+    return (
+      <Page>
+        <StateMessage variant="loading" />
+      </Page>
+    );
+  if (status === "error")
+    return (
+      <Page>
+        <StateMessage variant="error" title={error ?? "Failed to load workspaces"} />
+      </Page>
+    );
+  if (!ws)
+    return (
+      <Page>
+        <StateMessage
+          variant="info"
+          title="Workspace not found."
+          className="text-base"
+          actions={
+            <Button variant="outline" onClick={() => nav("/")}>
+              Back to workspaces
+            </Button>
+          }
+        />
+      </Page>
+    );
 
   const isPg = ws.engine === "postgres";
 
@@ -71,8 +103,7 @@ export default function WorkspacePage() {
   const backPath = hasMongoSel
     ? `/workspaces/${ws.id}/docs/${encodeURIComponent(mongoSel.db!)}/${encodeURIComponent(mongoSel.collection!)}`
     : `/workspaces/${ws.id}/data`;
-  const schemaPath = `/workspaces/${ws.id}/schema`
-
+  const schemaPath = `/workspaces/${ws.id}/schema`;
 
   return (
     <ResizablePanelGroup
@@ -103,22 +134,42 @@ export default function WorkspacePage() {
               <EngineBadge engine={ws.engine} />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
-              <Button variant={isSchema ? "default" : "outline"} size="sm" className="" onClick={() => nav(isSchema ? backPath : schemaPath)}>
+              <Button
+                variant={isSchema ? "default" : "outline"}
+                size="sm"
+                className=""
+                onClick={() => nav(isSchema ? backPath : schemaPath)}
+              >
                 <Network className="size-3.5" /> Schema
               </Button>
-              <Button variant={isEditor ? "default" : "outline"} size={"sm"} onClick={() => nav(isEditor ? backPath : editorPath)}>
+              <Button
+                variant={isEditor ? "default" : "outline"}
+                size={"sm"}
+                onClick={() => nav(isEditor ? backPath : editorPath)}
+              >
                 {isPg ? "SQL Editor" : "JSON Editor"}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm"><MoreHorizontal className="size-4" /></Button>
+                  <Button variant="outline" size="icon-sm">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>Edit</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => open("roleScript", { workspaceId: ws.id })}>DB role script</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => open("roleScript", { workspaceId: ws.id })}>
+                    DB role script
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => testWorkspace(ws.id)}>Test connection</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="text-destructive" onClick={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}>Delete</DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}
+                  >
+                    Delete
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

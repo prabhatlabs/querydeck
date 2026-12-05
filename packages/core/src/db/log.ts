@@ -72,15 +72,20 @@ export async function withQueryLog<T>(
   }
 }
 
-const LOG_COLUMNS = "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary";
+const LOG_COLUMNS =
+  "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary";
 
 /** Read the unified log (newest first). Validation/clamping lives here, not in controllers. */
 export function listLog(db: Db, opts: { limit?: number; actor?: string } = {}): LogRow[] {
   const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 50)), 500);
   if (opts.actor) {
-    return db.prepare(`SELECT ${LOG_COLUMNS} FROM query_log WHERE actor_id = ? ORDER BY ts DESC, id DESC LIMIT ?`).all(opts.actor, limit) as unknown as LogRow[];
+    return db
+      .prepare(`SELECT ${LOG_COLUMNS} FROM query_log WHERE actor_id = ? ORDER BY ts DESC, id DESC LIMIT ?`)
+      .all(opts.actor, limit) as unknown as LogRow[];
   }
-  return db.prepare(`SELECT ${LOG_COLUMNS} FROM query_log ORDER BY ts DESC, id DESC LIMIT ?`).all(limit) as unknown as LogRow[];
+  return db
+    .prepare(`SELECT ${LOG_COLUMNS} FROM query_log ORDER BY ts DESC, id DESC LIMIT ?`)
+    .all(limit) as unknown as LogRow[];
 }
 
 /** Retention: drop entries older than maxAgeDays and keep at most maxRows newest. */
@@ -88,5 +93,7 @@ export function pruneLog(db: Db, opts: { maxAgeDays?: number; maxRows?: number }
   const maxAgeDays = opts.maxAgeDays ?? 30;
   const maxRows = opts.maxRows ?? 10_000;
   db.prepare(`DELETE FROM query_log WHERE ts < datetime('now', ?)`).run(`-${maxAgeDays} days`);
-  db.prepare(`DELETE FROM query_log WHERE id NOT IN (SELECT id FROM query_log ORDER BY ts DESC, id DESC LIMIT ?)`).run(maxRows);
+  db.prepare(`DELETE FROM query_log WHERE id NOT IN (SELECT id FROM query_log ORDER BY ts DESC, id DESC LIMIT ?)`).run(
+    maxRows,
+  );
 }

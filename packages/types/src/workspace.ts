@@ -43,5 +43,4 @@ export interface UpdateWorkspaceInput {
 
 // host: credential-free first host[:port] from the connection URI, for UI display.
 export type WorkspaceTestResult =
-  | { ok: true; user?: string; version?: string; host?: string }
-  | { ok: false; error: string; host?: string };
+  { ok: true; user?: string; version?: string; host?: string } | { ok: false; error: string; host?: string };

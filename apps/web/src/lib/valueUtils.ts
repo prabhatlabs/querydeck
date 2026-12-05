@@ -33,9 +33,10 @@ export function setAtPath(obj: Record<string, unknown>, path: string, value: unk
   function walk(node: unknown, index: number): unknown {
     if (index === keys.length) return value;
     const key = keys[index];
-    const container: Record<string, unknown> = node !== null && typeof node === "object"
-      ? (Array.isArray(node) ? [...node] : { ...node }) as Record<string, unknown>
-      : {};
+    const container: Record<string, unknown> =
+      node !== null && typeof node === "object"
+        ? ((Array.isArray(node) ? [...node] : { ...node }) as Record<string, unknown>)
+        : {};
     container[key] = walk(container[key], index + 1);
     return container;
   }

@@ -24,7 +24,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const s = await api.authStatus();
       set({ authStatus: s });
-    } catch { /* login hint is optional — stay quiet */ }
+    } catch {
+      /* login hint is optional — stay quiet */
+    }
   },
   loadUser: async () => {
     set({ status: "loading" });
@@ -46,7 +48,11 @@ export const useAuthStore = create<AuthState>((set) => ({
     return { ok: res.ok, mustChange: !!res.mustChange };
   },
   logout: async () => {
-    try { await api.logout(); } catch { /* already cleared */ }
+    try {
+      await api.logout();
+    } catch {
+      /* already cleared */
+    }
     set({ status: "unauthenticated", mustChange: false });
   },
   setMustChange: (v) => set({ mustChange: v }),

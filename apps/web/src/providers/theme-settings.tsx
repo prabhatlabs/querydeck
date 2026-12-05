@@ -1,6 +1,16 @@
 // App-wide appearance preferences: palette + background effect. The server is the
 // source of truth; localStorage is a cache so the chosen theme paints immediately.
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   BG_EFFECTS,
   DEFAULT_UI_PREFERENCES,
@@ -74,7 +84,8 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status !== "authenticated") return;
     let cancelled = false;
-    api.uiPreferences()
+    api
+      .uiPreferences()
       .then((saved) => {
         if (cancelled || userChanged.current) return;
         setPrefs(saved);
@@ -83,7 +94,9 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Keep the cached theme when preferences cannot be loaded.
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [status]);
 
   const persist = useCallback(async (next: UiPreferences, previous: UiPreferences) => {
@@ -106,19 +119,25 @@ export function ThemeSettingsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const update = useCallback((patch: Partial<UiPreferences>) => {
-    const previous = prefsRef.current;
-    const next = { ...previous, ...patch };
-    if (next.palette === previous.palette && next.effect === previous.effect) return;
-    userChanged.current = true;
-    void persist(next, previous);
-  }, [persist]);
+  const update = useCallback(
+    (patch: Partial<UiPreferences>) => {
+      const previous = prefsRef.current;
+      const next = { ...previous, ...patch };
+      if (next.palette === previous.palette && next.effect === previous.effect) return;
+      userChanged.current = true;
+      void persist(next, previous);
+    },
+    [persist],
+  );
 
-  const value = useMemo<ThemeSettingsValue>(() => ({
-    prefs,
-    setPalette: (palette) => update({ palette }),
-    setEffect: (effect) => update({ effect }),
-  }), [prefs, update]);
+  const value = useMemo<ThemeSettingsValue>(
+    () => ({
+      prefs,
+      setPalette: (palette) => update({ palette }),
+      setEffect: (effect) => update({ effect }),
+    }),
+    [prefs, update],
+  );
 
   return <ThemeSettingsContext.Provider value={value}>{children}</ThemeSettingsContext.Provider>;
 }
