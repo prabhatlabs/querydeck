@@ -5,9 +5,10 @@ import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
+import { DETAIL_MAX_WIDTH, DETAIL_MIN_WIDTH, detailSnapSizes, useWorkspaceLayoutStore } from "../../store/workspaceLayout";
 import { api, exportMongoUrl } from "../../lib/api";
 import { deepEqual, getAtPath } from "../../lib/valueUtils";
-import { ExportMenu, LimitSelect, NoData, useHoverExpand } from "@querydeck/ui";
+import { DataDetailSplit, ExportMenu, LimitSelect, NoData, useHoverExpand } from "@querydeck/ui";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Button } from "@querydeck/ui/components/ui/button";
@@ -38,6 +39,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount, patchDocument: s.patchDocument,
   })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
+  const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })));
   const open = useDialogStore((s) => s.open);
   const [view, setView] = useState<DocumentView>("documents");
   const [filterText, setFilterText] = useState(findParams.filter);
@@ -88,6 +90,7 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const total = count.result?.count ?? data?.total ?? 0;
   const docs = data?.documents ?? [];
   const { pageSize, page, pageCount } = viewerPagination(findParams.limit, findParams.skip, total);
+  const detailDoc = detailIndex !== null && detailIndex >= 0 ? docs[detailIndex] ?? null : null;
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
   const fields = fieldNames(described?.sample ?? [], docs);
   const allSelected = docs.length > 0 && docs.every((_, i) => selected.has(i));
@@ -285,54 +288,63 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
           <Checkbox checked={allSelected} onCheckedChange={(c) => toggleAll(c === true)} aria-label="Select all documents" />
           <span className="text-xs text-muted-foreground">Select all</span>
         </div>
-        <div className="mt-2 flex min-h-0 min-w-0 flex-1 gap-2">
-          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-            {find.status === "loading" ? (
-              <div className="space-y-3">
-                <Skeleton className="h-24 w-full" />
-                <Skeleton className="h-24 w-full" />
-              </div>
-            ) : find.status !== "error" && (
-              docs.length === 0 ? (
-                <NoData message={hasFilter ? "No documents match." : "No documents."} />
-              ) : mode === "grid" ? (
-                <DocumentCards
-                  docs={docs}
-                  selected={selected}
-                  highlightedIndex={detailIndex}
-                  onToggle={(i, checked) => setSelected((prev) => {
-                    const next = new Set(prev);
-                    if (checked) next.add(i); else next.delete(i);
-                    return next;
-                  })}
-                  onUpdateField={updateField}
-                  onHover={startHover}
-                  onHoverEnd={endHover}
-                />
-              ) : (
-                <div className="space-y-2">
-                  {docs.map((d, i) => (
-                    <div key={i} className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => startHover(i, e.currentTarget)} onMouseLeave={endHover}>
-                      <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={(c) => setSelected((prev) => {
-                        const next = new Set(prev);
-                        if (c === true) next.add(i); else next.delete(i);
-                        return next;
-                      })} />
-                      <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>
-                    </div>
-                  ))}
+        <DataDetailSplit
+          open={detailIndex !== null}
+          className="mt-2 min-h-0 min-w-0 flex-1"
+          viewer={
+            <div className="h-full w-full min-h-0 min-w-0 overflow-auto">
+              {find.status === "loading" ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-24 w-full" />
                 </div>
-              )
-            )}
-          </div>
-          {detailIndex !== null && (
+              ) : find.status !== "error" && (
+                docs.length === 0 ? (
+                  <NoData message={hasFilter ? "No documents match." : "No documents."} />
+                ) : mode === "grid" ? (
+                  <DocumentCards
+                    docs={docs}
+                    selected={selected}
+                    highlightedIndex={detailIndex}
+                    onToggle={(i, checked) => setSelected((prev) => {
+                      const next = new Set(prev);
+                      if (checked) next.add(i); else next.delete(i);
+                      return next;
+                    })}
+                    onUpdateField={updateField}
+                    onHover={startHover}
+                    onHoverEnd={endHover}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {docs.map((d, i) => (
+                      <div key={i} className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => startHover(i, e.currentTarget)} onMouseLeave={endHover}>
+                        <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={(c) => setSelected((prev) => {
+                          const next = new Set(prev);
+                          if (c === true) next.add(i); else next.delete(i);
+                          return next;
+                        })} />
+                        <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+          }
+          detail={
             <DocumentDetailPanel
-              doc={detailIndex >= 0 ? docs[detailIndex] ?? null : null}
+              doc={detailDoc}
               onClose={() => setDetailIndex(null)}
               onSave={saveDetail}
             />
-          )}
-        </div>
+          }
+          detailSize={detailWidth}
+          detailMinSize={DETAIL_MIN_WIDTH}
+          detailMaxSize={DETAIL_MAX_WIDTH}
+          detailSnapSizes={detailSnapSizes}
+          onDetailSizeChange={setDetailWidth}
+        />
         {expandButton}
       </TabsContent>
 

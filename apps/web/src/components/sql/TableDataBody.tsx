@@ -1,4 +1,4 @@
-import { cellText, DetailPanel, NoData, SkeletonTable, useHoverExpand } from "@querydeck/ui";
+import { cellText, DataDetailSplit, DetailPanel, NoData, SkeletonTable, useHoverExpand } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -6,6 +6,8 @@ import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import { Check, ChevronDown, ChevronUp, ChevronsUpDown, Plus, X } from "lucide-react";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
+import { useShallow } from "zustand/react/shallow";
+import { DETAIL_MAX_WIDTH, DETAIL_MIN_WIDTH, detailSnapSizes, useWorkspaceLayoutStore } from "../../store/workspaceLayout";
 import JsonEditor from "../common/JsonEditor";
 
 interface TableDataBodyProps {
@@ -39,6 +41,8 @@ interface TableDataBodyProps {
   detailPending: boolean;
   saveDetailJson: () => Promise<void>;
   saveDetailForm: () => Promise<void>;
+  /** Lets the editor bound the result area height while the data page stretches to fill. */
+  containerClassName?: string;
 }
 
 export default function TableDataBody({
@@ -46,8 +50,10 @@ export default function TableDataBody({
   editing, setEditing, onBeginEdit, editValue, setEditValue, saveCell, colType,
   expandedIndex, setExpandedIndex, openRenameColumn, openAddColumn, p, toggleSort,
   detailView, setDetailView, detailJson, setDetailJson, detailFields, setDetailFields, detailPending, saveDetailJson, saveDetailForm,
+  containerClassName = "mt-2 min-h-0 min-w-0 flex-1",
 }: TableDataBodyProps) {
   const { startHover, endHover, expandButton } = useHoverExpand(setExpandedIndex);
+  const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })));
 
   if (data.status === "loading" && (mode !== "grid" || cols.length === 0)) {
     return (
@@ -76,85 +82,89 @@ export default function TableDataBody({
 
   return (
     <>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-2 mt-2">
-        <div className="min-h-0 min-w-0 flex-1 border overflow-auto [&_[data-slot=table-container]]:overflow-visible">
-          <Table className="w-fit border-b">
-            <TableHeader className="sticky top-0 z-10 bg-card">
-              <TableRow>
-                <TableHead className="min-w-7.5">
-                  <Checkbox checked={rows.length > 0 && selected.size === rows.length} onCheckedChange={(c) => toggleAll(c === true)} />
-                </TableHead>
-                {cols.map((c) => (
-                  <TableHead key={c} className="group w-50 min-w-50 max-w-50 truncate">
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="text-foreground font-semibold truncate text-ellipsis">
-                        <span className="cursor-text hover:underline" onClick={(e) => { e.stopPropagation(); openRenameColumn(c); }}>{c}</span>
-                        <span className="ml-1 opacity-40">{colType(c)}</span>
-                      </div>
-                      <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); toggleSort(c); }}>
-                        {p.sortBy === c ? (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />) : <ChevronsUpDown className="size-3.5 text-muted-foreground" />}
-                      </Button>
-                    </div>
+      <DataDetailSplit
+        open={expandedIndex !== null}
+        className={containerClassName}
+        viewer={
+          <div className="h-full w-full min-h-0 min-w-0 border overflow-auto [&_[data-slot=table-container]]:overflow-visible">
+            <Table className="w-fit border-b">
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  <TableHead className="min-w-7.5">
+                    <Checkbox checked={rows.length > 0 && selected.size === rows.length} onCheckedChange={(c) => toggleAll(c === true)} />
                   </TableHead>
-                ))}
-                <TableHead className="flex items-center justify-center w-full">
-                  <Button variant="ghost" size="icon-xs" className="p-0" onClick={openAddColumn}><Plus className="size-3.5" /></Button>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.status === "loading" ? (
-                Array.from({ length: 3 }).map((_, r) => (
-                  <TableRow key={r}>
-                    <TableCell className="w-8"><Skeleton className="h-4 w-4" /></TableCell>
-                    {cols.map((c) => (
-                      <TableCell key={c} className="w-50 min-w-50 max-w-50 truncate text-xs font-normal">
-                        <Skeleton className="h-4 w-full" />
-                      </TableCell>
-                    ))}
-                    <TableCell className="w-10"><Skeleton className="h-4 w-4" /></TableCell>
+                  {cols.map((c) => (
+                    <TableHead key={c} className="group w-50 min-w-50 max-w-50 truncate">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="text-foreground font-semibold truncate text-ellipsis">
+                          <span className="cursor-text hover:underline" onClick={(e) => { e.stopPropagation(); openRenameColumn(c); }}>{c}</span>
+                          <span className="ml-1 opacity-40">{colType(c)}</span>
+                        </div>
+                        <Button variant="ghost" size="icon-sm" className="h-5 w-5 p-0" onClick={(e) => { e.stopPropagation(); toggleSort(c); }}>
+                          {p.sortBy === c ? (p.sortDir === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />) : <ChevronsUpDown className="size-3.5 text-muted-foreground" />}
+                        </Button>
+                      </div>
+                    </TableHead>
+                  ))}
+                  <TableHead className="flex items-center justify-center w-full">
+                    <Button variant="ghost" size="icon-xs" className="p-0" onClick={openAddColumn}><Plus className="size-3.5" /></Button>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.status === "loading" ? (
+                  Array.from({ length: 3 }).map((_, r) => (
+                    <TableRow key={r}>
+                      <TableCell className="w-8"><Skeleton className="h-4 w-4" /></TableCell>
+                      {cols.map((c) => (
+                        <TableCell key={c} className="w-50 min-w-50 max-w-50 truncate text-xs font-normal">
+                          <Skeleton className="h-4 w-full" />
+                        </TableCell>
+                      ))}
+                      <TableCell className="w-10"><Skeleton className="h-4 w-4" /></TableCell>
+                    </TableRow>
+                  ))
+                ) : displayRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={cols.length + 2} className="text-center text-muted-foreground">No rows</TableCell>
+                  </TableRow>
+                ) : (
+                  displayRows.map(({ row, index: originalIndex }) => (
+                  <TableRow key={originalIndex} className={expandedIndex === originalIndex ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary" : ""}
+                    onMouseEnter={(e) => startHover(originalIndex, e.currentTarget)} onMouseLeave={endHover}>
+                    <TableCell className="w-8">
+                      <Checkbox checked={selected.has(originalIndex)} onCheckedChange={() => toggleRow(originalIndex)} />
+                    </TableCell>
+                    {cols.map((c) => {
+                      const v = row[c];
+                      const isEditing = editing?.rowIndex === originalIndex && editing?.col === c;
+                      return (
+                        <TableCell key={c} className="w-50 min-w-50 max-w-50 truncate text-xs font-normal">
+                          {isEditing ? (
+                            <div className="flex items-center gap-1">
+                              <Input className="h-7 text-xs" value={editValue} autoFocus
+                                onChange={(e) => setEditValue(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === "Enter") saveCell(originalIndex, c); if (e.key === "Escape") setEditing(null); }} />
+                              <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" onClick={() => saveCell(originalIndex, c)}><Check className="size-3.5" /></Button>
+                              <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" onClick={() => setEditing(null)}><X className="size-3.5" /></Button>
+                            </div>
+                          ) : (
+                            <span className="cursor-text" onClick={() => onBeginEdit(originalIndex, c, v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v)))}>
+                              {v === null || v === undefined ? <span className="text-muted-foreground">NULL</span> : cellText(v).slice(0, 200)}
+                            </span>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell className="" />
                   </TableRow>
                 ))
-              ) : displayRows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={cols.length + 2} className="text-center text-muted-foreground">No rows</TableCell>
-                </TableRow>
-              ) : (
-                displayRows.map(({ row, index: originalIndex }) => (
-                <TableRow key={originalIndex} className={expandedIndex === originalIndex ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary" : ""}
-                  onMouseEnter={(e) => startHover(originalIndex, e.currentTarget)} onMouseLeave={endHover}>
-                  <TableCell className="w-8">
-                    <Checkbox checked={selected.has(originalIndex)} onCheckedChange={() => toggleRow(originalIndex)} />
-                  </TableCell>
-                  {cols.map((c) => {
-                    const v = row[c];
-                    const isEditing = editing?.rowIndex === originalIndex && editing?.col === c;
-                    return (
-                      <TableCell key={c} className="w-50 min-w-50 max-w-50 truncate text-xs font-normal">
-                        {isEditing ? (
-                          <div className="flex items-center gap-1">
-                            <Input className="h-7 text-xs" value={editValue} autoFocus
-                              onChange={(e) => setEditValue(e.target.value)}
-                              onKeyDown={(e) => { if (e.key === "Enter") saveCell(originalIndex, c); if (e.key === "Escape") setEditing(null); }} />
-                            <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" onClick={() => saveCell(originalIndex, c)}><Check className="size-3.5" /></Button>
-                            <Button variant="ghost" size="icon-sm" className="h-6 w-6 p-0" onClick={() => setEditing(null)}><X className="size-3.5" /></Button>
-                          </div>
-                        ) : (
-                          <span className="cursor-text" onClick={() => onBeginEdit(originalIndex, c, v === null || v === undefined ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v)))}>
-                            {v === null || v === undefined ? <span className="text-muted-foreground">NULL</span> : cellText(v).slice(0, 200)}
-                          </span>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                  <TableCell className="" />
-                </TableRow>
-              ))
-            )}
-            </TableBody>
-          </Table>
-        </div>
-        {expandedIndex !== null && (
+              )}
+              </TableBody>
+            </Table>
+          </div>
+        }
+        detail={
           <DetailPanel
             hasSelection={expandedIndex !== -1}
             cols={cols}
@@ -172,8 +182,13 @@ export default function TableDataBody({
             labelClassName="text-xs"
             jsonEditor={<JsonEditor className="font-mono text-xs" rows={20} value={detailJson} onChange={setDetailJson} />}
           />
-        )}
-      </div>
+        }
+        detailSize={detailWidth}
+        detailMinSize={DETAIL_MIN_WIDTH}
+        detailMaxSize={DETAIL_MAX_WIDTH}
+        detailSnapSizes={detailSnapSizes}
+        onDetailSizeChange={setDetailWidth}
+      />
       {expandButton}
     </>
   );

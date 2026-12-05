@@ -1,8 +1,9 @@
 import { ErrorState, LoadingState, Page } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@querydeck/ui/components/ui/resizable";
 import { MoreHorizontal, Network } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
@@ -11,6 +12,7 @@ import SqlExplorer from "../components/sql/SqlExplorer";
 import { useWorkspaceActions } from "../hooks/use-workspace-actions";
 import { useDialogStore } from "../store/dialog";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
+import { useWorkspaceLayoutStore, ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, asideSnapSizes } from "../store/workspaceLayout";
 import { useWorkspacesStore } from "../store/workspaces";
 
 export default function WorkspacePage() {
@@ -21,6 +23,8 @@ export default function WorkspacePage() {
   const { workspaces, status, error, fetch } = useWorkspacesStore(useShallow((s) => ({ workspaces: s.items, status: s.status, error: s.error, fetch: s.fetch })));
   const mongoSel = useMongoBrowserStore(useShallow((s) => ({ db: s.currentDb, collection: s.currentCollection })));
   const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
+  const { asideWidth, setAsideWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })));
+  const groupRef = useRef<HTMLDivElement | null>(null);
 
   const isEditor = currLocation.pathname.split("/").includes("editor");
   const isSchema = currLocation.pathname.split("/").includes("schema");
@@ -72,61 +76,86 @@ export default function WorkspacePage() {
 
 
   return (
-    <div className="theme-surface flex h-full text-foreground">
-      <aside className="w-64 shrink-0 border-r">
-        <div className="flex flex-col gap-1 border-b p-2">
-          <div className="flex items-center gap-1 w-full">
-            <h2 className="font-semibold">{ws.name}</h2>
-            <EngineBadge engine={ws.engine} />
+    <ResizablePanelGroup
+      orientation="horizontal"
+      className="theme-surface h-full text-foreground"
+      elementRef={groupRef}
+      snapBehavior="on-release"
+      onLayoutChanged={(layout, meta) => {
+        const groupWidth = groupRef.current?.clientWidth;
+        const percent = layout["workspace-explorer"];
+        if (meta.isUserInteraction && groupWidth && percent !== undefined) {
+          setAsideWidth((percent / 100) * groupWidth);
+        }
+      }}
+    >
+      <ResizablePanel
+        id="workspace-explorer"
+        className="min-w-0"
+        defaultSize={asideWidth}
+        minSize={ASIDE_MIN_WIDTH}
+        maxSize={ASIDE_MAX_WIDTH}
+        snapSizes={asideSnapSizes}
+      >
+        <aside className="flex h-full flex-col">
+          <div className="flex flex-col gap-1 border-b p-2">
+            <div className="flex items-center gap-1 w-full">
+              <h2 className="font-semibold">{ws.name}</h2>
+              <EngineBadge engine={ws.engine} />
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <Button variant={isSchema ? "default" : "outline"} size="sm" className="" onClick={() => nav(isSchema ? backPath : schemaPath)}>
+                <Network className="size-3.5" /> Schema
+              </Button>
+              <Button variant={isEditor ? "default" : "outline"} size={"sm"} onClick={() => nav(isEditor ? backPath : editorPath)}>
+                {isPg ? "SQL Editor" : "JSON Editor"}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon-sm"><MoreHorizontal className="size-4" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>Edit</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => open("roleScript", { workspaceId: ws.id })}>DB role script</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => testWorkspace(ws.id)}>Test connection</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-destructive" onClick={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}>Delete</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
-          <div className="flex gap-2 items-center">
-            <Button variant={isSchema ? "default" : "outline"} size="sm" className="" onClick={() => nav(isSchema ? backPath : schemaPath)}>
-              <Network className="size-3.5" /> Schema
-            </Button>
-            <Button variant={isEditor ? "default" : "outline"} size={"sm"} onClick={() => nav(isEditor ? backPath : editorPath)}>
-              {isPg ? "SQL Editor" : "JSON Editor"}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon-sm"><MoreHorizontal className="size-4" /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>Edit</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => open("roleScript", { workspaceId: ws.id })}>DB role script</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => testWorkspace(ws.id)}>Test connection</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive" onClick={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}>Delete</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {isPg ? (
+              <SqlExplorer
+                workspaceId={ws.id}
+                selectedSchema={selectedSchema}
+                selectedTable={selectedTable}
+                onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
+                onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+              />
+            ) : (
+              <MongoExplorer
+                workspaceId={ws.id}
+                selectedDb={selectedDb}
+                selectedCollection={selectedCollection}
+                onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
+                onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
+              />
+            )}
           </div>
-        </div>
+        </aside>
+      </ResizablePanel>
 
-        <div className="overflow-hidden h-full">
-          {isPg ? (
-            <SqlExplorer
-              workspaceId={ws.id}
-              selectedSchema={selectedSchema}
-              selectedTable={selectedTable}
-              onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
-              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
-            />
-          ) : (
-            <MongoExplorer
-              workspaceId={ws.id}
-              selectedDb={selectedDb}
-              selectedCollection={selectedCollection}
-              onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
-              onDeselect={() => nav(`/workspaces/${ws.id}/data`)}
-            />
-          )}
-        </div>
-      </aside>
+      <ResizableHandle withHandle />
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
-          <Outlet context={{ workspace: ws }} />
-        </div>
-      </main>
-    </div>
+      <ResizablePanel id="workspace-main" className="min-w-0">
+        <main className="flex h-full min-w-0 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
+            <Outlet context={{ workspace: ws }} />
+          </div>
+        </main>
+      </ResizablePanel>
+    </ResizablePanelGroup>
   );
 }

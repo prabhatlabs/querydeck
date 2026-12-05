@@ -192,6 +192,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   detailPending={detailPending}
                   saveDetailJson={async () => {}}
                   saveDetailForm={async () => {}}
+                  containerClassName="mt-2 min-h-96"
                 />
               ) : (
                 <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(queryResult.rows, null, 2)}</pre>

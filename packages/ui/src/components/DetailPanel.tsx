@@ -41,7 +41,7 @@ export default function DetailPanel({
   noSelectionMessage = "No record selected.", jsonEditor,
 }: DetailPanelProps) {
   return (
-    <div className="w-100 shrink-0 min-h-0 border bg-background p-2 overflow-x-hidden overflow-y-auto">
+    <div className="h-full w-full min-h-0 border bg-background p-2 overflow-x-hidden overflow-y-auto">
       <div className="flex items-center justify-between mb-1">
         <div>
           <h3 className="font-semibold">{title}</h3>
