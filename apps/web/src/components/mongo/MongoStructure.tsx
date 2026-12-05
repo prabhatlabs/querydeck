@@ -1,3 +1,4 @@
+import { StateMessage } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import type { AsyncStatus, DescribeCollection } from "@querydeck/types";
@@ -20,8 +21,8 @@ export default function MongoStructure({ dbName, collection, describe, status, e
       </div>
     );
   }
-  if (status === "error") return <p className="mt-4 text-sm text-destructive">{error}</p>;
-  if (!describe) return <p className="mt-4 text-sm text-muted-foreground">No structure information available.</p>;
+  if (status === "error") return <StateMessage variant="error" boxed={false} title={error} className="mt-4" />;
+  if (!describe) return <StateMessage variant="info" title="No structure information available." className="mt-4" />;
 
   // Mongo has no declared columns: field shapes are inferred from a small sample.
   const fields = inferFieldsFromSample(describe.sample);
@@ -54,7 +55,7 @@ export default function MongoStructure({ dbName, collection, describe, status, e
         </div>
         <div className="mt-2 divide-y border">
           {fields.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No fields found in sampled documents.</p>
+            <StateMessage variant="info" title="No fields found in sampled documents." className="px-3 py-2" />
           ) : fields.map((field) => (
             <div key={field.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
               <span className="font-mono text-sm">{field.name}</span>
@@ -72,7 +73,7 @@ export default function MongoStructure({ dbName, collection, describe, status, e
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
         <div className="mt-2 divide-y border">
           {describe.indexes.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No indexes.</p>
+            <StateMessage variant="info" title="No indexes." className="px-3 py-2" />
           ) : describe.indexes.map((idx) => (
             <div key={idx.name} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <span className="font-mono text-sm">{idx.name}</span>

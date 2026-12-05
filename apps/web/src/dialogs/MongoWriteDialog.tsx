@@ -6,6 +6,7 @@ import { TriangleAlert } from "lucide-react";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useDialogStore } from "../store/dialog";
 import { deepEqual } from "../lib/valueUtils";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Label } from "@querydeck/ui/components/ui/label";
@@ -124,7 +125,7 @@ export function MongoWriteDialog({ id, payload }: { id: string; payload: DialogP
             <JsonEditor id="mw-update" value={updateText} onChange={setUpdateText} className="font-mono text-xs" rows={6} />
           </div>
         )}
-        {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>

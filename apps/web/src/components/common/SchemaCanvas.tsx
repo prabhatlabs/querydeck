@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ReactFlow, Background, Controls, MiniMap, Handle, Position, useNodesState, useEdgesState } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { StateMessage } from "@querydeck/ui";
 import { api } from "../../lib/api";
 import type { SqlSchemaGraph, MongoSchemaGraph } from "@querydeck/types";
 
@@ -71,9 +72,9 @@ export default function SchemaCanvas({ workspaceId, engine, schema, db }: Props)
     return () => { cancelled = true; };
   }, [workspaceId, engine, schema, db]);
 
-  if (loading) return <p className="p-4 text-sm text-muted-foreground">Loading schema…</p>;
-  if (error) return <p className="p-4 text-sm text-destructive">{error}</p>;
-  if (nodes.length === 0) return <p className="p-4 text-sm text-muted-foreground">No tables/collections.</p>;
+  if (loading) return <StateMessage variant="loading" title="Loading schema…" className="p-4" />;
+  if (error) return <StateMessage variant="error" boxed={false} title={error} className="p-4" />;
+  if (nodes.length === 0) return <StateMessage variant="info" title="No tables/collections." className="p-4" />;
 
   return (
     <div className="h-full w-full border">

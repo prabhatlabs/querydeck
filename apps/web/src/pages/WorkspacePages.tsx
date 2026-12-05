@@ -4,6 +4,7 @@ import SqlTableViewer from "../components/sql/SqlTableViewer";
 import DocumentViewer from "../components/mongo/DocumentViewer";
 import SqlEditor from "../components/sql/SqlEditor";
 import MongoEditor from "../components/mongo/MongoEditor";
+import { StateMessage } from "@querydeck/ui";
 import { exportUrl, type Workspace } from "../lib/api";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useWorkspacesStore } from "../store/workspaces";
@@ -14,7 +15,7 @@ export function SqlDataPage() {
   const { schema, table } = useParams<{ schema: string; table: string }>();
   const { workspace } = useOutletContext<Ctx>();
   const s = decodeURIComponent(schema ?? ""), t = decodeURIComponent(table ?? "");
-  if (!s || !t) return <p className="text-sm text-muted-foreground">Pick a table in the explorer to view its data.</p>;
+  if (!s || !t) return <StateMessage variant="info" title="Pick a table in the explorer to view its data." />;
   return <SqlTableViewer workspaceId={workspace.id} schema={s} table={t} exportUrl={exportUrl(workspace.id, s, t, "csv")} exportJson={exportUrl(workspace.id, s, t, "json")} />;
 }
 
@@ -22,7 +23,7 @@ export function MongoDataPage() {
   const { db, collection } = useParams<{ db: string; collection: string }>();
   const { workspace } = useOutletContext<Ctx>();
   const d = decodeURIComponent(db ?? ""), c = decodeURIComponent(collection ?? "");
-  if (!d || !c) return <p className="text-sm text-muted-foreground">Pick a collection in the explorer to view documents.</p>;
+  if (!d || !c) return <StateMessage variant="info" title="Pick a collection in the explorer to view documents." />;
   return <DocumentViewer workspaceId={workspace.id} dbName={d} collection={c} />;
 }
 
@@ -34,7 +35,7 @@ export function EditorPage() {
   // Route params win; fall back to the explorer's current selection.
   const d = db ? decodeURIComponent(db) : sel.db;
   const c = collection ? decodeURIComponent(collection) : sel.collection;
-  if (!d || !c) return <p className="text-sm text-muted-foreground">Pick a collection first, then open the JSON editor.</p>;
+  if (!d || !c) return <StateMessage variant="info" title="Pick a collection first, then open the JSON editor." />;
   return <MongoEditor workspaceId={workspace.id} dbName={d} collection={c} />;
 }
 
@@ -44,5 +45,5 @@ export function WorkspaceDefault() {
   const message = ws?.engine === "mongodb"
     ? "Pick a collection in the explorer to view documents. Use the button above to switch between Documents and the JSON Editor."
     : "Pick a table in the explorer to view its data. Use the button above to switch between Data and the SQL Editor.";
-  return <p className="text-sm text-muted-foreground">{message}</p>;
+  return <StateMessage variant="info" title={message} />;
 }

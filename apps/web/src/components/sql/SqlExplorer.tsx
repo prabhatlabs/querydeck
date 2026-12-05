@@ -1,4 +1,4 @@
-import { SkeletonTree } from "@querydeck/ui";
+import { SkeletonTree, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { ChevronDown, ChevronRight, Eye, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -37,8 +37,8 @@ export default function SqlExplorer({ workspaceId, selectedSchema = null, select
   }, [selectedSchema]);
 
   if (schemas.status === "loading" && !schemas.items.length) return <SkeletonTree rows={6} className="p-3" />;
-  if (schemas.status === "error") return <p className="p-3 text-sm text-destructive">{schemas.error}</p>;
-  if (!schemas.items.length) return <p className="p-3 text-sm text-muted-foreground">No schemas. Check the connection URI.</p>;
+  if (schemas.status === "error") return <StateMessage variant="error" boxed={false} title={schemas.error} className="p-3" />;
+  if (!schemas.items.length) return <StateMessage variant="info" title="No schemas. Check the connection URI." className="p-3" />;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -66,7 +66,7 @@ function SchemaNode({ workspaceId, schema, open, selectedSchema, selectedTable, 
       </Button>
       {open && (
         <div className="ml-4">
-          {entry?.status === "error" && <p className="px-2 py-1 text-xs text-destructive">{entry.error}</p>}
+          {entry?.status === "error" && <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />}
           {entry?.items.map((t) => {
             const isSelected = selectedSchema === schema && selectedTable === t.table_name;
             return (
@@ -80,7 +80,7 @@ function SchemaNode({ workspaceId, schema, open, selectedSchema, selectedTable, 
               </Button>
             );
           })}
-          {entry?.status === "success" && entry.items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No tables</p>}
+          {entry?.status === "success" && entry.items.length === 0 && <StateMessage variant="info" title="No tables" className="px-2 py-1 text-xs" />}
           {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
         </div>
       )}

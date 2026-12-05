@@ -4,6 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
 import { deepEqual } from "../lib/valueUtils";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -208,7 +209,7 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
             )}
           </>
         )}
-        {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>

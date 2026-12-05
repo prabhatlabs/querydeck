@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useAgentsStore } from "../../store/agents";
 import { useWorkspacesStore } from "../../store/workspaces";
 import { deepEqual } from "../../lib/valueUtils";
+import { StateMessage } from "@querydeck/ui";
 import { EngineBadge } from "../EngineBadge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
@@ -91,7 +92,7 @@ export default function AgentsPanel() {
             <Button disabled={creating || !name} onClick={createAgent}>
               {creating ? "Creating..." : "Create + issue token"}
             </Button>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <StateMessage variant="error" boxed={false} title={error} />}
           </CardContent>
         </Card>
 
@@ -110,7 +111,7 @@ export default function AgentsPanel() {
                 ))}
               </TableBody>
             </Table>
-            {agents.length === 0 && <p className="text-sm text-muted-foreground">No agents yet.</p>}
+            {agents.length === 0 && <StateMessage variant="info" title="No agents yet." />}
           </CardContent>
         </Card>
       </div>
@@ -242,7 +243,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
     <Card className="mt-4">
       <CardHeader><CardTitle>Effective permissions — {agent.name}</CardTitle></CardHeader>
       <CardContent>
-        {loadError && <p className="mb-2 text-sm text-destructive">{loadError}</p>}
+        {loadError && <StateMessage variant="error" boxed={false} title={loadError} className="mb-2" />}
         {perms ? (
           <div className="space-y-2">
             {perms.workspaces.map(({ workspace, policy: p }, i) => (
@@ -263,14 +264,14 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
                 )}
               </div>
             ))}
-            {perms.workspaces.length === 0 && <p className="text-sm text-muted-foreground">No bound workspaces.</p>}
+            {perms.workspaces.length === 0 && <StateMessage variant="info" title="No bound workspaces." />}
             <details className="text-xs text-muted-foreground">
               <summary className="cursor-pointer">Raw JSON</summary>
               <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{JSON.stringify(perms, null, 2)}</pre>
             </details>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Loading permissions…</p>
+          <StateMessage variant="loading" title="Loading permissions…" />
         )}
 
         <div className="mt-4 space-y-3 border-t pt-4">
@@ -318,7 +319,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
           {policy && advanced && (
             <div className="space-y-1">
               <JsonEditor value={jsonText} onChange={onJsonChange} className="font-mono text-xs" rows={8} />
-              {jsonError && <p className="text-xs text-destructive">{jsonError}</p>}
+              {jsonError && <StateMessage variant="error" boxed={false} title={jsonError} className="text-xs" />}
             </div>
           )}
 

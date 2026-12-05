@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "../store/auth";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -57,7 +58,7 @@ export default function LoginPage() {
                 </p>
               )}
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <StateMessage variant="error" boxed={false} title={error} />}
             <Button type="submit" disabled={pending || !password} className="w-full">
               {pending ? "Signing in..." : "Log in"}
             </Button>

@@ -1,35 +1,24 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Columns3, LayoutGrid, List, PenLine, RefreshCw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
-import { DETAIL_MAX_WIDTH, DETAIL_MIN_WIDTH, detailSnapSizes, useWorkspaceLayoutStore } from "../../store/workspaceLayout";
 import { api, exportMongoUrl } from "../../lib/api";
 import { deepEqual, getAtPath } from "../../lib/valueUtils";
-import { DataDetailSplit, ExportMenu, LimitSelect, NoData, useHoverExpand } from "@querydeck/ui";
-import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
-import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
-import { Button } from "@querydeck/ui/components/ui/button";
-import { Badge } from "@querydeck/ui/components/ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@querydeck/ui/components/ui/pagination";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { useHoverExpand } from "@querydeck/ui";
+import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import type { MongoWriteOp } from "@querydeck/types";
-import DocumentCards from "./DocumentCard";
-import MongoFilterBuilder from "./MongoFilterBuilder";
-import MongoSortSelect from "./MongoSortSelect";
+import DocumentDataBody from "./DocumentDataBody";
+import type { MongoDocumentUpdate } from "./DocumentDetailPanel";
+import DocumentFilters from "./DocumentFilters";
+import DocumentViewerHeader, { type DocumentView } from "./DocumentViewerHeader";
 import MongoStructure from "./MongoStructure";
-import MongoAdvancedJson from "./MongoAdvancedJson";
-import DocumentDetailPanel, { type MongoDocumentUpdate } from "./DocumentDetailPanel";
 import { createEmptyMongoFilter, type MongoFilterRow } from "./mongoFilterUtils";
 import {
   clampDetailIndex, fieldNames, filterJsonFor,
   initialFilterForSelection, projectionForFields, viewerPagination,
 } from "./mongoViewerActions";
-
-type DocumentView = "documents" | "structure";
 
 export default function DocumentViewer({ workspaceId, dbName, collection }: { workspaceId: string; dbName: string; collection: string }) {
   const {
@@ -39,7 +28,6 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     setFindParam: s.setFindParam, fetchDescribe: s.fetchDescribe, runFind: s.runFind, fetchCount: s.fetchCount, patchDocument: s.patchDocument,
   })));
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
-  const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })));
   const open = useDialogStore((s) => s.open);
   const [view, setView] = useState<DocumentView>("documents");
   const [filterText, setFilterText] = useState(findParams.filter);
@@ -93,7 +81,6 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   const detailDoc = detailIndex !== null && detailIndex >= 0 ? docs[detailIndex] ?? null : null;
   const hasFilter = filterText.trim() !== "" && filterText.trim() !== "{}";
   const fields = fieldNames(described?.sample ?? [], docs);
-  const allSelected = docs.length > 0 && docs.every((_, i) => selected.has(i));
 
   useEffect(() => { setSelected(new Set()); }, [data]);
 
@@ -166,6 +153,14 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
     refresh();
   }
 
+  function toggleDoc(index: number, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(index); else next.delete(index);
+      return next;
+    });
+  }
+
   function toggleAll(checked: boolean) {
     setSelected(checked ? new Set(docs.map((_, i) => i)) : new Set());
   }
@@ -198,154 +193,63 @@ export default function DocumentViewer({ workspaceId, dbName, collection }: { wo
   return (
     <Tabs value={view} onValueChange={(v) => setView(v as DocumentView)} className="flex h-full min-h-0 min-w-0 flex-col gap-0 overflow-x-hidden">
       <div className="sticky top-0 z-10 shrink-0 min-w-0 bg-background">
-        <div className="flex flex-wrap items-center gap-2">
-          <TabsList>
-            <TabsTrigger value="documents">Documents</TabsTrigger>
-            <TabsTrigger value="structure">Structure</TabsTrigger>
-          </TabsList>
-          <h2 className="text-lg font-bold">{dbName}.{collection}</h2>
-          <Badge variant="secondary">{total} docs</Badge>
-          {described && described.indexes.length > 0 && <Badge variant="outline">{described.indexes.length} indexes</Badge>}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1"><PenLine className="size-3.5" /> Write</Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => openWrite("insert")}>Insert document</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => openWrite("update")}>Update documents</DropdownMenuItem>
-                <DropdownMenuItem className="text-destructive" onClick={() => openWrite("delete")}>Delete documents</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <ExportMenu csvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")} jsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")} />
-            <div className="flex items-center gap-1">
-              <Button variant={mode === "grid" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="Grid view" onClick={() => setMode("grid")}><LayoutGrid className="size-4" /></Button>
-              <Button variant={mode === "list" ? "default" : "outline"} size="icon-sm" className="px-2" aria-label="List view" onClick={() => setMode("list")}><List className="size-4" /></Button>
-            </div>
-          </div>
-        </div>
-
+        <DocumentViewerHeader
+          dbName={dbName}
+          collection={collection}
+          total={total}
+          indexCount={described?.indexes.length ?? 0}
+          mode={mode}
+          onModeChange={setMode}
+          onWrite={openWrite}
+          exportCsvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")}
+          exportJsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")}
+        />
         {view === "documents" && (
-          <>
-            <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2">
-              <MongoFilterBuilder
-                fields={fields}
-                filters={filters}
-                onAddFilter={addFilter}
-                onRemoveFilter={removeFilter}
-                onUpdateFilter={updateFilter}
-                onClearFilters={clearFilters}
-              />
-              <MongoAdvancedJson filterValue={filterText} onFilterChange={setFilterText} sortValue={sortText} onSortChange={setSortText} />
-              <MongoSortSelect fields={fields} sortText={sortText} onSort={applySort} onClear={() => applySort("{}")} />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1"><Columns3 className="size-3.5" /> Fields</Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56 bg-popover before:backdrop-blur-none">
-                  <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Visible fields</div>
-                  {fields.map((field) => (
-                    <div key={field} className="flex items-center gap-2 px-2 py-1">
-                      <Checkbox checked={field === "_id" || !hiddenFields.has(field)} disabled={field === "_id"} onCheckedChange={() => toggleField(field)} />
-                      <span className="flex-1 truncate font-mono text-xs">{field}</span>
-                    </div>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-
-            <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2">
-              <Button size="sm" onClick={applyJson}>Apply</Button>
-              <div className="ml-auto flex items-center gap-2 text-sm">
-                <LimitSelect value={pageSize} onValueChange={setLimit} />
-                <Pagination className="mx-0 w-auto justify-end">
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious size="sm" href="#" text="Prev" aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
-                        onClick={(e) => { e.preventDefault(); if (page > 1) goPage(page - 1); }} />
-                    </PaginationItem>
-                    <PaginationItem>
-                      <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>Page {page} / {pageCount}</PaginationLink>
-                    </PaginationItem>
-                    <PaginationItem>
-                      <PaginationNext size="sm" href="#" text="Next" aria-disabled={page >= pageCount} className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                        onClick={(e) => { e.preventDefault(); if (page < pageCount) goPage(page + 1); }} />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
-                <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={refresh}><RefreshCw className="size-4" /></Button>
-              </div>
-            </div>
-          </>
+          <DocumentFilters
+            fields={fields}
+            filters={filters}
+            filterText={filterText}
+            sortText={sortText}
+            hiddenFields={hiddenFields}
+            pageSize={pageSize}
+            page={page}
+            pageCount={pageCount}
+            onAddFilter={addFilter}
+            onRemoveFilter={removeFilter}
+            onUpdateFilter={updateFilter}
+            onClearFilters={clearFilters}
+            onFilterTextChange={setFilterText}
+            onSortTextChange={setSortText}
+            onApplySort={applySort}
+            onToggleField={toggleField}
+            onApply={applyJson}
+            onLimitChange={setLimit}
+            onGoPage={goPage}
+            onRefresh={refresh}
+          />
         )}
       </div>
 
       <TabsContent value="documents" className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {find.status === "error" && <p className="mt-4 bg-destructive/10 p-3 text-sm text-destructive">{find.error}</p>}
-        {count.status === "error" && <p className="mt-2 text-xs text-destructive">Count failed: {count.error}</p>}
-        {describe.status === "error" && <p className="mt-2 text-xs text-destructive">Describe failed: {describe.error}</p>}
-        <div className="mt-2 flex shrink-0 items-center gap-2">
-          <Checkbox checked={allSelected} onCheckedChange={(c) => toggleAll(c === true)} aria-label="Select all documents" />
-          <span className="text-xs text-muted-foreground">Select all</span>
-        </div>
-        <DataDetailSplit
-          open={detailIndex !== null}
-          className="mt-2 min-h-0 min-w-0 flex-1"
-          viewer={
-            <div className="h-full w-full min-h-0 min-w-0 overflow-auto">
-              {find.status === "loading" ? (
-                <div className="space-y-3">
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-24 w-full" />
-                </div>
-              ) : find.status !== "error" && (
-                docs.length === 0 ? (
-                  <NoData message={hasFilter ? "No documents match." : "No documents."} />
-                ) : mode === "grid" ? (
-                  <DocumentCards
-                    docs={docs}
-                    selected={selected}
-                    highlightedIndex={detailIndex}
-                    onToggle={(i, checked) => setSelected((prev) => {
-                      const next = new Set(prev);
-                      if (checked) next.add(i); else next.delete(i);
-                      return next;
-                    })}
-                    onUpdateField={updateField}
-                    onHover={startHover}
-                    onHoverEnd={endHover}
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {docs.map((d, i) => (
-                      <div key={i} className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`} onMouseEnter={(e) => startHover(i, e.currentTarget)} onMouseLeave={endHover}>
-                        <Checkbox className="mt-3" checked={selected.has(i)} onCheckedChange={(c) => setSelected((prev) => {
-                          const next = new Set(prev);
-                          if (c === true) next.add(i); else next.delete(i);
-                          return next;
-                        })} />
-                        <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">{JSON.stringify(d, null, 2)}</pre>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-            </div>
-          }
-          detail={
-            <DocumentDetailPanel
-              doc={detailDoc}
-              onClose={() => setDetailIndex(null)}
-              onSave={saveDetail}
-            />
-          }
-          detailSize={detailWidth}
-          detailMinSize={DETAIL_MIN_WIDTH}
-          detailMaxSize={DETAIL_MAX_WIDTH}
-          detailSnapSizes={detailSnapSizes}
-          onDetailSizeChange={setDetailWidth}
+        <DocumentDataBody
+          find={find}
+          count={count}
+          describe={describe}
+          docs={docs}
+          mode={mode}
+          selected={selected}
+          detailIndex={detailIndex}
+          detailDoc={detailDoc}
+          hasFilter={hasFilter}
+          expandButton={expandButton}
+          onToggle={toggleDoc}
+          onToggleAll={toggleAll}
+          onUpdateField={updateField}
+          onHover={startHover}
+          onHoverEnd={endHover}
+          onCloseDetail={() => setDetailIndex(null)}
+          onSaveDetail={saveDetail}
         />
-        {expandButton}
       </TabsContent>
 
       <TabsContent value="structure" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">

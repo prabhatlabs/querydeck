@@ -1,5 +1,6 @@
 export * from "./layout/Page.js";
 export * from "./layout/Skeletons.js";
+export * from "./components/StateMessage.js";
 export * from "./components/StatusBadge.js";
 export * from "./components/LimitSelect.js";
 export * from "./components/ExportMenu.js";

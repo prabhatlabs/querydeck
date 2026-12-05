@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { SkeletonTree } from "@querydeck/ui";
+import { SkeletonTree, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 
 export default function MongoExplorer({ workspaceId, selectedDb = null, selectedCollection = null, onSelect, onDeselect }: { workspaceId: string; selectedDb?: string | null; selectedCollection?: string | null; onSelect: (db: string, collection: string) => void; onDeselect?: () => void }) {
@@ -34,8 +34,8 @@ export default function MongoExplorer({ workspaceId, selectedDb = null, selected
   }, [selectedDb]);
 
   if (databases.status === "loading" && !databases.items.length) return <SkeletonTree rows={6} className="p-3" />;
-  if (databases.status === "error") return <p className="p-3 text-sm text-destructive">{databases.error}</p>;
-  if (!databases.items.length) return <p className="p-3 text-sm text-muted-foreground">No databases. Check the connection URI.</p>;
+  if (databases.status === "error") return <StateMessage variant="error" boxed={false} title={databases.error} className="p-3" />;
+  if (!databases.items.length) return <StateMessage variant="info" title="No databases. Check the connection URI." className="p-3" />;
 
   return (
     <div className="overflow-y-auto h-full">
@@ -62,7 +62,7 @@ function DbNode({ workspaceId, dbName, open, selectedDb, selectedCollection, onT
       </Button>
       {open && (
         <div className="ml-4">
-          {entry?.status === "error" && <p className="px-2 py-1 text-xs text-destructive">{entry.error}</p>}
+          {entry?.status === "error" && <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />}
           {entry?.items.map((c) => {
             const isSelected = selectedDb === dbName && selectedCollection === c.name;
             return (
@@ -76,7 +76,7 @@ function DbNode({ workspaceId, dbName, open, selectedDb, selectedCollection, onT
               </Button>
             );
           })}
-          {entry?.status === "success" && entry.items.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No collections</p>}
+          {entry?.status === "success" && entry.items.length === 0 && <StateMessage variant="info" title="No collections" className="px-2 py-1 text-xs" />}
           {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
         </div>
       )}

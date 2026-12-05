@@ -1,4 +1,4 @@
-import { ErrorState, LoadingState, Page } from "@querydeck/ui";
+import { Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@querydeck/ui/components/ui/resizable";
@@ -33,12 +33,11 @@ export default function WorkspacePage() {
 
   const ws = workspaces.find((w) => w.id === id);
 
-  if (status === "loading" && !workspaces.length) return <Page><LoadingState /></Page>;
-  if (status === "error") return <Page><ErrorState error={new Error(error ?? "")} /></Page>;
+  if (status === "loading" && !workspaces.length) return <Page><StateMessage variant="loading" /></Page>;
+  if (status === "error") return <Page><StateMessage variant="error" title={error ?? "Failed to load workspaces"} /></Page>;
   if (!ws) return (
     <Page>
-      <p className="text-muted-foreground">Workspace not found.</p>
-      <Button variant="outline" className="mt-3" onClick={() => nav("/")}>Back to workspaces</Button>
+      <StateMessage variant="info" title="Workspace not found." className="text-base" actions={<Button variant="outline" onClick={() => nav("/")}>Back to workspaces</Button>} />
     </Page>
   );
 

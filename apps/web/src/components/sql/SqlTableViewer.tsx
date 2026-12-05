@@ -2,6 +2,7 @@
 // constraints, indexes). State and data fetching live here; each visual section
 // is a focused component in this folder.
 import type { TableFilter } from "@querydeck/types";
+import { StateMessage } from "@querydeck/ui";
 import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -357,7 +358,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
         </div>
         <TabsContent value="data" className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {data.status === "error" ? (
-            <p className="mt-4 text-sm text-destructive">{data.error}</p>
+            <StateMessage variant="error" boxed={false} title={data.error} className="mt-4" />
           ) : (
             <TableDataBody
               data={data}

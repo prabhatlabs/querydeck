@@ -4,7 +4,7 @@ import { useLogsStore } from "../../store/logs";
 import { useAgentsStore } from "../../store/agents";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
-import { StatusBadge, PolicyBadge, LoadingState } from "@querydeck/ui";
+import { StatusBadge, PolicyBadge, StateMessage } from "@querydeck/ui";
 
 export default function LogViewer() {
   const { data, status, error, actor, fetch, setActor } = useLogsStore(useShallow((s) => ({
@@ -23,7 +23,7 @@ export default function LogViewer() {
     fetch(undefined, next);
   }
 
-  if (status === "loading" && !data) return <LoadingState />;
+  if (status === "loading" && !data) return <StateMessage variant="loading" />;
 
   return (
     <div>
@@ -42,7 +42,7 @@ export default function LogViewer() {
           </Select>
         </div>
       </div>
-      {status === "error" && <p className="mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      {status === "error" && <StateMessage variant="error" title={error} className="mt-2" />}
       <div className="mt-3 min-h-0 min-w-0 border overflow-auto max-h-[80vh] [&_[data-slot=table-container]]:overflow-visible">
         <Table className="w-full border-b">
           <TableHeader className="sticky top-0 z-10 bg-card"><TableRow><TableHead>Time</TableHead><TableHead>Status</TableHead><TableHead>Actor</TableHead><TableHead>Policy</TableHead><TableHead>Operation</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead></TableRow></TableHeader>
@@ -61,7 +61,7 @@ export default function LogViewer() {
           </TableBody>
         </Table>
       </div>
-      {data?.rows.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No entries yet. Run a query to see attribution.</p>}
+      {data?.rows.length === 0 && <StateMessage variant="info" title="No entries yet. Run a query to see attribution." className="mt-3" />}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { Card, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
 import { EngineBadge } from "../components/EngineBadge";
 import { MoreHorizontal } from "lucide-react";
-import { Page, PageHeader, EmptyState, LoadingState } from "@querydeck/ui";
+import { Page, PageHeader, StateMessage } from "@querydeck/ui";
 
 export default function HomePage() {
   const { workspaces, status, fetch } = useWorkspacesStore(useShallow((s) => ({ workspaces: s.items, status: s.status, fetch: s.fetch })));
@@ -18,7 +18,7 @@ export default function HomePage() {
 
   useEffect(() => { if (status === "idle") fetch(); }, [status, fetch]);
 
-  if (status === "loading" && !workspaces.length) return <Page><LoadingState /></Page>;
+  if (status === "loading" && !workspaces.length) return <Page><StateMessage variant="loading" /></Page>;
 
   return (
     <Page>
@@ -31,7 +31,7 @@ export default function HomePage() {
       />
 
       {!workspaces.length && (
-        <EmptyState title="No workspaces yet" description="Create one to start querying." actions={<Button onClick={() => open("newWorkspace", undefined)}>Create workspace</Button>} />
+        <StateMessage variant="empty" title="No workspaces yet" description="Create one to start querying." actions={<Button onClick={() => open("newWorkspace", undefined)}>Create workspace</Button>} />
       )}
 
       <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">

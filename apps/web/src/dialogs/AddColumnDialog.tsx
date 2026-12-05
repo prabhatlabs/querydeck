@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -67,7 +68,7 @@ export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPa
           </Select>
         </div>
         <div className="space-y-1"><Label>Default (optional)</Label><Input value={defaultValue} onChange={(e) => setDefaultValue(e.target.value)} placeholder="leave empty for none" /></div>
-        {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>

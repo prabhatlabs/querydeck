@@ -1,3 +1,4 @@
+import { StateMessage } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
@@ -22,10 +23,10 @@ export default function TableStructure({ schema, table, describe, status, error,
     );
   }
   if (status === "error") {
-    return <p className="mt-4 text-sm text-destructive">{error}</p>;
+    return <StateMessage variant="error" boxed={false} title={error} className="mt-4" />;
   }
   if (!describe) {
-    return <p className="mt-4 text-sm text-muted-foreground">No structure information available.</p>;
+    return <StateMessage variant="info" title="No structure information available." className="mt-4" />;
   }
 
   const pkCols = new Set(
@@ -55,7 +56,7 @@ export default function TableStructure({ schema, table, describe, status, error,
         </div>
         <div className="mt-2 divide-y border">
           {describe.columns.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No columns.</p>
+            <StateMessage variant="info" title="No columns." className="px-3 py-2" />
           ) : describe.columns.map((c) => (
             <div key={c.column_name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
               <span className="font-mono text-sm">{c.column_name}</span>
@@ -74,7 +75,7 @@ export default function TableStructure({ schema, table, describe, status, error,
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Constraints</h3>
         <div className="mt-2 divide-y border">
           {describe.constraints.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No constraints.</p>
+            <StateMessage variant="info" title="No constraints." className="px-3 py-2" />
           ) : describe.constraints.map((c, i) => (
             <div key={`${c.constraint_name}-${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <span className="font-mono text-sm">{c.constraint_name}</span>
@@ -89,7 +90,7 @@ export default function TableStructure({ schema, table, describe, status, error,
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
         <div className="mt-2 divide-y border">
           {describe.indexes.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No indexes.</p>
+            <StateMessage variant="info" title="No indexes." className="px-3 py-2" />
           ) : describe.indexes.map((idx, i) => (
             <div key={`${idx.index_name}-${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <span className="font-mono text-sm">{idx.index_name}</span>

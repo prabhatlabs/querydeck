@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -123,7 +124,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
         <div className="space-y-2">
           <Label htmlFor="ws-uri">Connection URI</Label>
           {isEdit && !loaded ? (
-            <p className="text-xs text-muted-foreground">Loading current values…</p>
+            <StateMessage variant="loading" title="Loading current values…" className="text-xs" />
           ) : (
             <>
               <Input id="ws-uri" value={uri} onChange={(e) => setUri(e.target.value)} className="font-mono text-xs"
@@ -132,7 +133,7 @@ export function WorkspaceDialog({ id, payload }: { id: string; payload?: DialogP
             </>
           )}
         </div>
-        {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+        {saveError && <StateMessage variant="error" boxed={false} title={saveError} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)}>Cancel</Button>

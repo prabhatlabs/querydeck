@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -42,9 +43,9 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
         <div className="space-y-2">
           <Label htmlFor="re-confirm">Confirm new key</Label>
           <Input id="re-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          {mismatch && <p className="text-xs text-destructive">Keys do not match.</p>}
+          {mismatch && <StateMessage variant="error" boxed={false} title="Keys do not match." className="text-xs" />}
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && <StateMessage variant="error" boxed={false} title={error} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)}>Cancel</Button>

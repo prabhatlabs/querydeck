@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { cellText, NoData, SkeletonRows } from "@querydeck/ui";
+import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
@@ -140,8 +140,8 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
 
       <div ref={mountRef} className="mt-3 h-[260px] overflow-hidden rounded-md border" />
 
-      {inputError && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{inputError}</p>}
-      {op.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{op.error}</p>}
+      {inputError && <StateMessage variant="error" title={inputError} className="mt-3" />}
+      {op.status === "error" && <StateMessage variant="error" title={op.error} className="mt-3" />}
       {running && <SkeletonRows rows={5} className="mt-3" />}
       {result && (
         <div className="mt-4">
@@ -151,7 +151,7 @@ export default function MongoEditor({ workspaceId, dbName, collection }: { works
             {columns.length > 0 && <Badge variant="secondary">{columns.length} fields</Badge>}
           </div>
           {docs.length === 0 ? (
-            <div className="mt-2"><NoData message="No documents." /></div>
+            <div className="mt-2"><StateMessage variant="empty" bordered title="No documents." /></div>
           ) : (
             <Tabs value={view} onValueChange={(v) => setView(v as "table" | "json")} className="mt-2">
               <TabsList>

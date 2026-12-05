@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
+import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -39,7 +40,7 @@ export function RenameColumnDialog({ id, payload }: { id: string; payload: Dialo
       <div className="space-y-3">
         <div className="space-y-1"><Label>Current</Label><Input value={from} disabled /></div>
         <div className="space-y-1"><Label>New name</Label><Input value={to} onChange={(e) => setTo(e.target.value)} /></div>
-        {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {error && <StateMessage variant="error" title={error} />}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(id)} disabled={pending}>Cancel</Button>

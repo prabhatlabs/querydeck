@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { cellText, NoData, SkeletonRows } from "@querydeck/ui";
+import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
@@ -132,7 +132,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
 
       <div ref={mountRef} className="mt-3 h-75 overflow-hidden border" />
 
-      {query.status === "error" && <p className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{query.error}</p>}
+      {query.status === "error" && <StateMessage variant="error" title={query.error} className="mt-3" />}
 
       {running && <SkeletonRows rows={5} className="mt-3" />}
 
@@ -159,7 +159,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             </TabsList>
             <TabsContent value="table">
               {queryResult.rows.length === 0 ? (
-                <NoData message="No rows" />
+                <StateMessage variant="empty" bordered title="No rows" />
               ) : queryResult.columns.length > 0 ? (
                 <TableDataBody
                   data={data}
@@ -200,7 +200,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             </TabsContent>
             <TabsContent value="json">
               {queryResult.rows.length === 0 ? (
-                <NoData message="No rows" />
+                <StateMessage variant="empty" bordered title="No rows" />
               ) : (
                 <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{JSON.stringify(queryResult.rows, null, 2)}</pre>
               )}

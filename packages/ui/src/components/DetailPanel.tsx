@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { StateMessage } from "./StateMessage";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -51,9 +52,7 @@ export default function DetailPanel({
       </div>
 
       {!hasSelection ? (
-        <div className="mt-4 flex items-center justify-center">
-          <p className="text-sm text-muted-foreground">{noSelectionMessage}</p>
-        </div>
+        <StateMessage variant="info" title={noSelectionMessage} className="mt-4 text-center" />
       ) : (
         <Tabs value={detailView} onValueChange={(v) => setDetailView(v as "json" | "form")} className="">
           <div className="flex items-center gap-2">
@@ -68,7 +67,7 @@ export default function DetailPanel({
               </Button>
             </div>
           </div>
-          {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+          {error && <StateMessage variant="error" boxed={false} title={error} className="mt-2 text-xs" />}
           <TabsContent value="json" className="mt-2 overflow-y-auto h-full">
             {jsonEditor ?? (
               <Textarea className="font-mono text-xs" rows={20} value={detailJson} onChange={(e) => setDetailJson(e.target.value)} />
@@ -76,7 +75,7 @@ export default function DetailPanel({
           </TabsContent>
           <TabsContent value="form" className="mt-2 space-y-2 overflow-y-auto h-full">
             {cols.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{emptyMessage}</p>
+              <StateMessage variant="info" title={emptyMessage} />
             ) : cols.map((col) => (
               <div key={col} className="grid items-center gap-0.5">
                 <Label className={labelClassName}>

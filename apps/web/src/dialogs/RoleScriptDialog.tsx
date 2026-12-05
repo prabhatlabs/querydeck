@@ -11,7 +11,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@que
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
-import { SkeletonRows } from "@querydeck/ui";
+import { SkeletonRows, StateMessage } from "@querydeck/ui";
 import type { DialogPayloadMap } from "./types";
 import type { AsyncStatus } from "@querydeck/types";
 
@@ -99,7 +99,7 @@ export function RoleScriptDialog({ id, payload }: { id: string; payload: DialogP
         </div>
          <pre className="max-h-80 overflow-auto border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
           {status === "loading" && <SkeletonRows color="bg-background" rows={5} />}
-          {status === "error" && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          {status === "error" && <StateMessage variant="error" title={error} />}
           {status === "success" && script && <span>{script}</span>}
          </pre>
       </div>

@@ -1,4 +1,4 @@
-import { cellText, DataDetailSplit, DetailPanel, NoData, SkeletonTable, useHoverExpand } from "@querydeck/ui";
+import { cellText, DataDetailSplit, DetailPanel, SkeletonTable, StateMessage, useHoverExpand } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -64,7 +64,7 @@ export default function TableDataBody({
   }
   if (rows.length === 0 && data.status !== "loading" && mode === "list") {
     return (
-      <div className="mt-2 min-h-0 min-w-0 flex-1"><NoData message="No rows" /></div>
+      <div className="mt-2 min-h-0 min-w-0 flex-1"><StateMessage variant="empty" bordered title="No rows" /></div>
     );
   }
   if (mode === "list") {
@@ -126,7 +126,7 @@ export default function TableDataBody({
                   ))
                 ) : displayRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={cols.length + 2} className="text-center text-muted-foreground">No rows</TableCell>
+                    <TableCell colSpan={cols.length + 2}><StateMessage variant="info" title="No rows" className="text-center" /></TableCell>
                   </TableRow>
                 ) : (
                   displayRows.map(({ row, index: originalIndex }) => (
