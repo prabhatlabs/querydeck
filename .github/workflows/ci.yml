@@ -10,6 +10,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install
       - run: bun run typecheck
+      - run: bun test
       - run: bun run spike:sql-parser
       - run: bun run spike:crypto
       - run: bun run spike:detached
@@ -22,6 +23,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install
       - run: bun run typecheck
+      - run: bun test
       - run: bun run spike:sql-parser
 
   macos:
@@ -31,4 +33,5 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install
       - run: bun run typecheck
+      - run: bun test
       - run: bun run spike:sql-parser

@@ -4,10 +4,11 @@
 // themselves — no blanket "allowed/success" entry here (that used to mask denials).
 import type { Context } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { QueryDeckError, serverAddress } from "@querydeck/core";
+import { QueryDeckError, getAgentWorkspaces, openDb, serverAddress } from "@querydeck/core";
 import { makeMcpServer, getAgentFromRequest } from "@querydeck/mcp";
 
 const { address } = serverAddress();
+const db = openDb();
 
 export function mcpHealthHandler(c: Context) {
   return c.json({ ok: true, endpoint: "/mcp", url: `http://${address}/mcp` });
@@ -17,7 +18,8 @@ export async function mcpPostHandler(c: Context) {
   const agent = getAgentFromRequest(c.req.raw);
   if (!agent) throw new QueryDeckError("unauthorized", "UNAUTHORIZED", 401);
   const body = await c.req.json().catch(() => null);
-  const server = makeMcpServer(agent);
+  // Engine-scoped tool sets (spec §12.2): only expose SQL tools to Postgres-bound agents, etc.
+  const server = makeMcpServer(agent, getAgentWorkspaces(db, agent.id));
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   await server.connect(transport);
   return transport.handleRequest(c.req.raw, { parsedBody: body });

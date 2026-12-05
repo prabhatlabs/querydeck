@@ -17,7 +17,6 @@ import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "./run.js";
 
 export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sql: string): Promise<ExplainResult> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:explain ${sql.slice(0, 500)}` },
@@ -33,6 +32,8 @@ export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sq
       const op = opOf(c.types);
       const checks = c.scopes.length > 0 ? c.scopes.map((s) => ({ op, schema: s.schema, table: s.table })) : [{ op }];
       const limits = guardSql(db, actor, workspaceId, checks);
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
       const rows = await runSql(client, limits.timeoutMs, explainSql);

@@ -79,6 +79,34 @@ export function validateFilter(filter: Record<string, unknown>): void {
     throw QueryDeckError.blocked(`filter operator ${hit} is blocked (server-side JS)`, "MONGO_FILTER_BLOCKED", 400);
 }
 
+/**
+ * Recursively reject blocked stage operators ANYWHERE in a pipeline value — not just
+ * at top level. `$lookup`/$graphLookup/$unionWith/$out/$merge nested inside `$facet`,
+ * `$bucket`, a sub-pipeline or a pipeline update would otherwise escape the blocklist
+ * and (for cross-collection stages) the per-collection policy check.
+ */
+function assertNoBlockedStages(value: unknown, depth = 0): void {
+  if (depth > MAX_DEPTH) {
+    throw QueryDeckError.blocked("query JSON is nested too deeply", "MONGO_QUERY_TOO_DEEP", 400);
+  }
+  if (Array.isArray(value)) {
+    for (const v of value) assertNoBlockedStages(v, depth + 1);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (BLOCKED_STAGES.has(k)) {
+        throw QueryDeckError.blocked(
+          `aggregation stage ${k} is blocked (write-capable, server-side JS, cross-collection or metadata)`,
+          "MONGO_PIPELINE_BLOCKED",
+          400,
+        );
+      }
+      assertNoBlockedStages(v, depth + 1);
+    }
+  }
+}
+
 export function validatePipeline(pipeline: Record<string, unknown>[]): void {
   if (!Array.isArray(pipeline)) {
     throw QueryDeckError.blocked("pipeline must be an array of stage objects", "MONGO_PIPELINE_BLOCKED", 400);
@@ -102,6 +130,8 @@ export function validatePipeline(pipeline: Record<string, unknown>[]): void {
     const hit = findBanned(stage, JS_OPS);
     if (hit) throw QueryDeckError.blocked(`banned operator ${hit} in pipeline`, "MONGO_PIPELINE_BLOCKED", 400);
   }
+  // Catch blocked stages smuggled into nested pipelines (e.g. $facet / $bucket).
+  assertNoBlockedStages(pipeline);
 }
 
 /**

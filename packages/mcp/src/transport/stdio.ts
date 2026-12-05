@@ -3,7 +3,16 @@
 // (the old shim ran the full server in-process against SQLite directly).
 // Agent token comes from QUERYDECK_AGENT_TOKEN / QUERYDECK_TOKEN (client config). Fail closed.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  unlinkSync,
+  openSync,
+  writeSync,
+  closeSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -11,6 +20,7 @@ import { VERSION } from "@querydeck/core";
 
 const APP_DIR = join(homedir(), ".querydeck");
 const STATE_FILE = join(APP_DIR, "state.json");
+const LOCK_FILE = join(APP_DIR, "backend.lock");
 const DEFAULT_PORT = Number(process.env.QUERYDECK_PORT ?? 3101);
 // Resolve the backend entry relative to THIS file — MCP clients launch the shim from
 // arbitrary working directories, so process.cwd() is not the repo root.
@@ -33,50 +43,133 @@ async function health(port: number): Promise<boolean> {
   }
 }
 
-async function ensureBackend(): Promise<number> {
-  if (existsSync(STATE_FILE)) {
+function processAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Atomic-ish single-instance lock (O_EXCL). A crashed shim's stale lock is reclaimed. */
+function acquireLock(): boolean {
+  try {
+    const fd = openSync(LOCK_FILE, "wx", 0o600);
+    writeSync(fd, String(process.pid));
+    closeSync(fd);
+    return true;
+  } catch {
     try {
-      const s = JSON.parse(readFileSync(STATE_FILE, "utf8")) as State;
-      if (await health(s.port)) return s.port;
+      const pid = Number(readFileSync(LOCK_FILE, "utf8").trim());
+      if (!processAlive(pid)) {
+        unlinkSync(LOCK_FILE);
+        return acquireLock();
+      }
     } catch {
-      /* stale state file */
+      /* ignore unreadable lock */
     }
+    return false;
+  }
+}
+
+function releaseLock(): void {
+  try {
+    unlinkSync(LOCK_FILE);
+  } catch {
+    /* already gone */
+  }
+}
+
+async function waitForHealthy(port: number, tries = 80): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (await health(port)) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+/**
+ * Only forward the config a headless backend needs. Inheriting the agent's full
+ * environment would hand it arbitrary secrets (and a passphrase it should not see).
+ */
+function minimalEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    TMPDIR: process.env.TMPDIR,
+    QUERYDECK_PORT: String(DEFAULT_PORT),
+  };
+  for (const key of ["QUERYDECK_DB_PATH", "QUERYDECK_WEB_DIST"]) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  return env;
+}
+
+function readState(): State | null {
+  try {
+    return JSON.parse(readFileSync(STATE_FILE, "utf8")) as State;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureBackend(): Promise<number> {
+  // 1. A running backend advertised by the state file.
+  const state = readState();
+  if (state && (await health(state.port))) return state.port;
+  if (existsSync(STATE_FILE)) {
     try {
       unlinkSync(STATE_FILE);
     } catch {
       /* ignore */
     }
   }
-  if (!existsSync(BACKEND_ENTRY)) {
+
+  // 2. Single-instance: losers wait for the winner instead of spawning a second backend.
+  if (!acquireLock()) {
+    if (await waitForHealthy(DEFAULT_PORT)) return DEFAULT_PORT;
     throw new Error(
-      `QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
+      `QueryDeck backend is starting on port ${DEFAULT_PORT} but did not become ready. Retry shortly, or start it manually with "bun run dev".`,
     );
   }
-  mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
-  const child = spawn("bun", ["run", BACKEND_ENTRY], {
-    detached: true,
-    stdio: "ignore",
-    env: { ...process.env, QUERYDECK_PORT: String(DEFAULT_PORT) },
-    cwd: REPO_ROOT,
-  });
-  child.unref();
-  writeFileSync(
-    STATE_FILE,
-    JSON.stringify({
-      port: DEFAULT_PORT,
-      pid: child.pid ?? 0,
-      version: VERSION,
-      started_at: new Date().toISOString(),
-    } satisfies State),
-    { mode: 0o600 },
-  );
-  for (let i = 0; i < 50; i++) {
-    if (await health(DEFAULT_PORT)) return DEFAULT_PORT;
-    await new Promise((r) => setTimeout(r, 100));
+
+  try {
+    // Another shim may have started it while we waited for the lock.
+    const current = readState();
+    if (current && (await health(current.port))) return current.port;
+
+    if (!existsSync(BACKEND_ENTRY)) {
+      throw new Error(
+        `QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
+      );
+    }
+    mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
+    const child = spawn("bun", ["run", BACKEND_ENTRY], {
+      detached: true,
+      stdio: "ignore",
+      env: minimalEnv(),
+      cwd: REPO_ROOT,
+    });
+    child.unref();
+    writeFileSync(
+      STATE_FILE,
+      JSON.stringify({
+        port: DEFAULT_PORT,
+        pid: child.pid ?? 0,
+        version: VERSION,
+        started_at: new Date().toISOString(),
+      } satisfies State),
+      { mode: 0o600 },
+    );
+    if (await waitForHealthy(DEFAULT_PORT)) return DEFAULT_PORT;
+    throw new Error(
+      `QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
+    );
+  } finally {
+    releaseLock();
   }
-  throw new Error(
-    `QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
-  );
 }
 
 interface JsonRpcMessage {

@@ -75,8 +75,8 @@ export default function AgentsPanel() {
     <div>
       <h2 className="text-xl font-bold">Agents</h2>
       <p className="text-xs text-muted-foreground">
-        Named profiles bound to workspaces. Tokens are shown once. Revocation is immediate. Default deny; policy is per
-        workspace.
+        Named profiles bound to workspaces. Tokens are shown once. Revocation is immediate. Read-only by default; writes
+        require an explicit grant. Policy is per workspace.
       </p>
 
       {token && (
@@ -202,7 +202,7 @@ function RevokeButton({ id }: { id: string }) {
 
 function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: WorkspacePublic[] }) {
   const agentId = agent.id;
-  const { perms, policies, loadError, loadPermissions, loadPolicies, setPolicy } = useAgentsStore(
+  const { perms, policies, loadError, loadPermissions, loadPolicies, setPolicy, setBinding } = useAgentsStore(
     useShallow((s) => ({
       perms: s.permissions[agentId],
       policies: s.policies[agentId],
@@ -210,8 +210,28 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
       loadPermissions: s.loadPermissions,
       loadPolicies: s.loadPolicies,
       setPolicy: s.setPolicy,
+      setBinding: s.setBinding,
     })),
   );
+
+  const [boundIds, setBoundIds] = useState<string[]>(agent.workspaceIds);
+  const [savingBinding, setSavingBinding] = useState(false);
+  useEffect(() => {
+    setBoundIds(agent.workspaceIds);
+  }, [agent.workspaceIds]);
+
+  async function saveBinding() {
+    setSavingBinding(true);
+    try {
+      await setBinding(agentId, boundIds);
+      await Promise.all([loadPermissions(agentId), loadPolicies(agentId)]);
+      toast.success("Workspace binding updated");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to update binding"));
+    } finally {
+      setSavingBinding(false);
+    }
+  }
 
   const boundWorkspaces = workspaces.filter((w) => agent.workspaceIds.includes(w.id));
   const [wsId, setWsId] = useState("");
@@ -343,7 +363,7 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
                     </span>
                   </>
                 ) : (
-                  <Badge variant="outline">no policy — default deny</Badge>
+                  <Badge variant="outline">workspace missing — no access</Badge>
                 )}
               </div>
             ))}
@@ -358,6 +378,30 @@ function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: Wo
         ) : (
           <StateMessage variant="loading" title="Loading permissions…" />
         )}
+
+        <div className="mt-4 space-y-2 border-t pt-4">
+          <Label>Bound workspaces</Label>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {workspaces.map((w) => (
+              <div key={w.id} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  id={`bind-${w.id}`}
+                  checked={boundIds.includes(w.id)}
+                  onCheckedChange={(c) =>
+                    setBoundIds(c === true ? [...boundIds, w.id] : boundIds.filter((x) => x !== w.id))
+                  }
+                />
+                <Label htmlFor={`bind-${w.id}`}>
+                  {w.name} ({w.engine})
+                </Label>
+              </div>
+            ))}
+            {workspaces.length === 0 && <span className="text-xs text-muted-foreground">No workspaces saved.</span>}
+          </div>
+          <Button size="sm" disabled={savingBinding} onClick={saveBinding}>
+            {savingBinding ? "Saving..." : "Save binding"}
+          </Button>
+        </div>
 
         <div className="mt-4 space-y-3 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2">

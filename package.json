@@ -19,6 +19,7 @@
     "build": "bun run --filter '*' build",
     "build:web": "bun run --filter @querydeck/web build",
     "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "mcp:stdio": "bun run --filter @querydeck/mcp mcp:stdio",
@@ -29,6 +30,7 @@
     "spike:detached": "bun run --filter @querydeck/mcp spike:detached"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/node": "^22.15.0",
     "prettier": "^3.10.2",
     "typescript": "^5.8.3"

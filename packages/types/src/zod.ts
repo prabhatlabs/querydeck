@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+// Shared identifier primitives (API + MCP tool arguments). Bounded to prevent huge keys.
+export const WorkspaceIdSchema = z.string().min(1).max(200);
+export const IdentifierSchema = z.string().min(1).max(128);
+export const SqlTextSchema = z.string().min(1).max(100_000);
+
 export const EngineSchema = z.enum(["postgres", "mongodb"]);
 export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
 export const ViewModeSchema = z.enum(["grid", "list"]);
@@ -254,6 +259,25 @@ export const SqlPolicySchema = z.object({
         operations: SqlOperationsSchema,
       }),
     )
+    .superRefine((scopes, ctx) => {
+      scopes.forEach((s, i) => {
+        if (s.scope === "schema" && !s.schema) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "schema"], message: "schema scope requires schema" });
+        }
+        if (s.scope === "table") {
+          if (!s.table) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "table"], message: "table scope requires table" });
+          }
+        }
+        if (s.scope === "workspace" && (s.schema !== undefined || s.table !== undefined)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [i, "scope"],
+            message: "workspace scope must not set schema/table",
+          });
+        }
+      });
+    })
     .optional(),
 });
 export const MongoPolicySchema = z.object({
@@ -268,5 +292,26 @@ export const MongoPolicySchema = z.object({
         operations: MongoOperationsSchema,
       }),
     )
+    .superRefine((scopes, ctx) => {
+      scopes.forEach((s, i) => {
+        if (s.scope === "db" && !s.db) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "db"], message: "db scope requires db" });
+        }
+        if (s.scope === "collection" && !s.collection) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [i, "collection"],
+            message: "collection scope requires collection",
+          });
+        }
+        if (s.scope === "workspace" && (s.db !== undefined || s.collection !== undefined)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [i, "scope"],
+            message: "workspace scope must not set db/collection",
+          });
+        }
+      });
+    })
     .optional(),
 });

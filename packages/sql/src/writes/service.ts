@@ -30,7 +30,6 @@ async function runWrite(
   build: () => { sql: string; params: unknown[] },
   verb: string,
 ): Promise<WriteResult> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   const label = `sql:${verb} ${target.schema}.${target.table}`;
   return withQueryLog(
     db,
@@ -38,6 +37,8 @@ async function runWrite(
     async () => {
       const limits = guardSql(db, actor, workspaceId, [{ op, schema: target.schema, table: target.table }]);
       const { sql, params } = build();
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const started = Date.now();
       const rows = await runSql(client, limits.timeoutMs, sql, params);

@@ -1,0 +1,144 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_MONGO_POLICY, DEFAULT_SQL_POLICY } from "@querydeck/types";
+import { MongoPolicySchema, SqlPolicySchema } from "@querydeck/types/zod";
+import { memoryDb, seedWorkspace } from "../testing/db.js";
+import { HUMAN_ACTOR } from "./guard.js";
+import {
+  evalMongoOperation,
+  evalSqlOperation,
+  isMongoOperationAllowed,
+  isSqlOperationAllowed,
+  setPolicy,
+} from "./policy.js";
+
+const denySql = { read: false, insert: false, update: false, delete: false, ddl: false };
+const allowSql = { read: true, insert: true, update: true, delete: true, ddl: true };
+const allowMongo = { find: true, aggregate: true, insert: true, update: true, delete: true };
+const denyMongo = { find: false, aggregate: false, insert: false, update: false, delete: false };
+
+function sqlPolicy(scopes: Array<Record<string, unknown>>, operations = DEFAULT_SQL_POLICY.operations) {
+  return { operations, limits: DEFAULT_SQL_POLICY.limits, scopes } as never;
+}
+
+function mongoPolicy(scopes: Array<Record<string, unknown>>, operations = DEFAULT_MONGO_POLICY.operations) {
+  return { operations, limits: DEFAULT_MONGO_POLICY.limits, scopes } as never;
+}
+
+describe("SQL policy evaluation", () => {
+  test("default policy allows reads and denies writes", () => {
+    expect(evalSqlOperation(DEFAULT_SQL_POLICY, "read").allowed).toBe(true);
+    expect(evalSqlOperation(DEFAULT_SQL_POLICY, "insert").allowed).toBe(false);
+    expect(evalSqlOperation(DEFAULT_SQL_POLICY, "ddl").allowed).toBe(false);
+  });
+
+  test("qualified table deny applies to qualified references", () => {
+    const p = sqlPolicy([{ scope: "table", schema: "public", table: "secrets", operations: denySql }]);
+    expect(evalSqlOperation(p, "read", { schema: "public", table: "secrets" }).allowed).toBe(false);
+  });
+
+  test("REGRESSION: qualified table deny also applies to unqualified references", () => {
+    const p = sqlPolicy([{ scope: "table", schema: "public", table: "secrets", operations: denySql }]);
+    expect(evalSqlOperation(p, "read", { table: "secrets" }).allowed).toBe(false);
+  });
+
+  test("unqualified reference is denied if any matching rule denies (fail closed)", () => {
+    const p = sqlPolicy([
+      { scope: "table", schema: "public", table: "secrets", operations: allowSql },
+      { scope: "table", schema: "private", table: "secrets", operations: denySql },
+    ]);
+    expect(evalSqlOperation(p, "read", { table: "secrets" }).allowed).toBe(false);
+  });
+
+  test("more specific table allow beats schema deny", () => {
+    const p = sqlPolicy([
+      { scope: "schema", schema: "public", operations: denySql },
+      { scope: "table", schema: "public", table: "users", operations: { ...denySql, read: true } },
+    ]);
+    expect(evalSqlOperation(p, "read", { schema: "public", table: "users" }).allowed).toBe(true);
+    expect(evalSqlOperation(p, "read", { schema: "public", table: "other" }).allowed).toBe(false);
+  });
+
+  test("a scopes[] workspace entry overrides the top-level operations", () => {
+    const p = sqlPolicy([{ scope: "workspace", operations: denySql }], allowSql);
+    expect(evalSqlOperation(p, "delete", { table: "anything" }).allowed).toBe(false);
+  });
+});
+
+describe("Mongo policy evaluation", () => {
+  test("default policy allows find and denies writes", () => {
+    expect(evalMongoOperation(DEFAULT_MONGO_POLICY, "find").allowed).toBe(true);
+    expect(evalMongoOperation(DEFAULT_MONGO_POLICY, "insert").allowed).toBe(false);
+  });
+
+  test("collection deny applies to db-qualified and unqualified references", () => {
+    const p = mongoPolicy([{ scope: "collection", db: "shop", collection: "secrets", operations: denyMongo }]);
+    expect(evalMongoOperation(p, "find", { db: "shop", collection: "secrets" }).allowed).toBe(false);
+    expect(evalMongoOperation(p, "find", { collection: "secrets" }).allowed).toBe(false);
+  });
+
+  test("db scope applies to collections without a specific rule", () => {
+    const p = mongoPolicy([{ scope: "db", db: "shop", operations: { ...denyMongo, find: true } }]);
+    expect(evalMongoOperation(p, "find", { db: "shop", collection: "anything" }).allowed).toBe(true);
+    expect(evalMongoOperation(p, "insert", { db: "shop", collection: "anything" }).allowed).toBe(false);
+  });
+});
+
+describe("non-throwing listing checks", () => {
+  test("humans are always allowed; agents follow stored policy", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a1", "a1", "hash");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a1", ws);
+    setPolicy(db, "a1", ws, sqlPolicy([{ scope: "table", schema: "public", table: "secrets", operations: denySql }]));
+    const agent = { type: "agent" as const, id: "a1" };
+
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { table: "secrets" })).toBe(false);
+    expect(isSqlOperationAllowed(db, HUMAN_ACTOR, ws, "read", { table: "secrets" })).toBe(true);
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(true);
+  });
+
+  test("mongo listing check follows policy", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "m1", "mongodb");
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a2", "a2", "hash2");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a2", ws);
+    setPolicy(
+      db,
+      "a2",
+      ws,
+      mongoPolicy([{ scope: "collection", db: "shop", collection: "secrets", operations: denyMongo }]),
+    );
+    const agent = { type: "agent" as const, id: "a2" };
+
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "secrets" })).toBe(false);
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "orders" })).toBe(true);
+  });
+});
+
+describe("policy schema validation", () => {
+  test("workspace scope must not carry schema/table", () => {
+    const bad = {
+      operations: allowSql,
+      limits: DEFAULT_SQL_POLICY.limits,
+      scopes: [{ scope: "workspace", schema: "public", operations: allowSql }],
+    };
+    expect(SqlPolicySchema.safeParse(bad).success).toBe(false);
+  });
+
+  test("schema/table scopes require their identifier", () => {
+    expect(
+      SqlPolicySchema.safeParse({
+        operations: allowSql,
+        limits: DEFAULT_SQL_POLICY.limits,
+        scopes: [{ scope: "table", operations: allowSql }],
+      }).success,
+    ).toBe(false);
+    expect(
+      MongoPolicySchema.safeParse({
+        operations: allowMongo,
+        limits: DEFAULT_MONGO_POLICY.limits,
+        scopes: [{ scope: "collection", operations: allowMongo }],
+      }).success,
+    ).toBe(false);
+  });
+});

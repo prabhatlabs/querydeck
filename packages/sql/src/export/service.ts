@@ -18,12 +18,13 @@ export async function exportTable(
   opts: { schema: string; table: string; format: ExportFormat },
 ): Promise<ExportPayload> {
   const { schema, table, format } = opts;
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:export ${schema}.${table} ${format}` },
     async () => {
       const limits = guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
       const pageSize = Math.min(LIMITS.MAX_PAGE_SIZE, limits.maxRows);

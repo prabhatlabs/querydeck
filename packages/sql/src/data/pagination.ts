@@ -58,9 +58,9 @@ export async function readTablePage(
   opts: PageQuery & { schema: string; table: string },
 ): Promise<PageResult> {
   const { schema, table } = opts;
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(db, { actor, workspaceId, operation: `sql:data ${schema}.${table}` }, async () => {
     const limits = guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+    const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
     const pageSize = Math.min(clampPageSize(opts.pageSize ?? 100), limits.maxRows);
     const page = Number.isFinite(opts.page) ? Math.max(1, Math.floor(opts.page as number)) : 1;
     const offset = (page - 1) * pageSize;

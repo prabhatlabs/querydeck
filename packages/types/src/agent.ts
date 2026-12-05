@@ -17,6 +17,13 @@ export interface AgentPublic {
   revoked: boolean;
 }
 
+/** A workspace an agent is bound to, with the engine so MCP clients can pick tools. No credentials. */
+export interface AgentWorkspace {
+  id: string;
+  name: string;
+  engine: Engine;
+}
+
 export interface CreateAgentInput {
   name: string;
   workspaceIds: string[];

@@ -2,7 +2,7 @@
 // Agent ids are name-derived; duplicate names are rejected explicitly (the old
 // INSERT OR REPLACE silently rotated tokens or died on an FK constraint).
 import { createHash, randomBytes } from "node:crypto";
-import type { AgentPublic, AgentRow } from "@querydeck/types";
+import type { AgentPublic, AgentRow, AgentWorkspace } from "@querydeck/types";
 import type { Db } from "../db/client.js";
 import { QueryDeckError } from "../errors.js";
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "./policy.js";
@@ -76,6 +76,18 @@ export function getAgentPublic(db: Db, id: string): AgentPublic | null {
     db.prepare(`SELECT workspace_id FROM agent_workspaces WHERE agent_id = ?`).all(id) as { workspace_id: string }[]
   ).map((r) => r.workspace_id);
   return { id: a.id, name: a.name, workspaceIds: ws, created_at: a.created_at, revoked: !!a.revoked_at };
+}
+
+/** Workspaces an agent is bound to (id/name/engine only — never credentials). */
+export function getAgentWorkspaces(db: Db, agentId: string): AgentWorkspace[] {
+  return db
+    .prepare(
+      `SELECT w.id, w.name, w.engine FROM workspaces w
+       JOIN agent_workspaces aw ON aw.workspace_id = w.id
+       WHERE aw.agent_id = ?
+       ORDER BY w.created_at, w.id`,
+    )
+    .all(agentId) as unknown as AgentWorkspace[];
 }
 
 export function listAgents(db: Db): AgentPublic[] {

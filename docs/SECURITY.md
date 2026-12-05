@@ -5,7 +5,7 @@
 - **Single-user login required.** The app is local-first for one user. First run seeds a default password `admin@123` (shown on the login page until changed); the UI forces a password change after first login, then the hint is gone. Passwords are hashed (scrypt) in SQLite; sessions are HttpOnly cookies with server-side hash storage.
 - **Localhost-only.** Default bind `127.0.0.1`; no LAN exposure unless explicitly configured.
 - **Host/Origin validated** on every request (CSRF / DNS-rebinding defence).
-- **Default deny.** Agents start with no access; workspace binding + per-workspace policy grant access.
+- **Read-only by default.** An agent starts with no workspace access; binding a workspace grants read/find only. Writes (insert/update/delete/ddl) are denied until explicitly enabled in the per-workspace policy.
 - **Fail closed.** Missing token, unbound workspace, policy denial, and malformed args all return 4xx and log a blocked entry.
 - **Tokens are hashed at rest** (SHA-256) and shown once. Revocation is immediate.
 - **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `QUERYDECK_PASSPHRASE` env override, else an app-managed key file at `~/.querydeck/key.json` (0600, auto-generated on first use, changeable in Settings). URIs are redacted from every log/error.
@@ -20,11 +20,13 @@ Evaluation is **default-deny**; the most specific scope wins:
 2. Schema / database scope
 3. Workspace scope (the agent's per-workspace policy)
 
-Within a scope, the operation flag decides. Unknown operations are denied. This is implemented in `packages/core/src/agents.ts` (`evalSqlOperation` / `evalMongoOperation`).
+Within a scope, the operation flag decides. Unknown operations are denied. Rules match by table/collection NAME even when the query omits the schema/database: if an unqualified name could match a denying rule, the operation is denied (fail closed). Implemented in `packages/core/src/agents/policy.ts` (`evalSqlOperation` / `evalMongoOperation`).
+
+MCP tool sets are engine-scoped: a Postgres-only agent sees only SQL tools, a MongoDB-only agent only Mongo tools. Tool visibility is not authorization — every call is re-checked by the services. Table/collection/schema/database listings omit scopes the policy denies.
 
 ## Restricted DB roles (defense in depth)
 
-**PostgreSQL** — run once with your _admin_ credentials (generators in `packages/sql/src/roles.ts`):
+**PostgreSQL** — run once with your _admin_ credentials (generators in `packages/sql/src/roles/service.ts`):
 
 ```sql
 -- Read-only agent role (example):
@@ -36,7 +38,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO querydeck_agent_ro;
 
 Then point the workspace URI at the restricted user, so even a policy bug can't write.
 
-**MongoDB** (`packages/mongo/src/roles.ts`):
+**MongoDB** (`packages/mongo/src/roles/service.ts`):
 
 ```js
 db.getSiblingDB("app").createUser({

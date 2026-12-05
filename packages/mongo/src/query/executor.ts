@@ -28,7 +28,6 @@ export function serialize(value: unknown): unknown {
 }
 
 export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: FindInput): Promise<FindResponse> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
   const { db: dbName, collection } = req;
   const filter = req.filter ?? {};
   return withQueryLog(
@@ -39,6 +38,7 @@ export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: F
       const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
       const limit = Math.min(clampPageSize(req.limit ?? 100), limits.maxRows);
       const skip = Math.max(0, Math.floor(req.skip ?? 0));
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const col = client.db(dbName).collection(collection);
       const started = Date.now();
@@ -63,7 +63,6 @@ export async function countDocs(
   workspaceId: string,
   req: { db: string; collection: string; filter?: Record<string, unknown> },
 ): Promise<CountResponse> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
   const filter = req.filter ?? {};
   return withQueryLog(
     db,
@@ -71,6 +70,7 @@ export async function countDocs(
     async () => {
       validateFilter(filter);
       const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: req.db, collection: req.collection }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const started = Date.now();
       const count = await client
@@ -89,13 +89,13 @@ export async function aggregateDocs(
   workspaceId: string,
   req: AggregateInput,
 ): Promise<AggregateResponse> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `mongo:aggregate ${req.db}.${req.collection}` },
     async () => {
       validatePipeline(req.pipeline);
       const limits = guardMongo(db, actor, workspaceId, [{ op: "aggregate", db: req.db, collection: req.collection }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       // Push the row cap to the SERVER (the old code materialized the full result first).
       const pipeline: Record<string, unknown>[] = [...req.pipeline];
       const last = pipeline[pipeline.length - 1];

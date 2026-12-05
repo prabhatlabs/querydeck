@@ -15,7 +15,6 @@ export async function writeDocs(
   op: MongoWriteOp,
   req: { db: string; collection: string; filter?: Record<string, unknown>; document?: unknown; update?: unknown },
 ): Promise<WriteResult> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
   const label = `mongo:${op} ${req.db}.${req.collection}`;
   return withQueryLog(
     db,
@@ -34,6 +33,8 @@ export async function writeDocs(
       if (op === "insert") validateDocument(req.document);
       if (op === "update") validateUpdate(req.update);
 
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const col = client.db(req.db).collection(req.collection);
       const started = Date.now();

@@ -26,12 +26,13 @@ export async function exportDocs(
   opts: { db: string; collection: string; format: ExportFormat },
 ): Promise<ExportPayload> {
   const { db: dbName, collection, format } = opts;
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `mongo:export ${dbName}.${collection} ${format}` },
     async () => {
       const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const col = client.db(dbName).collection(collection);
       const docs = serialize(await col.find({}).limit(limits.maxRows).maxTimeMS(limits.timeoutMs).toArray()) as Record<

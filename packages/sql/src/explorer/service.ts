@@ -1,6 +1,6 @@
 // SQL explorer (spec §7.1) through the shared pipeline: schemas, tables, views,
 // columns, indexes, constraints. Policy-gated (read) and logged for humans AND agents.
-import { guardSql, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+import { guardSql, isSqlOperationAllowed, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
 import type {
   Actor,
   SchemaRow,
@@ -14,30 +14,33 @@ import type {
 import { getClientForWorkspace } from "../connection/pool.js";
 
 export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Promise<SchemaRow[]> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: "sql:list_schemas" },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read" }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const rows = await sql`
       SELECT schema_name FROM information_schema.schemata
       WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
       ORDER BY schema_name`;
-      return rows as unknown as SchemaRow[];
+      // Least information: don't reveal schemas the agent cannot read.
+      return (rows as unknown as SchemaRow[]).filter((r) =>
+        isSqlOperationAllowed(db, actor, workspaceId, "read", { schema: r.schema_name }),
+      );
     },
     (r) => `${r.length} schemas`,
   );
 }
 
 export async function listTables(db: Db, actor: Actor, workspaceId: string, schema?: string): Promise<TableRow[]> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const rows = schema
         ? await sql`
@@ -50,7 +53,10 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
         FROM information_schema.tables
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
         ORDER BY table_schema, table_name`;
-      return rows as unknown as TableRow[];
+      // Least information: don't reveal tables the agent cannot read.
+      return (rows as unknown as TableRow[]).filter((r) =>
+        isSqlOperationAllowed(db, actor, workspaceId, "read", { schema: r.table_schema, table: r.table_name }),
+      );
     },
     (r) => `${r.length} tables`,
   );
@@ -63,12 +69,12 @@ export async function describeTable(
   schema: string,
   table: string,
 ): Promise<DescribeTable> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:describe ${schema}.${table}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const columns = await sql`
       SELECT column_name, data_type, udt_name, is_nullable, column_default, ordinal_position
@@ -103,12 +109,12 @@ export async function describeSchemaGraph(
   workspaceId: string,
   schema: string,
 ): Promise<SqlSchemaGraph> {
-  const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:schema_graph ${schema}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
 
       const colRows = await sql`
@@ -162,7 +168,11 @@ export async function describeSchemaGraph(
       }
 
       const tables = [...tablesMap.values()].sort((a, b) => a.table.localeCompare(b.table));
-      return { schema, tables };
+      // Least information: omit tables the agent cannot read.
+      return {
+        schema,
+        tables: tables.filter((t) => isSqlOperationAllowed(db, actor, workspaceId, "read", { schema, table: t.table })),
+      };
     },
     (g) => `${g.tables.length} tables`,
   );

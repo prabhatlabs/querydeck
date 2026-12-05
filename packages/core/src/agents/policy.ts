@@ -3,7 +3,14 @@
 // schema/db > workspace) regardless of array order — the old implementation was
 // first-match-in-array-order, which contradicted the documented precedence.
 import type { Db } from "../db/client.js";
-import type { SqlPolicy, MongoPolicy, SqlOperation, MongoOperation, EffectivePermissions } from "@querydeck/types";
+import type {
+  Actor,
+  SqlPolicy,
+  MongoPolicy,
+  SqlOperation,
+  MongoOperation,
+  EffectivePermissions,
+} from "@querydeck/types";
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { getAgentPublic } from "./identity.js";
@@ -46,6 +53,25 @@ export function setPolicy(db: Db, agentId: string, workspaceId: string, policy: 
   );
 }
 
+/** The workspace-level rule is the `scopes[]` workspace entry when present, else top-level ops. */
+function sqlWorkspaceOperations(policy: SqlPolicy): SqlPolicy["operations"] {
+  return (policy.scopes ?? []).find((s) => s.scope === "workspace")?.operations ?? policy.operations;
+}
+
+function mongoWorkspaceOperations(policy: MongoPolicy): MongoPolicy["operations"] {
+  return (policy.scopes ?? []).find((s) => s.scope === "workspace")?.operations ?? policy.operations;
+}
+
+/**
+ * Table-level SQL rules always apply to the table NAME, even when the query omits the
+ * schema. A schema-qualified rule must not be bypassed by writing `FROM secrets`
+ * instead of `FROM public.secrets`.
+ *
+ * - Qualified reference: exact (schema+table) rule wins, then the unqualified (table-only)
+ *   rule; other schemas' rules do not apply.
+ * - Unqualified reference: any matching table rule that DENIES the operation wins
+ *   (fail closed), because the unqualified name could resolve to that schema.
+ */
 export function evalSqlOperation(
   policy: SqlPolicy,
   op: SqlOperation,
@@ -53,20 +79,32 @@ export function evalSqlOperation(
 ): { allowed: boolean; rule: string } {
   const scopes = policy.scopes ?? [];
   if (scope?.table) {
-    const candidates = scopes.filter(
-      (s) => s.scope === "table" && s.table === scope.table && (s.schema === undefined || s.schema === scope.schema),
-    );
-    const rule = candidates.find((s) => s.schema === scope.schema) ?? candidates[0];
-    if (rule)
-      return { allowed: !!rule.operations[op], rule: `table:${scope.schema ? `${scope.schema}.` : ""}${scope.table}` };
+    const tableRules = scopes.filter((s) => s.scope === "table" && s.table === scope.table);
+    if (scope.schema !== undefined) {
+      const exact = tableRules.find((s) => s.schema === scope.schema);
+      if (exact) return { allowed: !!exact.operations[op], rule: `table:${scope.schema}.${scope.table}` };
+      const unqualified = tableRules.find((s) => s.schema === undefined);
+      if (unqualified) return { allowed: !!unqualified.operations[op], rule: `table:${scope.table}` };
+    } else if (tableRules.length > 0) {
+      const denying = tableRules.find((s) => !s.operations[op]);
+      if (denying) {
+        return { allowed: false, rule: `table:${denying.schema ? `${denying.schema}.` : ""}${scope.table}` };
+      }
+      return { allowed: true, rule: `table:${scope.table}` };
+    }
   }
   if (scope?.schema) {
     const rule = scopes.find((s) => s.scope === "schema" && s.schema === scope.schema);
     if (rule) return { allowed: !!rule.operations[op], rule: `schema:${scope.schema}` };
   }
-  return { allowed: !!policy.operations[op], rule: "workspace" };
+  return { allowed: !!sqlWorkspaceOperations(policy)[op], rule: "workspace" };
 }
 
+/**
+ * Mongo collection-level rules apply to the collection NAME. A db-qualified rule must
+ * not be bypassed by omitting the database. Same fail-closed rule as SQL when the
+ * database is unknown.
+ */
 export function evalMongoOperation(
   policy: MongoPolicy,
   op: MongoOperation,
@@ -74,21 +112,53 @@ export function evalMongoOperation(
 ): { allowed: boolean; rule: string } {
   const scopes = policy.scopes ?? [];
   if (scope?.collection) {
-    const candidates = scopes.filter(
-      (s) => s.scope === "collection" && s.collection === scope.collection && (s.db === undefined || s.db === scope.db),
-    );
-    const rule = candidates.find((s) => s.db === scope.db) ?? candidates[0];
-    if (rule)
-      return {
-        allowed: !!rule.operations[op],
-        rule: `collection:${scope.db ? `${scope.db}.` : ""}${scope.collection}`,
-      };
+    const collectionRules = scopes.filter((s) => s.scope === "collection" && s.collection === scope.collection);
+    if (scope.db !== undefined) {
+      const exact = collectionRules.find((s) => s.db === scope.db);
+      if (exact) {
+        return { allowed: !!exact.operations[op], rule: `collection:${scope.db}.${scope.collection}` };
+      }
+      const unqualified = collectionRules.find((s) => s.db === undefined);
+      if (unqualified) return { allowed: !!unqualified.operations[op], rule: `collection:${scope.collection}` };
+    } else if (collectionRules.length > 0) {
+      const denying = collectionRules.find((s) => !s.operations[op]);
+      if (denying) {
+        return {
+          allowed: false,
+          rule: `collection:${denying.db ? `${denying.db}.` : ""}${scope.collection}`,
+        };
+      }
+      return { allowed: true, rule: `collection:${scope.collection}` };
+    }
   }
   if (scope?.db) {
     const rule = scopes.find((s) => s.scope === "db" && s.db === scope.db);
     if (rule) return { allowed: !!rule.operations[op], rule: `db:${scope.db}` };
   }
-  return { allowed: !!policy.operations[op], rule: "workspace" };
+  return { allowed: !!mongoWorkspaceOperations(policy)[op], rule: "workspace" };
+}
+
+/** Non-throwing policy check for listing/filtering metadata. Humans are always allowed. */
+export function isSqlOperationAllowed(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  op: SqlOperation,
+  scope?: { schema?: string; table?: string },
+): boolean {
+  if (actor.type !== "agent") return true;
+  return evalSqlOperation(getSqlPolicy(db, actor.id, workspaceId), op, scope).allowed;
+}
+
+export function isMongoOperationAllowed(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  op: MongoOperation,
+  scope?: { db?: string; collection?: string },
+): boolean {
+  if (actor.type !== "agent") return true;
+  return evalMongoOperation(getMongoPolicy(db, actor.id, workspaceId), op, scope).allowed;
 }
 
 export function getEffectivePermissions(db: Db, agentId: string): EffectivePermissions | null {

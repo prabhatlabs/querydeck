@@ -56,6 +56,8 @@ Clients must send `Accept: application/json, text/event-stream` (SDK requirement
 
 Test any tool, then open **Query Log** in the UI — the entry shows the agent id, policy decision, and summary. `get_permissions` returns the agent's effective permissions.
 
+Tool visibility is engine-scoped: an agent bound only to Postgres workspaces sees `sql_*` tools, one bound only to MongoDB sees `mongo_*` tools, and both appear when both engines are bound. `list_workspaces` returns `{id,name,engine}` (never credentials). Tool visibility is not authorization — every call is re-checked against binding and policy server-side.
+
 ## Revoke
 
 Agents tab → Revoke. Takes effect immediately; further calls return 401 and are logged as blocked.
