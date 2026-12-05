@@ -18,6 +18,8 @@
     "dev:all": "bun run --filter @querydeck/backend dev & bun run --filter @querydeck/web dev",
     "build": "bun run --filter '*' build",
     "build:web": "bun run --filter @querydeck/web build",
+    "build:app": "bun run --filter @querydeck/web build && rm -rf apps/backend/public && cp -R apps/web/dist apps/backend/public",
+    "start:app": "bun run --filter @querydeck/backend start",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test",
     "format": "prettier --write .",

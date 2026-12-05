@@ -4,19 +4,28 @@ import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { openDb, validateSession, parseSessionCookie } from "@querydeck/core";
 
+// Local bind hosts only (with optional port). Shared by the Host/Origin guard and CORS so
+// both enforce exactly the same trust boundary.
+const LOCAL_HOST_RE = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
+
+export function isLocalHost(host: string): boolean {
+  return LOCAL_HOST_RE.test(host);
+}
+
+export function isLocalOrigin(origin: string): boolean {
+  try {
+    return isLocalHost(new URL(origin).host);
+  } catch {
+    return false;
+  }
+}
+
 export async function hostOriginGuard(c: Context, next: Next) {
   const host = c.req.header("host") ?? "";
   const origin = c.req.header("origin");
-  const allowed = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
-  if (!allowed.test(host)) return c.json({ error: "invalid_host", message: "invalid host" }, 403);
-  if (origin) {
-    let originHost: string;
-    try {
-      originHost = new URL(origin).host;
-    } catch {
-      return c.json({ error: "invalid_origin", message: "invalid origin" }, 403);
-    }
-    if (!allowed.test(originHost)) return c.json({ error: "invalid_origin", message: "invalid origin" }, 403);
+  if (!isLocalHost(host)) return c.json({ error: "invalid_host", message: "invalid host" }, 403);
+  if (origin && !isLocalOrigin(origin)) {
+    return c.json({ error: "invalid_origin", message: "invalid origin" }, 403);
   }
   await next();
 }

@@ -4,6 +4,9 @@ dist/
 build/
 *.tsbuildinfo
 
+# Built web UI copied into the backend for single-server mode
+apps/backend/public/
+
 # Local runtime data (DB lives outside repo at ~/.querydeck too — never commit secrets/state)
 data/
 # Source directory that happens to be named "data" (SQL pagination service).

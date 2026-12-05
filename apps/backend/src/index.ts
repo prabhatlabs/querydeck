@@ -2,10 +2,11 @@
 // Routes are mounted from routes/*; controllers live in controllers/*. Keep index lean.
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { openDb, logQuery, pruneLog, serverAddress, isQueryDeckError, VERSION } from "@querydeck/core";
-import { hostOriginGuard, bodyLimitGuard, requireAuth } from "./middleware.js";
+import { hostOriginGuard, bodyLimitGuard, requireAuth, isLocalOrigin } from "./middleware.js";
 import { authRoute } from "./routes/auth.js";
 import { settingsRoute } from "./routes/settings.js";
 import { workspacesRoute } from "./routes/workspaces.js";
@@ -17,6 +18,7 @@ import { mcpRoute } from "./routes/mcp.js";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const { host: HOST, port: PORT } = serverAddress();
 
@@ -37,6 +39,28 @@ process.on("uncaughtException", (err) => {
 
 const db = openDb();
 const app = new Hono();
+
+// Localhost-only CORS so a separately served UI (Vite dev/preview) can still call the API.
+// The normal single-server and Vite-proxy paths are same-origin and need no CORS, but this
+// keeps the trust boundary identical to hostOriginGuard.
+app.use(
+  "*",
+  cors({
+    origin: (origin) => (isLocalOrigin(origin) ? origin : null),
+    credentials: true,
+    allowMethods: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowHeaders: [
+      "Content-Type",
+      "Authorization",
+      "x-querydeck-token",
+      "mcp-session-id",
+      "mcp-protocol-version",
+      "accept",
+      "last-event-id",
+    ],
+    maxAge: 600,
+  }),
+);
 
 app.get("/health", (c) =>
   c.json({ ok: true, service: "querydeck", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }),
@@ -83,7 +107,7 @@ app.onError((err, c) => {
 // Prebuilt web UI: static assets + SPA deep-link fallback (spec §4.1). In dev, Vite
 // serves the UI and proxies /api here. serveStatic rejects traversal and falls through
 // to the SPA handler for client-side routes.
-const WEB_DIST = process.env.QUERYDECK_WEB_DIST ?? join(process.cwd(), "apps/web/dist");
+const WEB_DIST = process.env.QUERYDECK_WEB_DIST ?? fileURLToPath(new URL("../public", import.meta.url));
 if (existsSync(join(WEB_DIST, "index.html"))) {
   app.use("/*", serveStatic({ root: WEB_DIST }));
   app.get("/*", async (c) => {

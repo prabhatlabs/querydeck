@@ -8,6 +8,7 @@
 bun install
 bun run typecheck
 bun run build:web
+bun run build:app   # build UI into apps/backend/public (single-server mode)
 ```
 
 ## npm publishing (maintainer)
@@ -30,6 +31,7 @@ After publishing, verify `docs/SETUP.md` snipets (`npx -y querydeck-mcp`) work f
 
 - [ ] `bun run typecheck` green
 - [ ] `bun run build:web` green
+- [ ] `bun run build:app` green
 - [ ] Docker PG + Mongo smoke (create workspace → query → log attribution)
 - [ ] MCP Inspector round-trip (stdio + HTTP)
 - [ ] Windows/macOS CI green (see `.github/workflows/ci.yml`)

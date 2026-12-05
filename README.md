@@ -21,6 +21,17 @@ bun run dev        # backend :3101
 bun run dev:web    # frontend :5173 (second terminal)
 ```
 
+Single-server mode (backend serves the built UI on one port):
+
+```bash
+bun run build:app
+bun run start:app
+# http://127.0.0.1:3101
+
+# Optional port/host overrides:
+bun run start:app -p 3200 -h 0.0.0.0
+```
+
 First login: password is `admin@123` (shown on the login page until you change it). Change it in-app via the **Password** button — the default hint disappears after the first change.
 
 Try it: New workspace → `postgres://querydeck:querydeck@127.0.0.1:5432/querydeck` → browse `public.users` → run `SELECT * FROM public.users LIMIT 5;` → check Query Log.
