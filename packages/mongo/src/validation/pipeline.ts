@@ -8,7 +8,7 @@
 // and metadata/admin stages ($collStats/$indexStats/$currentOp/…).
 import { QueryDeckError } from "@querydeck/core";
 
-export const BLOCKED_STAGES = new Set([
+const BLOCKED_STAGES = new Set([
   "$out",
   "$merge",
   "$where",

@@ -1,20 +1,14 @@
 import { Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@querydeck/ui/components/ui/dropdown-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@querydeck/ui/components/ui/resizable";
-import { MoreHorizontal, Network } from "lucide-react";
+import { Network } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
 import MongoExplorer from "../components/mongo/MongoExplorer";
 import SqlExplorer from "../components/sql/SqlExplorer";
+import { WorkspaceActionsMenu } from "../components/workspaces/WorkspaceActionsMenu";
 import { useWorkspaceActions } from "../hooks/use-workspace-actions";
 import { useDialogStore } from "../store/dialog";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
@@ -149,29 +143,14 @@ export default function WorkspacePage() {
               >
                 {isPg ? "SQL Editor" : "JSON Editor"}
               </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm">
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => open("editWorkspace", { workspaceId: ws.id })}>
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => open("roleScript", { workspaceId: ws.id })}>
-                    DB role script
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => testWorkspace(ws.id)}>Test connection</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive"
-                    onClick={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}
-                  >
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <WorkspaceActionsMenu
+                triggerVariant="outline"
+                triggerSize="icon-sm"
+                onEdit={() => open("editWorkspace", { workspaceId: ws.id })}
+                onRoleScript={() => open("roleScript", { workspaceId: ws.id })}
+                onTest={() => testWorkspace(ws.id)}
+                onDelete={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}
+              />
             </div>
           </div>
 

@@ -1,11 +1,12 @@
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { Db } from "../db/client.js";
+import { sha256Hex } from "../crypto/hash.js";
 import { ensureDefaultUser } from "./user.js";
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function hashSessionToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+  return sha256Hex(token);
 }
 
 export function createSession(db: Db): { token: string; expiresAt: string } {

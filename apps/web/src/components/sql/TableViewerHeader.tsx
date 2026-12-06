@@ -1,14 +1,9 @@
 import { ExportMenu } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@querydeck/ui/components/ui/dropdown-menu";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
-import { PenLine, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { WriteMenu } from "../common/WriteMenu";
 
 export type TableViewerView = "data" | "structure";
 
@@ -45,20 +40,13 @@ export default function TableViewerHeader({
       <Badge variant="secondary">{rowCount} rows</Badge>
       <div className="ml-auto flex gap-2">
         {view === "data" && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1">
-                <PenLine className="size-3.5" /> Write
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => openWrite("insert")}>Insert row</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => openWrite("update")}>Update rows</DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive" onClick={() => openWrite("delete")}>
-                Delete rows
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <WriteMenu
+            items={[
+              { label: "Insert row", onClick: () => openWrite("insert") },
+              { label: "Update rows", onClick: () => openWrite("update") },
+              { label: "Delete rows", onClick: () => openWrite("delete"), destructive: true },
+            ]}
+          />
         )}
         <Button variant="outline" size="sm" className="gap-1" onClick={openAddColumn}>
           <Plus className="size-3.5" /> Column

@@ -5,9 +5,7 @@ import type { FilterOperator } from "@querydeck/types";
 import {
   activeFilters as sharedActiveFilters,
   hasFilterDraft as sharedHasFilterDraft,
-  isCompleteFilter as sharedIsCompleteFilter,
   needsFilterValue,
-  sameFilters as sharedSameFilters,
 } from "@querydeck/ui";
 
 export interface MongoFilterRow {
@@ -38,20 +36,12 @@ export function mongoFilterNeedsValue(operator: FilterOperator): boolean {
   return needsFilterValue(operator, NO_VALUE_OPS);
 }
 
-export function isCompleteMongoFilter(row: MongoFilterRow): boolean {
-  return sharedIsCompleteFilter(fieldOf(row), row.operator, valueOf(row), NO_VALUE_OPS);
-}
-
 export function activeMongoFilters(rows: MongoFilterRow[]): MongoFilterRow[] {
   return sharedActiveFilters(rows, fieldOf, valueOf, NO_VALUE_OPS);
 }
 
 export function hasMongoFilterDraft(rows: MongoFilterRow[]): boolean {
   return sharedHasFilterDraft(rows, fieldOf, valueOf);
-}
-
-export function sameMongoFilters(a: MongoFilterRow[], b: MongoFilterRow[]): boolean {
-  return sharedSameFilters(a, b);
 }
 
 function parseValue(text: string): unknown {

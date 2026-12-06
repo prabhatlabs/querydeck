@@ -1,18 +1,11 @@
 import { Page, PageBody, PageHeader, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@querydeck/ui/components/ui/dropdown-menu";
-import { MoreHorizontal } from "lucide-react";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
+import { WorkspaceActionsMenu } from "../components/workspaces/WorkspaceActionsMenu";
 import { useWorkspaceActions } from "../hooks/use-workspace-actions";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
@@ -65,7 +58,7 @@ export default function HomePage() {
                 </Card>
               </Link>
               <div className="absolute right-2 top-2">
-                <OptionsDropdown
+                <WorkspaceActionsMenu
                   onEdit={() => open("editWorkspace", { workspaceId: w.id })}
                   onTest={() => testWorkspace(w.id)}
                   onDelete={() => deleteWorkspace(w.id, w.name)}
@@ -76,33 +69,5 @@ export default function HomePage() {
         </div>
       </PageBody>
     </Page>
-  );
-}
-
-function OptionsDropdown({
-  onEdit,
-  onTest,
-  onDelete,
-}: {
-  onEdit: () => void;
-  onTest: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" onClick={(e) => e.preventDefault()}>
-          <MoreHorizontal className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
-        <DropdownMenuItem onClick={onTest}>Test connection</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive" onClick={onDelete}>
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

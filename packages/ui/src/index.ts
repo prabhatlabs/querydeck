@@ -4,6 +4,9 @@ export * from "./components/StateMessage.js";
 export * from "./components/StatusBadge.js";
 export * from "./components/LimitSelect.js";
 export * from "./components/ExportMenu.js";
+export * from "./components/DataPagination.js";
+export * from "./components/StructureStatus.js";
+export * from "./components/ViewModeToggle.js";
 // Shared engine-agnostic composites/helpers (used by both SQL and Mongo views).
 export * from "./components/DataDetailSplit.js";
 export * from "./components/DetailPanel.js";

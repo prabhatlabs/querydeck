@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { sortRows } from "../../lib/valueUtils";
 import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
@@ -40,17 +41,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const rawRows = (queryResult?.rows ?? []).map((r) =>
     typeof r === "object" && r !== null ? (r as Record<string, unknown>) : {},
   );
-  const rows = [...rawRows].sort((a, b) => {
-    if (!sortCol) return 0;
-    const va = a[sortCol],
-      vb = b[sortCol];
-    let cmp = 0;
-    if (va === null || va === undefined) cmp = vb === null || vb === undefined ? 0 : -1;
-    else if (vb === null || vb === undefined) cmp = 1;
-    else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
-    else cmp = String(va).localeCompare(String(vb));
-    return sortDir === "desc" ? -cmp : cmp;
-  });
+  const rows = sortRows(rawRows, sortCol, sortDir);
   const displayRows = rows.map((row, index) => ({ row, index }));
   const p: PageQuery = { page: 1, pageSize: rows.length || 100, sortBy: sortCol, sortDir };
   const data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery } = {

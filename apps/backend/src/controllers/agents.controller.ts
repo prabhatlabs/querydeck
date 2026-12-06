@@ -10,14 +10,12 @@ import {
   listAgents,
   getAgentPublic,
   revokeAgent,
-  getWorkspace,
+  requireWorkspace,
   setWorkspaceBinding,
-  getPolicy,
   setPolicy,
   getEffectivePermissions,
 } from "@querydeck/core";
 import { CreateAgentSchema, SetBindingSchema, SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
-import type { AgentPolicy } from "@querydeck/types";
 import { parseBody } from "../http.js";
 
 const db = openDb();
@@ -70,14 +68,6 @@ export async function getPermissionsHandler(c: Context) {
   return c.json(eff);
 }
 
-export async function listPoliciesHandler(c: Context) {
-  const agent = getAgentPublic(db, c.req.param("id")!);
-  if (!agent) throw new QueryDeckError("agent not found", "AGENT_NOT_FOUND", 404);
-  return c.json(
-    agent.workspaceIds.map((wid) => ({ workspaceId: wid, policy: getPolicy(db, agent.id, wid) as AgentPolicy | null })),
-  );
-}
-
 export async function setPolicyHandler(c: Context) {
   const agentId = c.req.param("id")!;
   const workspaceId = c.req.param("workspaceId")!;
@@ -86,8 +76,7 @@ export async function setPolicyHandler(c: Context) {
   if (!agent.workspaceIds.includes(workspaceId)) {
     throw new QueryDeckError(`agent ${agentId} is not bound to workspace ${workspaceId}`, "WORKSPACE_NOT_BOUND", 400);
   }
-  const w = getWorkspace(db, workspaceId);
-  if (!w) throw new QueryDeckError("workspace not found", "WORKSPACE_NOT_FOUND", 404);
+  const w = requireWorkspace(db, workspaceId);
   const policy = w.engine === "postgres" ? await parseBody(c, SqlPolicySchema) : await parseBody(c, MongoPolicySchema);
   setPolicy(db, agentId, workspaceId, policy);
   logQuery(db, {

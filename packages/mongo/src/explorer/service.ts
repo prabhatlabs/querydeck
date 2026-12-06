@@ -16,6 +16,14 @@ import {
 import { getClientForWorkspace } from "../connection/pool.js";
 import { serialize } from "../query/executor.js";
 
+function toIndexRows(indexes: { name?: string; key?: unknown; unique?: boolean }[]) {
+  return indexes.map((i) => ({
+    name: String(i.name),
+    key: i.key as Record<string, unknown>,
+    unique: !!i.unique,
+  }));
+}
+
 export async function listDatabases(db: Db, actor: Actor, workspaceId: string): Promise<DatabaseRow[]> {
   return withQueryLog(
     db,
@@ -82,11 +90,7 @@ export async function describeCollection(
         count: typeof stats?.count === "number" ? stats.count : null,
         size_bytes: typeof stats?.size === "number" ? stats.size : null,
         avg_obj_size: typeof stats?.avgObjSize === "number" ? stats.avgObjSize : null,
-        indexes: indexes.map((i) => ({
-          name: String(i.name),
-          key: i.key as Record<string, unknown>,
-          unique: !!i.unique,
-        })),
+        indexes: toIndexRows(indexes),
         sample: serialize(sample) as Record<string, unknown>[],
       };
     },
@@ -134,15 +138,7 @@ export async function describeSchemaGraph(
             types: [...types].sort(),
           }))
           .sort((a, b) => a.name.localeCompare(b.name));
-        collections.push({
-          name,
-          fields,
-          indexes: indexes.map((i) => ({
-            name: String(i.name),
-            key: i.key as Record<string, unknown>,
-            unique: !!i.unique,
-          })),
-        });
+        collections.push({ name, fields, indexes: toIndexRows(indexes) });
       }
       collections.sort((a, b) => a.name.localeCompare(b.name));
       return { db: dbName, collections };

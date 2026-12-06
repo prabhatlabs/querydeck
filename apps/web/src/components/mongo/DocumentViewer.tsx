@@ -14,9 +14,9 @@ import type { MongoDocumentUpdate } from "./DocumentDetailPanel";
 import DocumentFilters from "./DocumentFilters";
 import DocumentViewerHeader, { type DocumentView } from "./DocumentViewerHeader";
 import MongoStructure from "./MongoStructure";
+import { clampDetailIndex } from "../../lib/detail";
 import { createEmptyMongoFilter, type MongoFilterRow } from "./mongoFilterUtils";
 import {
-  clampDetailIndex,
   fieldNames,
   filterJsonFor,
   initialFilterForSelection,

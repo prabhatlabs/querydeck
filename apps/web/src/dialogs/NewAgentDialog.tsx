@@ -7,8 +7,8 @@ import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
 import { errorMessage } from "../lib/valueUtils";
 import { CopyButton } from "../components/common/CopyButton";
+import { WorkspaceCheckboxList } from "../components/agents/WorkspaceCheckboxList";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
@@ -82,22 +82,15 @@ export function NewAgentDialog({ id }: { id: string }) {
             placeholder="claude-code-main"
           />
         </div>
-        <div className="space-y-2 h-full">
+        <div className="space-y-2">
           <Label>Bound workspaces</Label>
-          <div className="h-full max-h-80 space-y-1 overflow-auto">
-            {workspaces.map((w) => (
-              <div key={w.id} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  id={`ws-${w.id}`}
-                  checked={bound.includes(w.id)}
-                  onCheckedChange={(c) => setBound(c === true ? [...bound, w.id] : bound.filter((x) => x !== w.id))}
-                />
-                <Label htmlFor={`ws-${w.id}`}>
-                  {w.name} ({w.engine})
-                </Label>
-              </div>
-            ))}
-            {workspaces.length === 0 && <span className="text-xs text-muted-foreground">No workspaces saved.</span>}
+          <div className="max-h-80 overflow-auto">
+            <WorkspaceCheckboxList
+              workspaces={workspaces}
+              selected={bound}
+              onChange={setBound}
+              idPrefix="new-agent-ws"
+            />
           </div>
         </div>
         {error && <StateMessage variant="error" boxed={false} title={error} />}

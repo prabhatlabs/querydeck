@@ -6,6 +6,7 @@ import { HUMAN_ACTOR } from "./guard.js";
 import {
   evalMongoOperation,
   evalSqlOperation,
+  getEffectivePermissions,
   isMongoOperationAllowed,
   isSqlOperationAllowed,
   setPolicy,
@@ -112,6 +113,24 @@ describe("non-throwing listing checks", () => {
 
     expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "secrets" })).toBe(false);
     expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "orders" })).toBe(true);
+  });
+});
+
+describe("effective permissions", () => {
+  test("exposes the validated policy and the raw stored policy separately", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a3", "a3", "hash3");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a3", ws);
+
+    const before = getEffectivePermissions(db, "a3")!;
+    expect(before.workspaces[0]!.policy).not.toBeNull();
+    expect(before.workspaces[0]!.storedPolicy).toBeNull();
+
+    setPolicy(db, "a3", ws, sqlPolicy([{ scope: "table", schema: "public", table: "secrets", operations: denySql }]));
+    const after = getEffectivePermissions(db, "a3")!;
+    expect(after.workspaces[0]!.policy).not.toBeNull();
+    expect(after.workspaces[0]!.storedPolicy).not.toBeNull();
   });
 });
 

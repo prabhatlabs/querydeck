@@ -29,12 +29,12 @@ function isReadOnlyStatement(stmt: unknown): boolean {
 }
 
 /** True when ANY statement is not provably read-only (allowlist inversion). */
-export function hasWrite(ast: AST[]): boolean {
+function hasWrite(ast: AST[]): boolean {
   return ast.some((stmt) => !isReadOnlyStatement(stmt));
 }
 
 /** Statement types present (top-level + inside CTEs), normalized, first-seen order. */
-export function typesOf(ast: AST[]): string[] {
+function typesOf(ast: AST[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const visit = (stmt: unknown): void => {
@@ -83,7 +83,7 @@ function refName(v: unknown): QualifiedTable | null {
 }
 
 /** Schema-qualified tables referenced by the statements; CTE aliases excluded. */
-export function tablesOf(ast: AST[]): QualifiedTable[] {
+function tablesOf(ast: AST[]): QualifiedTable[] {
   // Pass 1: collect CTE aliases so they are not mistaken for real tables.
   const cte = new Set<string>();
   const walkCte = (v: unknown): void => {

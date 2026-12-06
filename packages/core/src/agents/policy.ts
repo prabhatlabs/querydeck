@@ -5,6 +5,7 @@
 import type { Db } from "../db/client.js";
 import type {
   Actor,
+  AgentPolicy,
   SqlPolicy,
   MongoPolicy,
   SqlOperation,
@@ -14,9 +15,6 @@ import type {
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { getAgentPublic } from "./identity.js";
-
-export type { SqlPolicy, MongoPolicy } from "@querydeck/types";
-export { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 
 export function getPolicy(db: Db, agentId: string, workspaceId: string): unknown {
   const row = db
@@ -164,16 +162,26 @@ export function isMongoOperationAllowed(
 export function getEffectivePermissions(db: Db, agentId: string): EffectivePermissions | null {
   const agent = getAgentPublic(db, agentId);
   if (!agent) return null;
-  const workspaces = agent.workspaceIds.map((wid) => {
-    const w = db.prepare(`SELECT id, name, engine FROM workspaces WHERE id = ?`).get(wid) as
-      { id: string; name: string; engine: "postgres" | "mongodb" } | undefined;
+  const ids = agent.workspaceIds;
+  const rows =
+    ids.length > 0
+      ? (db
+          .prepare(`SELECT id, name, engine FROM workspaces WHERE id IN (${ids.map(() => "?").join(",")})`)
+          .all(...ids) as { id: string; name: string; engine: "postgres" | "mongodb" }[])
+      : [];
+  const byId = new Map(rows.map((w) => [w.id, w]));
+  const workspaces = ids.map((wid) => {
+    const w = byId.get(wid);
     const policy =
       w?.engine === "postgres"
         ? getSqlPolicy(db, agentId, wid)
         : w?.engine === "mongodb"
           ? getMongoPolicy(db, agentId, wid)
           : null;
-    return { workspace: w ?? null, policy };
+    // Raw row for the editor: null means "no explicit policy", which the effective
+    // policy cannot express because it substitutes the read-only default.
+    const storedPolicy = getPolicy(db, agentId, wid) as AgentPolicy | null;
+    return { workspace: w ?? null, policy, storedPolicy };
   });
   return { agent, workspaces };
 }

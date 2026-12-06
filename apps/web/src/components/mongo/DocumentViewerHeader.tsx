@@ -1,15 +1,8 @@
-import { LayoutGrid, List, PenLine } from "lucide-react";
 import type { MongoWriteOp, ViewMode } from "@querydeck/types";
-import { ExportMenu } from "@querydeck/ui";
+import { ExportMenu, ViewModeToggle } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
-import { Button } from "@querydeck/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@querydeck/ui/components/ui/dropdown-menu";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { WriteMenu } from "../common/WriteMenu";
 
 export type DocumentView = "documents" | "structure";
 
@@ -48,41 +41,15 @@ export default function DocumentViewerHeader({
       <Badge variant="secondary">{total} docs</Badge>
       {indexCount > 0 && <Badge variant="outline">{indexCount} indexes</Badge>}
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-1">
-              <PenLine className="size-3.5" /> Write
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onWrite("insert")}>Insert document</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onWrite("update")}>Update documents</DropdownMenuItem>
-            <DropdownMenuItem className="text-destructive" onClick={() => onWrite("delete")}>
-              Delete documents
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WriteMenu
+          items={[
+            { label: "Insert document", onClick: () => onWrite("insert") },
+            { label: "Update documents", onClick: () => onWrite("update") },
+            { label: "Delete documents", onClick: () => onWrite("delete"), destructive: true },
+          ]}
+        />
         <ExportMenu csvUrl={exportCsvUrl} jsonUrl={exportJsonUrl} />
-        <div className="flex items-center gap-1">
-          <Button
-            variant={mode === "grid" ? "default" : "outline"}
-            size="icon-sm"
-            className="px-2"
-            aria-label="Grid view"
-            onClick={() => onModeChange("grid")}
-          >
-            <LayoutGrid className="size-4" />
-          </Button>
-          <Button
-            variant={mode === "list" ? "default" : "outline"}
-            size="icon-sm"
-            className="px-2"
-            aria-label="List view"
-            onClick={() => onModeChange("list")}
-          >
-            <List className="size-4" />
-          </Button>
-        </div>
+        <ViewModeToggle mode={mode} onChange={onModeChange} />
       </div>
     </div>
   );

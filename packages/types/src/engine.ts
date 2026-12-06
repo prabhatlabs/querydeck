@@ -32,5 +32,4 @@ export interface ExportPayload {
   truncated: boolean;
 }
 
-export const ENGINES: Engine[] = ["postgres", "mongodb"];
 export const isEngine = (v: string): v is Engine => v === "postgres" || v === "mongodb";

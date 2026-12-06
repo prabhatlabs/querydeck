@@ -1,9 +1,9 @@
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
-import { Button } from "@querydeck/ui/components/ui/button";
-import { ChevronDown, ChevronRight, Eye, Table } from "lucide-react";
+import { Eye, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { ExplorerSection } from "../common/ExplorerSection";
 
 export default function SqlExplorer({
   workspaceId,
@@ -102,38 +102,29 @@ function SchemaNode({
     if (open && (!entry || entry.status === "idle")) fetchTablesFor(workspaceId, schema);
   }, [open, schema, workspaceId, entry, fetchTablesFor]);
 
+  const isSelected = selectedSchema === schema;
   return (
-    <div>
-      <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
-        {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} {schema}
-      </Button>
-      {open && (
-        <div className="ml-4">
-          {entry?.status === "error" && (
-            <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />
-          )}
-          {entry?.items.map((t) => {
-            const isSelected = selectedSchema === schema && selectedTable === t.table_name;
-            return (
-              <Button
-                key={t.table_name}
-                variant="ghost"
-                className={`w-full justify-start pl-2 ${isSelected ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                onClick={() => {
-                  if (isSelected) onDeselect?.();
-                  else onSelect(schema, t.table_name);
-                }}
-              >
-                {t.table_type === "VIEW" ? <Eye className="size-3.5" /> : <Table className="size-3.5" />} {t.table_name}
-              </Button>
-            );
-          })}
-          {entry?.status === "success" && entry.items.length === 0 && (
-            <StateMessage variant="info" title="No tables" className="px-2 py-1 text-xs" />
-          )}
-          {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
-        </div>
-      )}
-    </div>
+    <ExplorerSection
+      label={schema}
+      open={open}
+      onToggle={onToggle}
+      entry={
+        entry && {
+          status: entry.status,
+          error: entry.error,
+          items: entry.items.map((t) => ({
+            key: t.table_name,
+            label: t.table_name,
+            icon: t.table_type === "VIEW" ? <Eye className="size-3.5" /> : <Table className="size-3.5" />,
+          })),
+        }
+      }
+      selectedKey={isSelected ? (selectedTable ?? null) : null}
+      onSelect={(key) => {
+        if (isSelected && selectedTable === key) onDeselect?.();
+        else onSelect(schema, key);
+      }}
+      emptyLabel="No tables"
+    />
   );
 }

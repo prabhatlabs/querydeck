@@ -5,7 +5,6 @@ import {
   revokeAgentHandler,
   setBindingHandler,
   getPermissionsHandler,
-  listPoliciesHandler,
   setPolicyHandler,
 } from "../controllers/agents.controller.js";
 
@@ -16,5 +15,4 @@ agentsRoute.post("/agents", createAgentHandler);
 agentsRoute.post("/agents/:id/revoke", revokeAgentHandler);
 agentsRoute.put("/agents/:id/binding", setBindingHandler);
 agentsRoute.get("/agents/:id/permissions", getPermissionsHandler);
-agentsRoute.get("/agents/:id/policies", listPoliciesHandler);
 agentsRoute.put("/agents/:id/policies/:workspaceId", setPolicyHandler);

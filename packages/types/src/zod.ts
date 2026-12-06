@@ -16,7 +16,6 @@ export const SqlTextSchema = z.string().min(1).max(100_000);
 
 export const EngineSchema = z.enum(["postgres", "mongodb"]);
 export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
-export const ViewModeSchema = z.enum(["grid", "list"]);
 export const SortDirSchema = z.enum(["asc", "desc"]);
 export const PolicyDecisionSchema = z.enum(["allowed", "blocked", "n/a"]);
 export const RecordStatusSchema = z.enum(["success", "failure", "blocked"]);

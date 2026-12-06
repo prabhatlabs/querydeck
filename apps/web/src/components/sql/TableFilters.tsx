@@ -1,16 +1,15 @@
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Columns3, GripVertical, LayoutGrid, List, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns3, GripVertical } from "lucide-react";
 import type { FilterOperator, PageQuery, TableFilter, ViewMode } from "@querydeck/types";
-import { FilterBuilder, LimitSelect, SortMenu, type FilterBuilderRow, type SortOption } from "@querydeck/ui";
-import { Button } from "@querydeck/ui/components/ui/button";
 import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@querydeck/ui/components/ui/pagination";
+  DataPagination,
+  FilterBuilder,
+  SortMenu,
+  ViewModeToggle,
+  type FilterBuilderRow,
+  type SortOption,
+} from "@querydeck/ui";
+import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -18,7 +17,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@querydeck/ui/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { FILTER_OPERATORS, activeFilters, filterNeedsValue, hasFilterDraft } from "./tableFilterUtils";
 
 interface TableFiltersProps {
@@ -97,16 +95,7 @@ export default function TableFilters({
   return (
     <>
       <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 min-w-0">
-        <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)} className="w-fit">
-          <TabsList>
-            <TabsTrigger value="grid" aria-label="Grid view" className="px-2">
-              <LayoutGrid className="size-4" />
-            </TabsTrigger>
-            <TabsTrigger value="list" aria-label="List view" className="px-2">
-              <List className="size-4" />
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <ViewModeToggle mode={mode} onChange={setMode} />
         <FilterBuilder
           fields={cols}
           rows={filterRows}
@@ -213,47 +202,14 @@ export default function TableFilters({
         </DropdownMenu>
 
         <SortMenu label={`Sort${p.sortBy ? ` (${p.sortBy} ${p.sortDir})` : ""}`} options={sortOptions} />
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          <LimitSelect value={pageSize} onValueChange={setLimit} />
-          <Pagination className="mx-0 w-auto justify-end">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  size={"sm"}
-                  href="#"
-                  text="Prev"
-                  aria-disabled={currPage <= 1}
-                  className={currPage <= 1 ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (currPage > 1) goPage(currPage - 1);
-                  }}
-                />
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>
-                  Page {currPage} / {pageCount}
-                </PaginationLink>
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationNext
-                  size={"sm"}
-                  href="#"
-                  text="Next"
-                  aria-disabled={currPage >= pageCount}
-                  className={currPage >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (currPage < pageCount) goPage(currPage + 1);
-                  }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={onRefresh}>
-            <RefreshCw className="size-4" />
-          </Button>
-        </div>
+        <DataPagination
+          page={currPage}
+          pageCount={pageCount}
+          pageSize={pageSize}
+          onLimitChange={setLimit}
+          onPageChange={goPage}
+          onRefresh={onRefresh}
+        />
       </div>
     </>
   );

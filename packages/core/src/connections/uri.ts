@@ -7,7 +7,7 @@
 import type { ConnectionHost, ParsedConnectionUri } from "@querydeck/types";
 
 /** Decode a single URI component, returning the original on malformed `%` sequences. */
-export function safeDecodeComponent(value: string): string {
+function safeDecodeComponent(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {

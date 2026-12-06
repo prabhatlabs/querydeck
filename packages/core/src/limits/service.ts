@@ -12,12 +12,6 @@ export const LIMITS = {
   RATE_LIMIT_PER_MIN: 120, // per-actor, in-memory (Phase 3: persistent)
 } as const;
 
-export function checkResultSize(jsonBytes: number): { ok: boolean; reason?: string } {
-  if (jsonBytes > LIMITS.MAX_RESULT_BYTES)
-    return { ok: false, reason: `result exceeds ${LIMITS.MAX_RESULT_BYTES} bytes` };
-  return { ok: true };
-}
-
 export function clampPageSize(n: number): number {
   if (!Number.isFinite(n) || n < 1) return 50;
   return Math.min(Math.floor(n), LIMITS.MAX_PAGE_SIZE);

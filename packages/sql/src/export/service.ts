@@ -1,15 +1,18 @@
 // Table export (spec §7.1) through the shared pipeline: policy-gated, capped at the
 // effective row limit (explicit truncation flag), logged as ONE export operation.
 // The old controller exported a silent 200-row page with no logging.
-import { LIMITS, guardSql, resolveWorkspaceForEngine, toCsv, withQueryLog, type Db } from "@querydeck/core";
+import {
+  buildExportPayload,
+  LIMITS,
+  guardSql,
+  resolveWorkspaceForEngine,
+  withQueryLog,
+  type Db,
+} from "@querydeck/core";
 import type { Actor, ExportFormat, ExportPayload } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql, type SqlRow } from "../query/run.js";
-
-function safeFilename(name: string, ext: string): string {
-  return `${name.replace(/[^\w.-]/g, "_")}.${ext}`;
-}
 
 export async function exportTable(
   db: Db,
@@ -40,15 +43,8 @@ export async function exportTable(
       }
       const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified}`);
       total = Number(countRows[0]?.c ?? rows.length);
-      const truncated = total > rows.length;
       const columns = rows.length > 0 ? Object.keys(rows[0]!) : [];
-      const body = format === "json" ? JSON.stringify(rows, null, 2) : toCsv(columns, rows);
-      return {
-        body,
-        contentType: format === "json" ? "application/json" : "text/csv",
-        filename: safeFilename(table, format),
-        truncated,
-      };
+      return buildExportPayload({ rows, columns, format, name: table, total });
     },
     (p) => `${p.truncated ? "truncated " : ""}${p.contentType}`,
   );

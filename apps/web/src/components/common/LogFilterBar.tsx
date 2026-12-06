@@ -3,7 +3,7 @@ import { LimitSelect } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { Switch } from "@querydeck/ui/components/ui/switch";
-import { Label } from "@ui/components/ui/label";
+import { Label } from "@querydeck/ui/components/ui/label";
 import { RefreshCw } from "lucide-react";
 
 type Option<T extends string> = { value: T; label: string };

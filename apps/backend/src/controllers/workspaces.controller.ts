@@ -10,7 +10,7 @@ import {
   QueryDeckError,
   createWorkspace,
   listWorkspacesPublic,
-  getWorkspace,
+  requireWorkspace,
   updateWorkspace,
   deleteWorkspace,
   getConnectionUri,
@@ -34,18 +34,12 @@ function safeHost(uri: string): string | undefined {
   }
 }
 
-function needWorkspace(id: string) {
-  const w = getWorkspace(db, id);
-  if (!w) throw new QueryDeckError(`workspace ${id} not found`, "WORKSPACE_NOT_FOUND", 404);
-  return w;
-}
-
 export async function listWorkspacesHandler(c: Context) {
   return c.json(listWorkspacesPublic(db));
 }
 
 export async function getWorkspaceHandler(c: Context) {
-  const w = needWorkspace(c.req.param("id")!);
+  const w = requireWorkspace(db, c.req.param("id")!);
   const uri = getConnectionUri(db, w.id);
   const detail: WorkspaceDetail = {
     id: w.id,
@@ -90,7 +84,7 @@ export async function updateWorkspaceHandler(c: Context) {
 }
 
 export async function deleteWorkspaceHandler(c: Context) {
-  const w = needWorkspace(c.req.param("id")!);
+  const w = requireWorkspace(db, c.req.param("id")!);
   deleteWorkspace(db, w.id);
   logQuery(db, {
     actor_type: "human",
@@ -105,7 +99,7 @@ export async function deleteWorkspaceHandler(c: Context) {
 }
 
 export async function testWorkspaceHandler(c: Context) {
-  const w = needWorkspace(c.req.param("id")!);
+  const w = requireWorkspace(db, c.req.param("id")!);
   const body = await parseBody(c, TestWorkspaceSchema);
   const uri = body.connectionUri ?? getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
@@ -125,7 +119,7 @@ export async function testWorkspaceHandler(c: Context) {
 }
 
 export async function pingWorkspaceHandler(c: Context) {
-  const w = needWorkspace(c.req.param("id")!);
+  const w = requireWorkspace(db, c.req.param("id")!);
   const uri = getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const result =

@@ -16,12 +16,12 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { VERSION } from "@querydeck/core";
+import { serverAddress, VERSION } from "@querydeck/core";
 
 const APP_DIR = join(homedir(), ".querydeck");
 const STATE_FILE = join(APP_DIR, "state.json");
 const LOCK_FILE = join(APP_DIR, "backend.lock");
-const DEFAULT_PORT = Number(process.env.QUERYDECK_PORT ?? 3101);
+const { port: DEFAULT_PORT } = serverAddress();
 // Resolve the backend entry relative to THIS file — MCP clients launch the shim from
 // arbitrary working directories, so process.cwd() is not the repo root.
 const REPO_ROOT = resolve(import.meta.dirname, "../../../..");

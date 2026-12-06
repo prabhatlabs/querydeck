@@ -18,6 +18,14 @@ export type ThemePalette = (typeof THEME_PALETTES)[number];
 export const BG_EFFECTS = ["none", "bayer-dither"] as const;
 export type BgEffect = (typeof BG_EFFECTS)[number];
 
+export function isThemePalette(value: unknown): value is ThemePalette {
+  return typeof value === "string" && (THEME_PALETTES as readonly string[]).includes(value);
+}
+
+export function isBgEffect(value: unknown): value is BgEffect {
+  return typeof value === "string" && (BG_EFFECTS as readonly string[]).includes(value);
+}
+
 export interface UiPreferences {
   palette: ThemePalette;
   effect: BgEffect;

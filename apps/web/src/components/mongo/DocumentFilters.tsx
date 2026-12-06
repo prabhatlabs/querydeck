@@ -1,16 +1,8 @@
-import { Columns3, RefreshCw } from "lucide-react";
-import { LimitSelect } from "@querydeck/ui";
+import { Columns3 } from "lucide-react";
+import { DataPagination } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@querydeck/ui/components/ui/pagination";
 import MongoAdvancedJson from "./MongoAdvancedJson";
 import MongoFilterBuilder from "./MongoFilterBuilder";
 import MongoSortSelect from "./MongoSortSelect";
@@ -105,47 +97,14 @@ export default function DocumentFilters({
         <Button size="sm" onClick={onApply}>
           Apply
         </Button>
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          <LimitSelect value={pageSize} onValueChange={onLimitChange} />
-          <Pagination className="mx-0 w-auto justify-end">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  size="sm"
-                  href="#"
-                  text="Prev"
-                  aria-disabled={page <= 1}
-                  className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (page > 1) onGoPage(page - 1);
-                  }}
-                />
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationLink href="#" size="sm" isActive onClick={(e) => e.preventDefault()}>
-                  Page {page} / {pageCount}
-                </PaginationLink>
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationNext
-                  size="sm"
-                  href="#"
-                  text="Next"
-                  aria-disabled={page >= pageCount}
-                  className={page >= pageCount ? "pointer-events-none opacity-50" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (page < pageCount) onGoPage(page + 1);
-                  }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-          <Button variant="outline" size="icon-sm" className="px-2" aria-label="Refresh" onClick={onRefresh}>
-            <RefreshCw className="size-4" />
-          </Button>
-        </div>
+        <DataPagination
+          page={page}
+          pageCount={pageCount}
+          pageSize={pageSize}
+          onLimitChange={onLimitChange}
+          onPageChange={onGoPage}
+          onRefresh={onRefresh}
+        />
       </div>
     </>
   );

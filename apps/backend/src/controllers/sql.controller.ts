@@ -2,7 +2,7 @@
 // the full pipeline (workspace/engine resolution, policy, limits, logging) for humans
 // and agents alike. Errors are QueryDeckErrors mapped by app.onError.
 import type { Context } from "hono";
-import { HUMAN_ACTOR, openDb, parseConnectionUri, resolveWorkspaceForEngine, QueryDeckError } from "@querydeck/core";
+import { HUMAN_ACTOR, openDb, QueryDeckError } from "@querydeck/core";
 import {
   listSchemas,
   listTables,
@@ -27,13 +27,13 @@ import {
   WorkspaceQuerySchema,
   SqlTablesQuerySchema,
   SqlDescribeQuerySchema,
-  RoleScriptQuerySchema,
   SqlWriteSchema,
   SqlAddColumnSchema,
   SqlRenameColumnSchema,
   SqlSchemaGraphQuerySchema,
 } from "@querydeck/types/zod";
-import { parseBody, parseQuery } from "../http.js";
+import { parseBody, parseQuery, sendExport } from "../http.js";
+import { roleScriptResponse } from "./role-script.js";
 
 const db = openDb();
 
@@ -67,11 +67,7 @@ export async function runQueryHandler(c: Context) {
 
 export async function exportDataHandler(c: Context) {
   const q = parseQuery(c, SqlExportQuerySchema);
-  const payload = await exportTable(db, HUMAN_ACTOR, q.workspace, q);
-  c.header("Content-Type", payload.contentType);
-  c.header("Content-Disposition", `attachment; filename="${payload.filename}"`);
-  if (payload.truncated) c.header("X-QueryDeck-Truncated", "true");
-  return c.body(payload.body);
+  return sendExport(c, await exportTable(db, HUMAN_ACTOR, q.workspace, q));
 }
 
 export async function sqlWriteHandler(c: Context) {
@@ -135,12 +131,7 @@ export async function schemaGraphHandler(c: Context) {
 // Database-native enforcement helper (spec §10): generates a restricted-role script
 // for the user to run with their OWN admin credentials — QueryDeck never executes it.
 export async function roleScriptHandler(c: Context) {
-  const q = parseQuery(c, RoleScriptQuerySchema);
-  const { uri } = resolveWorkspaceForEngine(db, q.workspace, "postgres");
-  const dbName = parseConnectionUri(uri).database || "postgres";
-  const script =
-    q.mode === "write"
-      ? generatePgWriteRole(q.role, dbName, q.schema)
-      : generatePgReadOnlyRole(q.role, dbName, q.schema);
-  return c.json({ script });
+  return roleScriptResponse(c, db, "postgres", "postgres", ({ mode, role, dbName, schema }) =>
+    mode === "write" ? generatePgWriteRole(role, dbName, schema) : generatePgReadOnlyRole(role, dbName, schema),
+  );
 }

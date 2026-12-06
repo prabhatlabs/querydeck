@@ -237,8 +237,6 @@ export const api = {
       body: JSON.stringify({ workspaceIds }),
     }),
   agentPermissions: (id: string) => req<EffectivePermissions>(`/api/agents/${encodeURIComponent(id)}/permissions`),
-  agentPolicies: (id: string) =>
-    req<{ workspaceId: string; policy: AgentPolicy | null }[]>(`/api/agents/${encodeURIComponent(id)}/policies`),
   setAgentPolicy: (id: string, workspaceId: string, policy: AgentPolicy) =>
     req<{ ok: boolean }>(`/api/agents/${encodeURIComponent(id)}/policies/${encodeURIComponent(workspaceId)}`, {
       method: "PUT",

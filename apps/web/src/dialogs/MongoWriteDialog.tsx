@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useDialogStore } from "../store/dialog";
-import { deepEqual } from "../lib/valueUtils";
+import { deepEqual, parseJsonObject } from "../lib/valueUtils";
 import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
@@ -14,21 +14,6 @@ import JsonEditor from "../components/common/JsonEditor";
 import type { DialogPayloadMap } from "./types";
 
 const OP_TITLES = { insert: "Insert document", update: "Update documents", delete: "Delete documents" } as const;
-
-function parseJsonObject(
-  text: string,
-  label: string,
-): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return { ok: false, error: `${label} must be a JSON object` };
-    }
-    return { ok: true, value: parsed as Record<string, unknown> };
-  } catch (err) {
-    return { ok: false, error: `Invalid ${label} JSON: ${err instanceof Error ? err.message : "parse failed"}` };
-  }
-}
 
 function isEmptyUpdate(value: unknown): boolean {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return true;

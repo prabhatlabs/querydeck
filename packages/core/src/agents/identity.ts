@@ -1,19 +1,20 @@
 // Agent identity + tokens (spec §9.2). Tokens are SHA-256 hashed at rest, shown once.
 // Agent ids are name-derived; duplicate names are rejected explicitly (the old
 // INSERT OR REPLACE silently rotated tokens or died on an FK constraint).
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { AgentPublic, AgentRow, AgentWorkspace } from "@querydeck/types";
 import type { Db } from "../db/client.js";
+import { sha256Hex } from "../crypto/hash.js";
 import { QueryDeckError } from "../errors.js";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "./policy.js";
+import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 
 export type { AgentPublic } from "@querydeck/types";
 
 export function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+  return sha256Hex(token);
 }
 
-export function generateToken(): string {
+function generateToken(): string {
   return `querydeck_${randomBytes(24).toString("base64url")}`;
 }
 
@@ -69,13 +70,21 @@ export function createAgent(db: Db, name: string, workspaceIds: string[]): { age
   return { agent: getAgentPublic(db, id)!, token };
 }
 
+function workspaceIdsOf(db: Db, agentId: string): string[] {
+  return (
+    db.prepare(`SELECT workspace_id FROM agent_workspaces WHERE agent_id = ?`).all(agentId) as {
+      workspace_id: string;
+    }[]
+  ).map((r) => r.workspace_id);
+}
+
+function toPublicAgent(a: AgentRow, workspaceIds: string[]): AgentPublic {
+  return { id: a.id, name: a.name, workspaceIds, created_at: a.created_at, revoked: !!a.revoked_at };
+}
+
 export function getAgentPublic(db: Db, id: string): AgentPublic | null {
   const a = db.prepare(`SELECT * FROM agents WHERE id = ?`).get(id) as AgentRow | undefined;
-  if (!a) return null;
-  const ws = (
-    db.prepare(`SELECT workspace_id FROM agent_workspaces WHERE agent_id = ?`).all(id) as { workspace_id: string }[]
-  ).map((r) => r.workspace_id);
-  return { id: a.id, name: a.name, workspaceIds: ws, created_at: a.created_at, revoked: !!a.revoked_at };
+  return a ? toPublicAgent(a, workspaceIdsOf(db, id)) : null;
 }
 
 /** Workspaces an agent is bound to (id/name/engine only — never credentials). */
@@ -91,9 +100,18 @@ export function getAgentWorkspaces(db: Db, agentId: string): AgentWorkspace[] {
 }
 
 export function listAgents(db: Db): AgentPublic[] {
-  return (db.prepare(`SELECT id FROM agents ORDER BY created_at DESC`).all() as { id: string }[]).map((r) =>
-    getAgentPublic(db, r.id)!,
-  );
+  const agents = db.prepare(`SELECT * FROM agents ORDER BY created_at DESC`).all() as unknown as AgentRow[];
+  const bindings = db.prepare(`SELECT agent_id, workspace_id FROM agent_workspaces`).all() as {
+    agent_id: string;
+    workspace_id: string;
+  }[];
+  const byAgent = new Map<string, string[]>();
+  for (const b of bindings) {
+    const list = byAgent.get(b.agent_id) ?? [];
+    list.push(b.workspace_id);
+    byAgent.set(b.agent_id, list);
+  }
+  return agents.map((a) => toPublicAgent(a, byAgent.get(a.id) ?? []));
 }
 
 export function revokeAgent(db: Db, id: string): boolean {
@@ -105,7 +123,7 @@ export function resolveAgent(db: Db, token: string | null | undefined): AgentPub
   if (!token) return null;
   const a = db.prepare(`SELECT * FROM agents WHERE token_hash = ?`).get(hashToken(token)) as AgentRow | undefined;
   if (!a || a.revoked_at) return null;
-  return getAgentPublic(db, a.id);
+  return toPublicAgent(a, workspaceIdsOf(db, a.id));
 }
 
 export function setWorkspaceBinding(db: Db, agentId: string, workspaceIds: string[]): void {

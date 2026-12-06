@@ -13,6 +13,7 @@ import { Label } from "@querydeck/ui/components/ui/label";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import JsonEditor from "../common/JsonEditor";
+import { WorkspaceCheckboxList } from "./WorkspaceCheckboxList";
 import type { AgentPublic, AgentPolicy, Engine, MongoOperation, SqlOperation, WorkspacePublic } from "@querydeck/types";
 import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
@@ -23,13 +24,11 @@ const MONGO_OPS: MongoOperation[] = ["find", "aggregate", "insert", "update", "d
 /** Effective permissions plus the workspace binding and per-workspace policy editors. */
 export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: WorkspacePublic[] }) {
   const agentId = agent.id;
-  const { perms, policies, loadError, loadPermissions, loadPolicies, setPolicy, setBinding } = useAgentsStore(
+  const { perms, loadError, loadPermissions, setPolicy, setBinding } = useAgentsStore(
     useShallow((s) => ({
       perms: s.permissions[agentId],
-      policies: s.policies[agentId],
       loadError: s.error,
       loadPermissions: s.loadPermissions,
-      loadPolicies: s.loadPolicies,
       setPolicy: s.setPolicy,
       setBinding: s.setBinding,
     })),
@@ -45,7 +44,7 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
     setSavingBinding(true);
     try {
       await setBinding(agentId, boundIds);
-      await Promise.all([loadPermissions(agentId), loadPolicies(agentId)]);
+      await loadPermissions(agentId);
       toast.success("Workspace binding updated");
     } catch (err) {
       toast.error(errorMessage(err, "Failed to update binding"));
@@ -71,8 +70,7 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
   // Store loading guards make these safe under concurrent renders / StrictMode.
   useEffect(() => {
     loadPermissions(agentId);
-    loadPolicies(agentId);
-  }, [agentId, loadPermissions, loadPolicies]);
+  }, [agentId, loadPermissions]);
 
   // Load the selected workspace's current policy into the form (defaults when unset).
   useEffect(() => {
@@ -81,7 +79,7 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
       baseline.current = null;
       return;
     }
-    const current = policies?.find((p) => p.workspaceId === wsId)?.policy;
+    const current = perms?.workspaces.find((w) => w.workspace?.id === wsId)?.storedPolicy;
     const base = current ?? (engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY);
     const clone = structuredClone(base);
     const schema = engine === "postgres" ? SqlPolicySchema : MongoPolicySchema;
@@ -91,7 +89,7 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
     setJsonText(JSON.stringify(clone, null, 2));
     setJsonError(null);
     setIssues(null);
-  }, [wsId, engine, policies]);
+  }, [wsId, engine, perms]);
 
   // Keep the Advanced JSON textarea in sync with form edits (but not while typing JSON).
   useEffect(() => {
@@ -207,23 +205,12 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
 
         <div className="mt-4 space-y-2 border-t pt-4">
           <Label>Bound workspaces</Label>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {workspaces.map((w) => (
-              <div key={w.id} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  id={`bind-${w.id}`}
-                  checked={boundIds.includes(w.id)}
-                  onCheckedChange={(c) =>
-                    setBoundIds(c === true ? [...boundIds, w.id] : boundIds.filter((x) => x !== w.id))
-                  }
-                />
-                <Label htmlFor={`bind-${w.id}`}>
-                  {w.name} ({w.engine})
-                </Label>
-              </div>
-            ))}
-            {workspaces.length === 0 && <span className="text-xs text-muted-foreground">No workspaces saved.</span>}
-          </div>
+          <WorkspaceCheckboxList
+            workspaces={workspaces}
+            selected={boundIds}
+            onChange={setBoundIds}
+            idPrefix="agent-binding"
+          />
           <Button size="sm" disabled={savingBinding} onClick={saveBinding}>
             {savingBinding ? "Saving..." : "Save binding"}
           </Button>

@@ -21,6 +21,9 @@ export const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_log_ts ON query_log(ts DESC);
   CREATE INDEX IF NOT EXISTS idx_log_actor ON query_log(actor_id);
+  CREATE INDEX IF NOT EXISTS idx_log_status ON query_log(status);
+  CREATE INDEX IF NOT EXISTS idx_log_policy ON query_log(policy_decision);
+  CREATE INDEX IF NOT EXISTS idx_log_workspace ON query_log(workspace_id);
   CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
+import { createLatestRequest } from "../lib/latestRequest";
+import { errorMessage } from "../lib/valueUtils";
 import type {
   AsyncStatus,
   SchemaRow,
@@ -10,10 +12,7 @@ import type {
   QueryResult,
   ExplainResult,
 } from "@querydeck/types";
-
-// Per-operation state so concurrent ops never clobber one shared status.
-type ListOp<T> = { status: AsyncStatus; error: string | null; items: T[] };
-type ItemOp<T> = { status: AsyncStatus; error: string | null; item: T | null };
+import type { ItemOp, ListOp } from "./asyncState";
 
 type SqlExplorerState = {
   workspaceId: string | null;
@@ -36,8 +35,6 @@ type SqlExplorerState = {
   clear: () => void;
 };
 
-const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
-
 // ONE initial-state factory — every reset path goes through here.
 const initialState = () => ({
   workspaceId: null as string | null,
@@ -55,29 +52,21 @@ const initialState = () => ({
   query: { status: "idle", error: null, result: null } as SqlExplorerState["query"],
 });
 
-// Request-sequence guard + abort for the paginated data view: only the latest
-// fetchData response may land, and switching tables/workspaces aborts the old one.
-let dataSeq = 0;
-let dataAbort: AbortController | null = null;
-
-function abortInFlightData() {
-  dataSeq++;
-  dataAbort?.abort();
-  dataAbort = null;
-}
+// Only the latest fetchData response may land; switching tables/workspaces aborts the old one.
+const dataRequest = createLatestRequest();
 
 export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   ...initialState(),
 
   setWorkspace: (id) => {
     if (get().workspaceId === id) return;
-    abortInFlightData();
+    dataRequest.abort();
     set({ ...initialState(), workspaceId: id });
   },
 
   fetchSchemas: async (w) => {
     if (get().workspaceId !== w) {
-      abortInFlightData();
+      dataRequest.abort();
       set({ ...initialState(), workspaceId: w });
     }
     set({ schemas: { status: "loading", error: null, items: get().schemas.items } });
@@ -93,7 +82,7 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
 
   fetchTablesFor: async (w, schema) => {
     if (get().workspaceId !== w) {
-      abortInFlightData();
+      dataRequest.abort();
       set({ ...initialState(), workspaceId: w });
     }
     set({ tablesBySchema: { ...get().tablesBySchema, [schema]: { status: "loading", error: null, items: [] } } });
@@ -134,21 +123,18 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
     set({ data: { ...get().data, page: { ...page, rows } } });
   },
 
-  abortData: () => abortInFlightData(),
+  abortData: () => dataRequest.abort(),
 
   fetchData: async (w, schema, table) => {
-    const seq = ++dataSeq;
-    dataAbort?.abort();
-    const ctrl = new AbortController();
-    dataAbort = ctrl;
+    const req = dataRequest.next();
     const params = get().data.params;
     set({ currentSchema: schema, currentTable: table, data: { ...get().data, status: "loading", error: null } });
     try {
-      const page = await api.data(w, schema, table, params, ctrl.signal);
-      if (seq !== dataSeq) return; // stale response — a newer request owns the view
+      const page = await api.data(w, schema, table, params, req.signal);
+      if (!dataRequest.isCurrent(req.id)) return; // stale response — a newer request owns the view
       set({ data: { status: "success", error: null, page, params } });
     } catch (err) {
-      if (seq !== dataSeq || ctrl.signal.aborted) return;
+      if (!dataRequest.isCurrent(req.id) || req.signal.aborted) return;
       set({ data: { ...get().data, status: "error", error: errorMessage(err, "Failed to fetch data") } });
     }
   },
@@ -166,7 +152,7 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   clear: () => {
-    abortInFlightData();
+    dataRequest.abort();
     set(initialState());
   },
 }));

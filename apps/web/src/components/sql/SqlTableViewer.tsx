@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../lib/api";
-import { deepEqual } from "../../lib/valueUtils";
+import { clampDetailIndex } from "../../lib/detail";
+import { coerceSqlValue, deepEqual, sortRows } from "../../lib/valueUtils";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useViewModeStore } from "../../store/viewMode";
@@ -59,20 +60,8 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   const cols =
     page?.columns && page.columns.length > 0 ? page.columns : (describe.item?.columns.map((c) => c.column_name) ?? []);
   const rows = page?.rows ?? [];
-  const displayRows = rows.map((row, index) => ({ row, index }));
-  if (p.sortBy) {
-    const col = p.sortBy;
-    displayRows.sort((a, b) => {
-      const va = a.row[col];
-      const vb = b.row[col];
-      let cmp = 0;
-      if (va === null || va === undefined) cmp = vb === null || vb === undefined ? 0 : -1;
-      else if (vb === null || vb === undefined) cmp = 1;
-      else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
-      else cmp = String(va).localeCompare(String(vb));
-      return p.sortDir === "desc" ? -cmp : cmp;
-    });
-  }
+  const sortedRows = sortRows(rows, p.sortBy, p.sortDir);
+  const displayRows = sortedRows.map((row, index) => ({ row, index }));
 
   useEffect(() => {
     setSelected(new Set());
@@ -94,16 +83,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   // Keep an expanded sidebar usable across table changes: clamp to the nearest
   // row, or show a "no record selected" placeholder when the table is empty.
   useEffect(() => {
-    if (expandedIndex === null) return;
-    if (rows.length === 0) {
-      setExpandedIndex(-1);
-      return;
-    }
-    if (expandedIndex === -1) {
-      setExpandedIndex(0);
-      return;
-    }
-    const clamped = Math.min(expandedIndex, rows.length - 1);
+    const clamped = clampDetailIndex(expandedIndex, rows.length);
     if (clamped !== expandedIndex) setExpandedIndex(clamped);
   }, [rows, expandedIndex]);
 
@@ -157,28 +137,6 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     .map((c) => c.column_name)
     .filter(Boolean) as string[];
 
-  function coerceValue(text: string, dataType: string): unknown {
-    const t = text.trim();
-    if (t === "") return null;
-    if (t.toLowerCase() === "null") return null;
-    if (/int|numeric|decimal|real|double|float|serial/i.test(dataType)) {
-      const n = Number(t);
-      if (!Number.isNaN(n)) return n;
-    }
-    if (/bool/i.test(dataType)) {
-      if (t === "true") return true;
-      if (t === "false") return false;
-    }
-    if (/json/i.test(dataType)) {
-      try {
-        return JSON.parse(t);
-      } catch {
-        /* fallthrough */
-      }
-    }
-    return t;
-  }
-
   function beginEdit(rowIndex: number, col: string, text: string) {
     setEditing({ rowIndex, col });
     setEditValue(text);
@@ -188,7 +146,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   async function saveCell(rowIndex: number, col: string) {
     const row = rows[rowIndex];
     if (!row) return;
-    const value = coerceValue(editValue, colType(col));
+    const value = coerceSqlValue(editValue, colType(col));
     // Untouched editor (or a semantically equal retype) must not hit the API.
     if (editValue === editOriginal || deepEqual(value, row[col])) {
       setEditing(null);
@@ -367,7 +325,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
     if (!row) return;
     const setObj: Record<string, unknown> = {};
     for (const c of cols) {
-      const v = coerceValue(detailFields[c] ?? "", colType(c));
+      const v = coerceSqlValue(detailFields[c] ?? "", colType(c));
       if (v !== undefined && !deepEqual(v, row[c])) setObj[c] = v;
     }
     if (Object.keys(setObj).length === 0) {

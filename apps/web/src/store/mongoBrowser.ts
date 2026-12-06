@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import { setAtPath } from "../lib/valueUtils";
+import { createLatestRequest } from "../lib/latestRequest";
+import { errorMessage, setAtPath } from "../lib/valueUtils";
 import type {
-  AsyncStatus,
   DatabaseRow,
   CollectionRow,
   DescribeCollection,
@@ -13,11 +13,7 @@ import type {
   MongoWriteOp,
   MongoSortDir,
 } from "@querydeck/types";
-
-// Per-operation state so concurrent ops never clobber one shared status.
-type ListOp<T> = { status: AsyncStatus; error: string | null; items: T[] };
-type ItemOp<T> = { status: AsyncStatus; error: string | null; item: T | null };
-type ResultOp<T> = { status: AsyncStatus; error: string | null; result: T | null };
+import type { ItemOp, ListOp, ResultOp } from "./asyncState";
 
 export type FindParams = { filter: string; projection: string; sort: string; limit: number; skip: number };
 
@@ -53,8 +49,6 @@ export type MongoBrowserState = {
   clear: () => void;
 };
 
-const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
-
 const defaultFindParams = (): FindParams => ({ filter: "{}", projection: "", sort: "", limit: 100, skip: 0 });
 
 // ONE initial-state factory — every reset path goes through here.
@@ -72,15 +66,8 @@ const initialState = () => ({
   findParams: defaultFindParams(),
 });
 
-// Request-sequence guard + abort for runFind: only the latest response may land.
-let findSeq = 0;
-let findAbort: AbortController | null = null;
-
-function abortInFlightFind() {
-  findSeq++;
-  findAbort?.abort();
-  findAbort = null;
-}
+// Only the latest runFind response may land.
+const findRequest = createLatestRequest();
 
 /** Parse a JSON object param, surfacing errors instead of silently falling back. */
 function parseObjectParam(
@@ -104,13 +91,13 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
 
   setWorkspace: (id) => {
     if (get().workspaceId === id) return;
-    abortInFlightFind();
+    findRequest.abort();
     set({ ...initialState(), workspaceId: id });
   },
 
   fetchDatabases: async (w) => {
     if (get().workspaceId !== w) {
-      abortInFlightFind();
+      findRequest.abort();
       set({ ...initialState(), workspaceId: w });
     }
     set({ databases: { status: "loading", error: null, items: get().databases.items } });
@@ -126,7 +113,7 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
 
   fetchCollections: async (w, db) => {
     if (get().workspaceId !== w) {
-      abortInFlightFind();
+      findRequest.abort();
       set({ ...initialState(), workspaceId: w });
     }
     set({ collectionsByDb: { ...get().collectionsByDb, [db]: { status: "loading", error: null, items: [] } } });
@@ -166,7 +153,7 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
     set({ find: { ...get().find, result: { ...result, documents } } });
   },
 
-  abortFind: () => abortInFlightFind(),
+  abortFind: () => findRequest.abort(),
 
   runFind: async (w, db, collection) => {
     const p = get().findParams;
@@ -185,10 +172,7 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
       set({ find: { status: "error", error: sort.error, result: null } });
       return;
     }
-    const seq = ++findSeq;
-    findAbort?.abort();
-    const ctrl = new AbortController();
-    findAbort = ctrl;
+    const req = findRequest.next();
     set({ currentDb: db, currentCollection: collection, find: { status: "loading", error: null, result: null } });
     try {
       const result = await api.mongoFind(
@@ -202,12 +186,12 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
           limit: p.limit,
           skip: p.skip,
         },
-        ctrl.signal,
+        req.signal,
       );
-      if (seq !== findSeq) return; // stale response — a newer request owns the view
+      if (!findRequest.isCurrent(req.id)) return; // stale response — a newer request owns the view
       set({ find: { status: "success", error: null, result } });
     } catch (err) {
-      if (seq !== findSeq || ctrl.signal.aborted) return;
+      if (!findRequest.isCurrent(req.id) || req.signal.aborted) return;
       set({ find: { status: "error", error: errorMessage(err, "Find failed"), result: null } });
     }
   },
@@ -252,7 +236,7 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   },
 
   clear: () => {
-    abortInFlightFind();
+    findRequest.abort();
     set(initialState());
   },
 }));

@@ -12,9 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import {
-  BG_EFFECTS,
   DEFAULT_UI_PREFERENCES,
-  THEME_PALETTES,
+  isBgEffect,
+  isThemePalette,
   type BgEffect,
   type ThemePalette,
   type UiPreferences,
@@ -34,21 +34,13 @@ type ThemeSettingsValue = {
 
 const ThemeSettingsContext = createContext<ThemeSettingsValue | null>(null);
 
-function isPalette(value: string | null): value is ThemePalette {
-  return value !== null && (THEME_PALETTES as readonly string[]).includes(value);
-}
-
-function isEffect(value: string | null): value is BgEffect {
-  return value !== null && (BG_EFFECTS as readonly string[]).includes(value);
-}
-
 function readCached(): UiPreferences {
   try {
     const palette = localStorage.getItem(PALETTE_KEY);
     const effect = localStorage.getItem(EFFECT_KEY);
     return {
-      palette: isPalette(palette) ? palette : DEFAULT_UI_PREFERENCES.palette,
-      effect: isEffect(effect) ? effect : DEFAULT_UI_PREFERENCES.effect,
+      palette: isThemePalette(palette) ? palette : DEFAULT_UI_PREFERENCES.palette,
+      effect: isBgEffect(effect) ? effect : DEFAULT_UI_PREFERENCES.effect,
     };
   } catch {
     return DEFAULT_UI_PREFERENCES;

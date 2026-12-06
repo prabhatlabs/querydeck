@@ -2,7 +2,6 @@ import type { FilterOperator, TableFilter } from "@querydeck/types";
 import {
   activeFilters as sharedActiveFilters,
   hasFilterDraft as sharedHasFilterDraft,
-  isCompleteFilter as sharedIsCompleteFilter,
   needsFilterValue,
   sameFilters as sharedSameFilters,
 } from "@querydeck/ui";
@@ -24,10 +23,6 @@ const valueOf = (filter: TableFilter) => filter.value ?? "";
 
 export function filterNeedsValue(operator: FilterOperator): boolean {
   return needsFilterValue(operator, NO_VALUE_OPS);
-}
-
-export function isCompleteFilter(filter: TableFilter): boolean {
-  return sharedIsCompleteFilter(fieldOf(filter), filter.operator, valueOf(filter), NO_VALUE_OPS);
 }
 
 export function activeFilters(filters: TableFilter[]): TableFilter[] {

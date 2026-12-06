@@ -11,9 +11,7 @@ import { resolvePassphrase, DEV_PASSPHRASE, readPreviousPassphrase, saveLocalPas
 import { invalidateWorkspaceConnections } from "../connections/cache.js";
 import { parseConnectionUri } from "../connections/uri.js";
 
-export type { WorkspacePublic } from "@querydeck/types";
-
-export function getPassphrase(): string {
+function getPassphrase(): string {
   // Env override → app-managed key file (~/.querydeck/key.json, created on first use) → dev fallback.
   return resolvePassphrase();
 }
@@ -59,9 +57,7 @@ export function createWorkspace(
 }
 
 export function listWorkspacesPublic(db: Db): WorkspacePublic[] {
-  return (db.prepare(`SELECT * FROM workspaces ORDER BY created_at DESC`).all() as unknown as WorkspaceRow[]).map(
-    toPublic,
-  );
+  return listWorkspaces(db).map(toPublic);
 }
 
 export function listWorkspaces(db: Db): WorkspaceRow[] {
@@ -70,6 +66,13 @@ export function listWorkspaces(db: Db): WorkspaceRow[] {
 
 export function getWorkspace(db: Db, id: string): WorkspaceRow | null {
   return (db.prepare(`SELECT * FROM workspaces WHERE id = ?`).get(id) as unknown as WorkspaceRow) ?? null;
+}
+
+/** Get a workspace or throw the standard 404 (controllers share this check). */
+export function requireWorkspace(db: Db, id: string): WorkspaceRow {
+  const w = getWorkspace(db, id);
+  if (!w) throw new QueryDeckError(`workspace ${id} not found`, "WORKSPACE_NOT_FOUND", 404);
+  return w;
 }
 
 // Decrypted-URI cache: keyed by workspace id, validated against the stored ciphertext
@@ -128,10 +131,9 @@ export function deleteWorkspace(db: Db, id: string): boolean {
   return changes > 0;
 }
 
-export function getConnectionUri(db: Db, workspaceId: string): string | null {
-  const w = getWorkspace(db, workspaceId);
-  if (!w?.connection_uri_enc) return null;
-  const cached = uriCache.get(workspaceId);
+/** Decrypt (with cache + legacy self-heal) for a row the caller already loaded. */
+function decryptStoredUri(db: Db, w: WorkspaceRow & { connection_uri_enc: string }): string {
+  const cached = uriCache.get(w.id);
   if (cached && cached.enc === w.connection_uri_enc) return cached.uri;
 
   const passphrase = getPassphrase();
@@ -157,8 +159,14 @@ export function getConnectionUri(db: Db, workspaceId: string): string | null {
       500,
     );
   }
-  uriCache.set(workspaceId, { enc: w.connection_uri_enc, uri });
+  uriCache.set(w.id, { enc: w.connection_uri_enc, uri });
   return uri;
+}
+
+export function getConnectionUri(db: Db, workspaceId: string): string | null {
+  const w = getWorkspace(db, workspaceId);
+  if (!w?.connection_uri_enc) return null;
+  return decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string });
 }
 
 /** Resolve workspace + engine + decrypted URI for an engine service (uniform errors). */
@@ -171,7 +179,7 @@ export function resolveWorkspaceForEngine(
   if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
   if (w.engine !== engine)
     throw new QueryDeckError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
-  const uri = getConnectionUri(db, workspaceId);
+  const uri = w.connection_uri_enc ? decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string }) : null;
   if (!uri) throw new QueryDeckError("workspace has no saved URI — update it first", "NO_URI", 400);
   return { w, uri, ssl: w.ssl_mode };
 }

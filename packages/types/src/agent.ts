@@ -38,6 +38,9 @@ export interface EffectivePermissions {
   agent: AgentPublic;
   workspaces: Array<{
     workspace: { id: string; name: string; engine: Engine } | null;
+    /** Validated policy actually enforced (defaults filled in when no row exists). */
     policy: AgentPolicy | null;
+    /** Raw stored policy, or null when no explicit policy row exists (editor baseline). */
+    storedPolicy: AgentPolicy | null;
   }>;
 }

@@ -12,7 +12,7 @@ function escapeLike(value: string): string {
 }
 
 /** Pure WHERE builder (unit-testable): AND-combined, parameterized filters. */
-export function buildFilterClause(filters: TableFilter[] | undefined): { where: string; params: string[] } {
+function buildFilterClause(filters: TableFilter[] | undefined): { where: string; params: string[] } {
   const clauses: string[] = [];
   const params: string[] = [];
 

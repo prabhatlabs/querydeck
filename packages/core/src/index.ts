@@ -1,4 +1,3 @@
-export * from "./db/types.js";
 export * from "./db/client.js";
 export * from "./db/log.js";
 export * from "./errors.js";
@@ -7,6 +6,7 @@ export * from "./connections/cache.js";
 export * from "./connections/errors.js";
 export * from "./connections/probe.js";
 export * from "./crypto/credentials.js";
+export * from "./crypto/hash.js";
 export * from "./crypto/localKey.js";
 export * from "./workspaces/service.js";
 export * from "./limits/service.js";

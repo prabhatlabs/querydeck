@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { useDialogStore } from "../store/dialog";
 import { api } from "../lib/api";
-import { deepEqual } from "../lib/valueUtils";
+import { coerceSqlValue, deepEqual, parseJsonObject } from "../lib/valueUtils";
 import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
@@ -15,43 +15,6 @@ import type { DialogPayloadMap } from "./types";
 import type { ColumnRow } from "@querydeck/types";
 
 const OP_TITLES = { insert: "Insert row", update: "Update rows", delete: "Delete rows" } as const;
-
-function parseJsonObject(
-  text: string,
-  label: string,
-): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return { ok: false, error: `${label} must be a JSON object` };
-    }
-    return { ok: true, value: parsed as Record<string, unknown> };
-  } catch (err) {
-    return { ok: false, error: `Invalid ${label} JSON: ${err instanceof Error ? err.message : "parse failed"}` };
-  }
-}
-
-function coerce(text: string, dataType: string): unknown {
-  const t = text.trim();
-  if (t === "") return undefined;
-  if (t.toLowerCase() === "null") return null;
-  if (/int|numeric|decimal|real|double|float|serial/i.test(dataType)) {
-    const n = Number(t);
-    if (!Number.isNaN(n)) return n;
-  }
-  if (/bool/i.test(dataType)) {
-    if (t === "true") return true;
-    if (t === "false") return false;
-  }
-  if (/json/i.test(dataType)) {
-    try {
-      return JSON.parse(t);
-    } catch {
-      /* fallthrough */
-    }
-  }
-  return t;
-}
 
 export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPayloadMap["sqlWrite"] }) {
   const close = useDialogStore((s) => s.close);
@@ -97,7 +60,7 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
       } else {
         const rec: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(recordFields)) {
-          const c = coerce(v, typeOf(k));
+          const c = coerceSqlValue(v, typeOf(k), undefined);
           if (c !== undefined) rec[k] = c;
         }
         if (Object.keys(rec).length === 0) {
@@ -134,7 +97,7 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
       } else {
         const wh: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(whereFields)) {
-          const c = coerce(v, typeOf(k));
+          const c = coerceSqlValue(v, typeOf(k), undefined);
           if (c !== undefined) wh[k] = c;
         }
         if (Object.keys(wh).length === 0) {
@@ -144,7 +107,7 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
         if (op === "update") {
           const st: Record<string, unknown> = {};
           for (const [k, v] of Object.entries(setFields)) {
-            const c = coerce(v, typeOf(k));
+            const c = coerceSqlValue(v, typeOf(k), undefined);
             if (c !== undefined) st[k] = c;
           }
           if (Object.keys(st).length === 0) {

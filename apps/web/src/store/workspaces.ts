@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
+import { errorMessage } from "../lib/valueUtils";
 import type {
   AsyncStatus,
   WorkspacePublic,
@@ -36,7 +37,7 @@ export const useWorkspacesStore = create<WorkspacesState>((set, get) => ({
       const items = (await api.workspaces()) ?? [];
       set({ items, status: "success" });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch workspaces" });
+      set({ status: "error", error: errorMessage(err, "Failed to fetch workspaces") });
     }
   },
 

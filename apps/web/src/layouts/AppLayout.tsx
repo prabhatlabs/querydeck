@@ -5,12 +5,6 @@ import { Toaster } from "sonner";
 import { useAuthStore } from "../store/auth";
 import { useDialogStore } from "../store/dialog";
 import { DialogProvider } from "../providers/dialog-provider";
-// import {
-//   SidebarProvider,
-//   SidebarInset,
-//   SidebarTrigger,
-// } from "@querydeck/ui/components/ui/sidebar";
-// import { AppSidebar } from "./components/AppSidebar";
 import { TopNavbar } from "./components/TopNavbar";
 
 export function AppWithSidebarLayout() {
@@ -31,17 +25,12 @@ export function AppWithSidebarLayout() {
 
   return (
     <DialogProvider>
-      {/* <SidebarProvider> */}
-      {/* <AppSidebar /> */}
-      {/* <SidebarInset className="h-dvh overflow-hidden [--top-navbar-height:--spacing(12)]"> */}
       <div className="flex h-dvh flex-col overflow-hidden">
         <TopNavbar />
         <main className="w-full flex-1 min-h-0 overflow-clip mx-auto">
           <Outlet />
         </main>
       </div>
-      {/* </SidebarInset> */}
-      {/* </SidebarProvider> */}
       <Toaster theme={resolvedTheme === "light" ? "light" : "dark"} position="bottom-right" richColors closeButton />
     </DialogProvider>
   );

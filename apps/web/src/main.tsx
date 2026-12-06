@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from "react";
+import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
@@ -16,16 +16,16 @@ function AuthBootstrap() {
 }
 
 createRoot(document.getElementById("root")!).render(
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="dark"
-      storageKey="querydeck-ui-theme"
-      enableSystem
-      disableTransitionOnChange
-    >
-      <ThemeSettingsProvider>
-        <AuthBootstrap />
-        <RouterProvider router={router} />
-      </ThemeSettingsProvider>
-    </ThemeProvider>,
+  <ThemeProvider
+    attribute="class"
+    defaultTheme="dark"
+    storageKey="querydeck-ui-theme"
+    enableSystem
+    disableTransitionOnChange
+  >
+    <ThemeSettingsProvider>
+      <AuthBootstrap />
+      <RouterProvider router={router} />
+    </ThemeSettingsProvider>
+  </ThemeProvider>,
 );

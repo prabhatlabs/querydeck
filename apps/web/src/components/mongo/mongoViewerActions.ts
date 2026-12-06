@@ -36,15 +36,6 @@ export function initialFilterForSelection(
   return undefined;
 }
 
-/** Mirrors the SQL detail clamping: stay usable across result changes. */
-export function clampDetailIndex(index: number | null, count: number): number | null {
-  if (index === null) return null;
-  if (count === 0) return -1;
-  if (index === -1) return 0;
-  if (index >= count) return count - 1;
-  return index;
-}
-
 export function viewerPagination(limit: number, skip: number, total: number) {
   const pageSize = limit || 100;
   return {

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
+import { errorMessage } from "../lib/valueUtils";
 import type {
   AsyncStatus,
   AgentPublic,
@@ -8,29 +9,22 @@ import type {
   AgentPolicy,
 } from "@querydeck/types";
 
-type AgentPolicies = { workspaceId: string; policy: AgentPolicy | null }[];
-
 type AgentsState = {
   items: AgentPublic[];
   status: AsyncStatus;
   error: string | null;
   selected: string | null;
   permissions: Record<string, EffectivePermissions>;
-  policies: Record<string, AgentPolicies>;
   loadingPermissions: Record<string, boolean>;
-  loadingPolicies: Record<string, boolean>;
   fetch: () => Promise<void>;
   create: (name: string, workspaceIds: string[]) => Promise<CreateAgentResponse>;
   revoke: (id: string) => Promise<void>;
   setBinding: (id: string, workspaceIds: string[]) => Promise<void>;
   loadPermissions: (id: string) => Promise<void>;
-  loadPolicies: (id: string) => Promise<void>;
   setPolicy: (id: string, workspaceId: string, policy: AgentPolicy) => Promise<void>;
   setSelected: (id: string | null) => void;
   clear: () => void;
 };
-
-const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 export const useAgentsStore = create<AgentsState>((set, get) => ({
   items: [],
@@ -38,9 +32,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
   error: null,
   selected: null,
   permissions: {},
-  policies: {},
   loadingPermissions: {},
-  loadingPolicies: {},
 
   fetch: async () => {
     set({ status: "loading", error: null });
@@ -84,22 +76,10 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     }
   },
 
-  loadPolicies: async (id) => {
-    if (get().loadingPolicies[id]) return;
-    set({ loadingPolicies: { ...get().loadingPolicies, [id]: true } });
-    try {
-      const ps = await api.agentPolicies(id);
-      set({ policies: { ...get().policies, [id]: ps } });
-    } catch (err) {
-      set({ error: errorMessage(err, "Failed to load policies") });
-    } finally {
-      set({ loadingPolicies: { ...get().loadingPolicies, [id]: false } });
-    }
-  },
-
   setPolicy: async (id, workspaceId, policy) => {
     await api.setAgentPolicy(id, workspaceId, policy);
-    await get().loadPolicies(id);
+    // The effective view and the editor baseline both come from this one request.
+    await get().loadPermissions(id);
   },
 
   setSelected: (id) => set({ selected: id }),
@@ -111,8 +91,6 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
       error: null,
       selected: null,
       permissions: {},
-      policies: {},
       loadingPermissions: {},
-      loadingPolicies: {},
     }),
 }));

@@ -48,7 +48,7 @@ function writeKeyFile(passphrase: string, previous?: KeyFile | null, previousPas
  * Load the app-managed passphrase, generating one on first use.
  * Returns null only when the key file cannot be read or created (caller decides fallback).
  */
-export function loadOrCreateLocalPassphrase(): string | null {
+function loadOrCreateLocalPassphrase(): string | null {
   try {
     const existing = readKeyFile();
     if (existing) return existing.passphrase;

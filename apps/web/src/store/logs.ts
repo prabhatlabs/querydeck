@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
+import { errorMessage } from "../lib/valueUtils";
 import type { AsyncStatus, LogListResponse, LogQuery } from "@querydeck/types";
 
 type LogsState = {
@@ -37,7 +38,7 @@ export const useLogsStore = create<LogsState>((set, get) => ({
       if (id === requestId) set({ data, status: "success" });
     } catch (err) {
       if (id === requestId) {
-        set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch logs" });
+        set({ status: "error", error: errorMessage(err, "Failed to fetch logs") });
       }
     }
   },

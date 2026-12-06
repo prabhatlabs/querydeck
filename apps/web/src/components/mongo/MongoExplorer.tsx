@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
-import { Button } from "@querydeck/ui/components/ui/button";
+import { ExplorerSection } from "../common/ExplorerSection";
 
 export default function MongoExplorer({
   workspaceId,
@@ -99,38 +98,25 @@ function DbNode({
     if (open && (!entry || entry.status === "idle")) fetchCollections(workspaceId, dbName);
   }, [open, dbName, workspaceId, entry, fetchCollections]);
 
+  const isSelected = selectedDb === dbName;
   return (
-    <div>
-      <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
-        {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} {dbName}
-      </Button>
-      {open && (
-        <div className="ml-4">
-          {entry?.status === "error" && (
-            <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />
-          )}
-          {entry?.items.map((c) => {
-            const isSelected = selectedDb === dbName && selectedCollection === c.name;
-            return (
-              <Button
-                key={c.name}
-                variant="ghost"
-                className={`w-full justify-start pl-2 ${isSelected ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                onClick={() => {
-                  if (isSelected) onDeselect?.();
-                  else onSelect(dbName, c.name);
-                }}
-              >
-                {c.name}
-              </Button>
-            );
-          })}
-          {entry?.status === "success" && entry.items.length === 0 && (
-            <StateMessage variant="info" title="No collections" className="px-2 py-1 text-xs" />
-          )}
-          {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
-        </div>
-      )}
-    </div>
+    <ExplorerSection
+      label={dbName}
+      open={open}
+      onToggle={onToggle}
+      entry={
+        entry && {
+          status: entry.status,
+          error: entry.error,
+          items: entry.items.map((c) => ({ key: c.name, label: c.name })),
+        }
+      }
+      selectedKey={isSelected ? (selectedCollection ?? null) : null}
+      onSelect={(key) => {
+        if (isSelected && selectedCollection === key) onDeselect?.();
+        else onSelect(dbName, key);
+      }}
+      emptyLabel="No collections"
+    />
   );
 }
