@@ -16,7 +16,6 @@ function AuthBootstrap() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
     <ThemeProvider
       attribute="class"
       defaultTheme="dark"
@@ -28,6 +27,5 @@ createRoot(document.getElementById("root")!).render(
         <AuthBootstrap />
         <RouterProvider router={router} />
       </ThemeSettingsProvider>
-    </ThemeProvider>
-  </StrictMode>,
+    </ThemeProvider>,
 );

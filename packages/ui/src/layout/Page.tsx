@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-6 text-foreground">{children}</div>;
+  return <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-2 md:p-4 text-foreground">{children}</div>;
 }
 
 export function PageHeader({
