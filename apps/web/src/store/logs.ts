@@ -1,38 +1,49 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import type { AsyncStatus, LogListResponse } from "@querydeck/types";
+import type { AsyncStatus, LogListResponse, LogQuery } from "@querydeck/types";
 
 type LogsState = {
   data: LogListResponse | null;
   status: AsyncStatus;
   error: string | null;
-  limit: number;
-  actor: string | undefined;
-  fetch: (limit?: number, actor?: string) => Promise<void>;
-  setActor: (actor?: string) => void;
+  filters: LogQuery;
+  fetch: (query?: LogQuery) => Promise<void>;
+  setFilters: (patch: LogQuery) => void;
   clear: () => void;
 };
+
+const initialFilters: LogQuery = { limit: 100 };
+// Ignore stale responses when a filter changes or auto-refresh overlaps a request.
+let requestId = 0;
 
 export const useLogsStore = create<LogsState>((set, get) => ({
   data: null,
   status: "idle",
   error: null,
-  limit: 100,
-  actor: undefined,
+  filters: initialFilters,
 
-  setActor: (actor) => set({ actor }),
+  setFilters: (patch) => {
+    const filters = { ...get().filters, ...patch };
+    set({ filters });
+    void get().fetch(filters);
+  },
 
-  fetch: async (limit, actor) => {
-    const l = limit ?? get().limit;
-    const a = actor ?? get().actor;
-    set({ status: "loading", error: null, limit: l, actor: a });
+  fetch: async (query) => {
+    const filters = { ...get().filters, ...query };
+    const id = ++requestId;
+    set({ status: "loading", error: null, filters });
     try {
-      const data = await api.log(l, a);
-      set({ data, status: "success" });
+      const data = await api.log(filters);
+      if (id === requestId) set({ data, status: "success" });
     } catch (err) {
-      set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch logs" });
+      if (id === requestId) {
+        set({ status: "error", error: err instanceof Error ? err.message : "Failed to fetch logs" });
+      }
     }
   },
 
-  clear: () => set({ data: null, status: "idle", error: null, actor: undefined }),
+  clear: () => {
+    requestId++;
+    set({ data: null, status: "idle", error: null, filters: { ...initialFilters } });
+  },
 }));

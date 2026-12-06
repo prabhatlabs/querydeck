@@ -7,8 +7,8 @@ import { parseQuery } from "../http.js";
 const db = openDb();
 
 export async function listLogHandler(c: Context) {
-  const { limit, actor } = parseQuery(c, LogQuerySchema);
-  const rows = listLog(db, { limit, actor });
+  const query = parseQuery(c, LogQuerySchema);
+  const rows = listLog(db, query);
   // Honest scope: log covers only QueryDeck-routed activity (spec §1)
   return c.json({ scope: "activity routed through QueryDeck only", rows });
 }

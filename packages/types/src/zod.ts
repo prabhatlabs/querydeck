@@ -9,6 +9,8 @@ export const EngineSchema = z.enum(["postgres", "mongodb"]);
 export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
 export const ViewModeSchema = z.enum(["grid", "list"]);
 export const SortDirSchema = z.enum(["asc", "desc"]);
+export const PolicyDecisionSchema = z.enum(["allowed", "blocked", "n/a"]);
+export const RecordStatusSchema = z.enum(["success", "failure", "blocked"]);
 export const FilterOperatorSchema = z.enum([
   "contains",
   "equals",
@@ -191,6 +193,9 @@ export const MongoExportQuerySchema = z.object({
 export const LogQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
   actor: z.string().min(1).optional(),
+  status: RecordStatusSchema.optional(),
+  policy: PolicyDecisionSchema.optional(),
+  workspace: WorkspaceIdSchema.optional(),
 });
 
 // --- Engine endpoint query schemas (shared by controllers; no inline re-declarations) ---

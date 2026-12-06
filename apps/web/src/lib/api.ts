@@ -9,6 +9,7 @@ import type {
   UpdateWorkspaceInput,
   SslMode,
   LogListResponse,
+  LogQuery,
   SchemaRow,
   TableRow,
   DescribeTable,
@@ -45,7 +46,7 @@ import type {
   ExportFormat,
 } from "@querydeck/types";
 
-export type { WorkspacePublic as Workspace, LogListResponse, LogRow } from "@querydeck/types";
+export type { WorkspacePublic as Workspace, LogListResponse, LogQuery, LogRow } from "@querydeck/types";
 
 /** One zod-style validation issue as returned by the server (structural subset — no zod dep here). */
 export interface ApiIssue {
@@ -94,10 +95,10 @@ function sqlQuery(b: { workspace: string; sql: string; explain?: boolean }): Pro
   return req<QueryResult | ExplainResult>("/api/sql/query", { method: "POST", body: JSON.stringify(b) });
 }
 
-function qs(params: Record<string, string | number | undefined>): string {
+function qs<T extends object>(params: T): string {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== "") q.set(k, String(v));
+  for (const [k, v] of Object.entries(params) as [string, unknown][]) {
+    if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
   }
   return q.toString();
 }
@@ -185,7 +186,7 @@ export const api = {
     req<import("@querydeck/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
 
   // log
-  log: (limit = 100, actor?: string) => req<LogListResponse>(`/api/log?${qs({ limit, actor })}`),
+  log: (query: LogQuery = {}) => req<LogListResponse>(`/api/log?${qs(query)}`),
 
   // mongo
   mongoDatabases: (w: string) => req<DatabaseRow[]>(`/api/mongo/databases?${qs({ workspace: w })}`),

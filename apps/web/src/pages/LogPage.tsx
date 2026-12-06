@@ -6,7 +6,7 @@ export default function LogPage() {
     <Page>
       <PageHeader
         title="Query Log"
-        description="Every action routed through QueryDeck, attributed to human or agent."
+        description="Audit trail for every action routed through QueryDeck, attributed to a human or named agent. Blocked attempts are logged too."
       />
       <LogViewer />
     </Page>

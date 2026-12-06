@@ -2,7 +2,7 @@
 // operations: it times the op, logs success/failure/blocked exactly once, and derives
 // policy_decision from QueryDeckError.blocked — fixing double-logs, skipped failure logs,
 // and blocks mislabeled "allowed".
-import type { Actor, LogRow } from "@querydeck/types";
+import type { Actor, LogQuery, LogRow } from "@querydeck/types";
 import type { Db } from "./client.js";
 import { QueryDeckError, errorMessage } from "../errors.js";
 
@@ -76,16 +76,26 @@ const LOG_COLUMNS =
   "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary";
 
 /** Read the unified log (newest first). Validation/clamping lives here, not in controllers. */
-export function listLog(db: Db, opts: { limit?: number; actor?: string } = {}): LogRow[] {
+export function listLog(db: Db, opts: LogQuery = {}): LogRow[] {
   const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 50)), 500);
-  if (opts.actor) {
-    return db
-      .prepare(`SELECT ${LOG_COLUMNS} FROM query_log WHERE actor_id = ? ORDER BY ts DESC, id DESC LIMIT ?`)
-      .all(opts.actor, limit) as unknown as LogRow[];
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  function where(column: string, value: string | undefined) {
+    if (value) {
+      clauses.push(`${column} = ?`);
+      params.push(value);
+    }
   }
+  where("actor_id", opts.actor);
+  where("status", opts.status);
+  where("policy_decision", opts.policy);
+  where("workspace_id", opts.workspace);
+
+  const filter = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
   return db
-    .prepare(`SELECT ${LOG_COLUMNS} FROM query_log ORDER BY ts DESC, id DESC LIMIT ?`)
-    .all(limit) as unknown as LogRow[];
+    .prepare(`SELECT ${LOG_COLUMNS} FROM query_log${filter} ORDER BY ts DESC, id DESC LIMIT ?`)
+    .all(...params, limit) as unknown as LogRow[];
 }
 
 /** Retention: drop entries older than maxAgeDays and keep at most maxRows newest. */

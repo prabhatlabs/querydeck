@@ -1,20 +1,26 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useLogsStore } from "../../store/logs";
 import { useAgentsStore } from "../../store/agents";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { useWorkspacesStore } from "../../store/workspaces";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
-import { StatusBadge, PolicyBadge, StateMessage } from "@querydeck/ui";
+import { PolicyBadge, StateMessage, StatusBadge } from "@querydeck/ui";
+import LogFilterBar from "./LogFilterBar";
+
+function formatLogTime(ts: string): string {
+  return new Date(ts).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
+}
 
 export default function LogViewer() {
-  const { data, status, error, actor, fetch, setActor } = useLogsStore(
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const { data, status, error, filters, fetch, setFilters } = useLogsStore(
     useShallow((s) => ({
       data: s.data,
       status: s.status,
       error: s.error,
-      actor: s.actor,
+      filters: s.filters,
       fetch: s.fetch,
-      setActor: s.setActor,
+      setFilters: s.setFilters,
     })),
   );
   const { agents, agentsStatus, fetchAgents } = useAgentsStore(
@@ -24,45 +30,45 @@ export default function LogViewer() {
       fetchAgents: s.fetch,
     })),
   );
+  const { workspaces, workspacesStatus, fetchWorkspaces } = useWorkspacesStore(
+    useShallow((s) => ({
+      workspaces: s.items,
+      workspacesStatus: s.status,
+      fetchWorkspaces: s.fetch,
+    })),
+  );
 
   useEffect(() => {
-    fetch();
+    void fetch();
   }, [fetch]);
   useEffect(() => {
-    if (agentsStatus === "idle") fetchAgents();
+    if (agentsStatus === "idle") void fetchAgents();
   }, [agentsStatus, fetchAgents]);
-
-  function onActorChange(v: string) {
-    const next = v === "all" ? undefined : v;
-    setActor(next);
-    fetch(undefined, next);
-  }
+  useEffect(() => {
+    if (workspacesStatus === "idle") void fetchWorkspaces();
+  }, [workspacesStatus, fetchWorkspaces]);
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = setInterval(() => {
+      if (useLogsStore.getState().status !== "loading") void fetch();
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [autoRefresh, fetch]);
 
   if (status === "loading" && !data) return <StateMessage variant="loading" />;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs text-muted-foreground">
-          Unified query log — {data?.scope}. Blocked attempts are logged; attribution shows human vs named agent.
-        </p>
-        <div className="ml-auto">
-          <Select value={actor ?? "all"} onValueChange={onActorChange}>
-            <SelectTrigger size="sm" className="w-48">
-              <SelectValue placeholder="All actors" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All actors</SelectItem>
-              <SelectItem value="local">human:local</SelectItem>
-              {agents.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  agent:{a.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+    <div className="mt-3">
+      <LogFilterBar
+        filters={filters}
+        workspaces={workspaces}
+        agents={agents}
+        refreshing={status === "loading"}
+        autoRefresh={autoRefresh}
+        onFilterChange={setFilters}
+        onRefresh={() => void fetch()}
+        onAutoRefreshChange={setAutoRefresh}
+      />
       {status === "error" && <StateMessage variant="error" title={error} className="mt-2" />}
       <div className="mt-3 min-h-0 min-w-0 border overflow-auto max-h-[80vh] [&_[data-slot=table-container]]:overflow-visible">
         <Table className="w-full border-b">
@@ -80,9 +86,7 @@ export default function LogViewer() {
           <TableBody>
             {data?.rows.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                  {new Date(r.ts).toLocaleTimeString()}
-                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatLogTime(r.ts)}</TableCell>
                 <TableCell>
                   <StatusBadge status={r.status} />
                 </TableCell>
@@ -101,7 +105,7 @@ export default function LogViewer() {
         </Table>
       </div>
       {data?.rows.length === 0 && (
-        <StateMessage variant="info" title="No entries yet. Run a query to see attribution." className="mt-3" />
+        <StateMessage variant="info" title="No entries match these filters." className="mt-3" />
       )}
     </div>
   );

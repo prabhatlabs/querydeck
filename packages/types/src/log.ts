@@ -17,3 +17,12 @@ export interface LogListResponse {
   scope: string;
   rows: LogRow[];
 }
+
+/** Server-side log query. Every field is optional; omitted fields mean "any". */
+export interface LogQuery {
+  limit?: number;
+  actor?: string;
+  status?: RecordStatus;
+  policy?: PolicyDecision;
+  workspace?: string;
+}
