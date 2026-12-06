@@ -1,4 +1,4 @@
-# Security model
+# Security model (v2)
 
 ## Guarantees
 
@@ -6,29 +6,86 @@
 - **Localhost-only.** Default bind `127.0.0.1`; no LAN exposure unless explicitly configured.
 - **Host/Origin validated** on every request (CSRF / DNS-rebinding defence).
 - **Read-only by default.** An agent starts with no workspace access; binding a workspace grants read/find only. Writes (insert/update/delete/ddl) are denied until explicitly enabled in the per-workspace policy.
-- **Fail closed.** Missing token, unbound workspace, policy denial, and malformed args all return 4xx and log a blocked entry.
+- **Fail closed.** Missing token, unbound/unapproved workspace, policy denial, malformed args, unparseable SQL and blocked Mongo stages all return 4xx and log a blocked entry.
+- **Hard ceilings.** Policy limits are combined with global caps using `min()` (`packages/core/src/limits/service.ts`): rows/docs, bytes, timeout, page size, rate, concurrency and cost. A policy can only lower a ceiling.
 - **Tokens are hashed at rest** (SHA-256) and shown once. Revocation is immediate.
-- **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `QUERYDECK_PASSPHRASE` env override, else an app-managed key file at `~/.querydeck/key.json` (0600, auto-generated on first use, changeable in Settings). URIs are redacted from every log/error.
-- **Limits enforced server-side:** max rows/docs, max result bytes, query timeout, per-agent rate limit (120/min).
+- **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `QUERYDECK_PASSPHRASE` env override, else an app-managed key file at `~/.querydeck/key.json` (0600, auto-generated on first use, changeable in Settings). Primary and read-replica URIs are both encrypted and redacted from every log/error.
 - **Database-native backstop.** Agents should connect via restricted roles (see below) — a policy bug cannot write when the role cannot write.
 
-## Policy precedence
+## Policy v2
+
+Policies are per-agent, per-workspace JSON validated by Zod (`SqlPolicySchema` / `MongoPolicySchema`). Unknown keys are rejected; invalid stored rows fall back to the read-only default (never open).
+
+Sections:
+
+- **Operations** — SQL `read/insert/update/delete/ddl`; Mongo `find/aggregate/count/estimatedCount/distinct/describe/insert/update/delete`.
+- **Scopes** — workspace/schema/table (SQL) or workspace/db/collection (Mongo). Most-specific wins.
+- **`controls` (shared)**:
+  - `objects` — database/schema/table allow+deny, system catalog/collection protection, view-only listing.
+  - `fields` — secret patterns, masking mode (`redact|hash|partial`), per-object allow/deny, per-operation profile, forbid `SELECT *` / empty Mongo projection.
+  - `rows` — mandatory/default predicates, max age, PII field classes.
+  - `results` — pagination requirement, auto-`LIMIT`, truncation mode (`marker|resume|deny`), cost budget, JSON depth/BSON byte caps.
+  - `rate` — per-minute (global + per-op) and per-agent concurrency.
+  - `audit` — query-text retention (`full|hash|redact`) and alert thresholds.
+  - `requireConfirm` — soft-mode writes (two-step human confirmation).
+  - `dangerous` — export / full-scan / cross-collection tiers.
+- **`sql`** — statement limits (multi-statement, joins/join types, subqueries, CTE depth, locking clauses, `EXPLAIN ANALYZE`), DDL allowlist, session performance settings (`statement_timeout`, `idle_in_transaction_session_timeout`, `work_mem`, parallel workers, `search_path`), and structured-write controls (`maxAffectedRows`, `RETURNING` mode, upsert, soft-delete, truncate).
+- **`mongo`** — find controls (empty filter, depth/keys, operator/sort allowlists, index/hint requirements, `allowDiskUse`, read preference), aggregate stage allowlist/denylist with gated `$lookup`/`$facet` and caps, count/distinct/describe toggles, write caps (`maxMatched`/`maxModified`), update-op allowlist, upsert/multi, soft-delete, collection patterns and required fields, admin toggles.
+- **`elevated`** — whether time-boxed grants are allowed, TTL bounds, required approval, and prod-binding approval.
+
+### Precedence
 
 Evaluation is **default-deny**; the most specific scope wins:
 
-1. Table / collection scope (table-level or collection-level overrides)
+1. Table / collection scope
 2. Schema / database scope
 3. Workspace scope (the agent's per-workspace policy)
 
-Within a scope, the operation flag decides. Unknown operations are denied. Rules match by table/collection NAME even when the query omits the schema/database: if an unqualified name could match a denying rule, the operation is denied (fail closed). Implemented in `packages/core/src/agents/policy.ts` (`evalSqlOperation` / `evalMongoOperation`).
+Within a scope, the operation flag decides. Unknown operations are denied. Rules match by table/collection NAME even when the query omits the schema/database: if an unqualified name could match a denying rule, the operation is denied (fail closed). Implemented in `packages/core/src/agents/policy.ts` (`evalSqlOperation` / `evalMongoOperation`, `sqlObjectAllowed` / `mongoObjectAllowed`).
 
 MCP tool sets are engine-scoped: a Postgres-only agent sees only SQL tools, a MongoDB-only agent only Mongo tools. Tool visibility is not authorization — every call is re-checked by the services. Table/collection/schema/database listings omit scopes the policy denies.
 
-MCP tools take a `workspace` argument whose canonical value is the ID from `list_workspaces`. A display name is accepted only when unambiguous among that agent's **bound** workspaces; unbound workspaces are never consulted or named in errors. If exactly one bound workspace of the tool's engine exists, the argument may be omitted. Resolution (`packages/core/src/agents/workspace-ref.ts`) is ergonomics only — the resolved ID still goes through `guard*`.
+MCP tools take a `workspace` argument whose canonical value is the ID from `list_workspaces`. A display name is accepted only when unambiguous among that agent's **approved** bound workspaces; unbound workspaces are never consulted or named in errors. Resolution (`packages/core/src/agents/workspace-ref.ts`) is ergonomics only — the resolved ID still goes through `guard*`.
+
+### Read replicas
+
+A workspace may store a read-replica URI. An agent binding can target `primary|replica`; read paths resolve the replica URI, while writes always use the primary. If a replica target is selected but no replica URI is configured, reads fail with `REPLICA_NOT_CONFIGURED` rather than silently falling back.
+
+## Approvals, elevation and soft-mode writes
+
+The local human is the approver. Three request kinds (`approval_requests`):
+
+- **bind** — a binding to a `prod` workspace starts `pending`; the agent cannot use it until approved.
+- **elevate** — agents request extra ops/scopes for a bounded TTL (`request_elevation`); approval creates a scoped `elevation_grants` row. Active grants are consulted only after the base policy denies, and expire automatically. Decisions and break-glass use are logged distinctly.
+- **write_confirm** — when `controls.requireConfirm` is true, a write is refused until a human approves the exact (canonicalized) payload; the confirmation is single-use.
+
+Grants can be revoked from the Approvals page. The policy simulator reflects active grants, so a simulated query matches runtime behavior.
 
 ## Agent-visible output
 
-Every MCP tool result passes through `sanitizeAgentResult` (`packages/core/src/agents/redaction.ts`) at the transport boundary. Credential-like keys (passwords, recoverable passwords, tokens, API keys, secrets, Google subject IDs, payment identifiers) are replaced with `[REDACTED]`, recursively. This is defence in depth, not authorization, and it does not change the full-fidelity results returned to the human UI/REST path. Redaction is key-based: a pipeline that aliases a secret to an innocuous field name is not caught — use restricted DB roles and explicit projections for those cases.
+Every MCP tool result passes through `sanitizeAgentResult` (`packages/core/src/agents/redaction.ts`) at the transport boundary. Credential-like keys (passwords, recoverable passwords, tokens, API keys, secrets, Google subject IDs, payment identifiers) are replaced with `[REDACTED]`, recursively.
+
+On top of that, policy-driven field masking (`packages/core/src/policy/fields.ts`) runs inside the engine services for agents only: secret patterns, per-object allow/deny lists, per-operation profiles and PII classes, with `redact|hash|partial` modes. The human UI/REST path keeps full fidelity.
+
+Masking is key/path-based: a query that aliases a secret to an innocuous field name is not caught — use restricted DB roles and explicit projections for those cases.
+
+## Saved approved views
+
+A saved view is a parameterized, pre-approved query template (`sql-table`, `mongo-find` or `mongo-aggregate`). Parameters are bound as data, never interpolated/code. Agents see only views explicitly shared with them, and every run still passes through the normal policy pipeline (`packages/{sql,mongo}/src/views`).
+
+## Policy simulator
+
+`POST /api/policies/simulate` and the Agent page dialog run the **same** classification and policy-decision code as the live pipeline, with no database connection and no data returned. It reports the matched rule, per-scope decisions, warnings and active-grant coverage.
+
+## Audit
+
+- One append-only `query_log` entry per operation (success, failure or blocked) via `withQueryLog`.
+- Fields: actor, workspace, target, operation, policy decision, status, duration, row count, deny reason/rule, filter hash, query text retention mode, `query_id`, cost estimate, break-glass flag.
+- Query text is retained per policy (`full`, `hash` or `redact`).
+- A SHA-256 hash chain (`prev_hash`/`row_hash`) makes tampering detectable (`verifyLogChain`). There is no edit API; retention pruning is the only deletion path.
+- Alerts (`policy_alerts`) fire on break-glass, prod writes (when enabled) and deny spikes.
+- Agents cannot modify or delete log entries or change their own profiles.
+- The UI states plainly that the log covers only activity routed through QueryDeck.
 
 ## Restricted DB roles (defense in depth)
 
@@ -58,5 +115,7 @@ db.getSiblingDB("app").createUser({
 
 - The unified log records **only QueryDeck-routed activity**. If an agent can read the real connection string elsewhere (`.env`, env vars, shell history), it can bypass QueryDeck entirely. Keep credentials out of the agent's reach.
 - SQL parsing is a real parser (`pgsql-ast-parser`), not keyword checks — but it is not a replacement for the read-only role.
-- `EXPLAIN ANALYZE` executes the query; the UI warns. Blocked aggregation stages (`$out`, `$merge`, `$where`, `$function`) are denied before execution.
-- Rate limiting is in-memory per process; persistent limits are Phase 5 follow-up.
+- `EXPLAIN ANALYZE` executes the query; agents are blocked from it. Blocked aggregation stages (`$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages) are denied before execution.
+- `objects.viewOnly` filters explorer listings and schema graphs; it is not a hard SQL boundary by itself. Pair it with views exposed to a restricted role.
+- The cost/seq-scan gate adds an `EXPLAIN` round-trip when enabled; it is off by default. `killLongQueries` is a policy field reserved for an ops-only follow-up; server-side `statement_timeout` is the enforced timeout.
+- Rate limiting and concurrency are in-memory per process; persistent limits are a follow-up.

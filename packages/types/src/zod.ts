@@ -1,4 +1,17 @@
 import { z } from "zod";
+import {
+  DEFAULT_AUDIT,
+  DEFAULT_CONTROLS,
+  DEFAULT_DANGEROUS,
+  DEFAULT_ELEVATED,
+  DEFAULT_FIELDS,
+  DEFAULT_MONGO_CONTROLS,
+  DEFAULT_OBJECTS,
+  DEFAULT_RATE,
+  DEFAULT_RESULTS,
+  DEFAULT_ROWS,
+  DEFAULT_SQL_CONTROLS,
+} from "./policy.js";
 
 // Shared identifier primitives (API + MCP tool arguments). Bounded to prevent huge keys.
 export const WorkspaceIdSchema = z.string().min(1).max(200);
@@ -52,12 +65,16 @@ export const ConnectionUriSchema = z
 export const CreateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100),
   engine: EngineSchema,
+  environment: z.enum(["dev", "staging", "prod"]).default("dev"),
   connectionUri: ConnectionUriSchema.optional(),
+  replicaUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
 export const UpdateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100).optional(),
+  environment: z.enum(["dev", "staging", "prod"]).optional(),
   connectionUri: ConnectionUriSchema.optional(),
+  replicaUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
 });
 export const CreateAgentSchema = z.object({
@@ -78,6 +95,7 @@ export const MongoFindSchema = z.object({
   filter: z.record(z.unknown()).default({}),
   projection: z.record(z.unknown()).optional(),
   sort: z.record(MongoSortDirSchema).optional(),
+  hint: z.record(MongoSortDirSchema).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
   skip: z.number().int().min(0).optional(),
 });
@@ -230,95 +248,501 @@ export const RoleScriptQuerySchema = z.object({
   schema: z.string().min(1).default("public"),
 });
 
-const SqlOperationsSchema = z.object({
-  read: z.boolean(),
-  insert: z.boolean(),
-  update: z.boolean(),
-  delete: z.boolean(),
-  ddl: z.boolean(),
-});
-const MongoOperationsSchema = z.object({
-  find: z.boolean(),
-  aggregate: z.boolean(),
-  insert: z.boolean(),
-  update: z.boolean(),
-  delete: z.boolean(),
-});
-const SqlLimitsSchema = z.object({
-  maxRows: z.number().int().min(1).max(100_000),
-  maxBytes: z.number().int().min(1).max(100_000_000),
-  timeoutMs: z.number().int().min(1).max(600_000),
-});
-const MongoLimitsSchema = z.object({
-  maxDocs: z.number().int().min(1).max(100_000),
-  maxBytes: z.number().int().min(1).max(100_000_000),
-  timeoutMs: z.number().int().min(1).max(600_000),
-});
-export const SqlPolicySchema = z.object({
-  operations: SqlOperationsSchema,
-  limits: SqlLimitsSchema,
+const MaskingModeSchema = z.enum(["off", "redact", "hash", "partial"]);
+const PolicyPresetSchema = z.enum(["read-analytics", "support-lookup", "ops-write", "prod-read", "custom"]);
+const PolicyEnvironmentSchema = z.enum(["dev", "staging", "prod"]);
+
+const SqlOperationsSchema = z
+  .object({
+    read: z.boolean(),
+    insert: z.boolean(),
+    update: z.boolean(),
+    delete: z.boolean(),
+    ddl: z.boolean(),
+  })
+  .strict();
+const MongoOperationsSchema = z
+  .object({
+    find: z.boolean(),
+    aggregate: z.boolean(),
+    // New v2 read ops default to allowed (they are still policy-gated per scope).
+    count: z.boolean().default(true),
+    estimatedCount: z.boolean().default(true),
+    distinct: z.boolean().default(true),
+    describe: z.boolean().default(true),
+    insert: z.boolean(),
+    update: z.boolean(),
+    delete: z.boolean(),
+  })
+  .strict();
+const SqlLimitsSchema = z
+  .object({
+    maxRows: z.number().int().min(1).max(100_000),
+    maxBytes: z.number().int().min(1).max(100_000_000),
+    timeoutMs: z.number().int().min(1).max(600_000),
+    maxPageSize: z.number().int().min(1).max(10_000).default(500),
+  })
+  .strict();
+const MongoLimitsSchema = z
+  .object({
+    maxDocs: z.number().int().min(1).max(100_000),
+    maxBytes: z.number().int().min(1).max(100_000_000),
+    timeoutMs: z.number().int().min(1).max(600_000),
+    maxPageSize: z.number().int().min(1).max(10_000).default(500),
+  })
+  .strict();
+
+// --- Shared controls ---------------------------------------------------------------
+const DangerousSchema = z
+  .object({
+    export: z.boolean(),
+    fullScan: z.boolean(),
+    crossCollection: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_DANGEROUS));
+
+const ObjectsSchema = z
+  .object({
+    databasesAllow: z.array(z.string()),
+    schemasAllow: z.array(z.string()),
+    tablesAllow: z.array(z.string()),
+    tablesDeny: z.array(z.string()),
+    systemDeny: z.boolean(),
+    viewOnly: z.boolean(),
+    systemCollectionsDeny: z.boolean(),
+    cappedCollectionsDeny: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_OBJECTS));
+
+const FieldRuleSchema = z
+  .object({
+    mode: MaskingModeSchema.optional(),
+    allow: z.record(z.array(z.string())).optional(),
+    deny: z.record(z.array(z.string())).optional(),
+  })
+  .strict();
+
+const FieldsSchema = z
+  .object({
+    secretPatterns: z.array(z.string()),
+    mode: MaskingModeSchema,
+    allow: z.record(z.array(z.string())),
+    deny: z.record(z.array(z.string())),
+    perOperation: z.record(FieldRuleSchema),
+    forbidSelectStar: z.boolean(),
+    forbidEmptyProjection: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_FIELDS));
+
+const RowsSchema = z
+  .object({
+    mandatoryFilters: z.array(z.string()),
+    defaultFilters: z.array(z.string()),
+    maxAgeDays: z.number().int().min(1).max(36_500).nullable(),
+    piiClasses: z.record(z.array(z.string())),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_ROWS));
+
+const ResultsSchema = z
+  .object({
+    requirePagination: z.boolean(),
+    autoInjectLimit: z.boolean(),
+    truncation: z.enum(["marker", "resume", "deny"]),
+    maxEstimatedCost: z.number().int().min(1).max(10_000_000).nullable(),
+    maxJsonDepth: z.number().int().min(1).max(256),
+    maxBsonBytes: z.number().int().min(1).max(100_000_000),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_RESULTS));
+
+const RateSchema = z
+  .object({
+    perMinute: z.number().int().min(1).max(100_000),
+    perOperation: z.record(z.number().int().min(1).max(100_000)),
+    concurrent: z.number().int().min(1).max(32),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_RATE));
+
+const AuditSchema = z
+  .object({
+    queryText: z.enum(["full", "hash", "redact"]),
+    alerts: z
+      .object({
+        denySpike: z.number().int().min(0).max(10_000),
+        prodWrite: z.boolean(),
+        largeScan: z.boolean(),
+      })
+      .strict(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_AUDIT));
+
+const PolicyControlsSchema = z
+  .object({
+    dangerous: DangerousSchema,
+    objects: ObjectsSchema,
+    fields: FieldsSchema,
+    rows: RowsSchema,
+    results: ResultsSchema,
+    rate: RateSchema,
+    audit: AuditSchema,
+    requireConfirm: z.boolean().default(false),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_CONTROLS));
+
+// --- SQL controls ------------------------------------------------------------------
+const SqlStatementsSchema = z
+  .object({
+    multi: z.boolean(),
+    maxJoins: z.number().int().min(0).max(64),
+    joinTypes: z.array(z.enum(["inner", "left", "right", "full", "cross"])),
+    maxSubqueries: z.number().int().min(0).max(64),
+    maxCteDepth: z.number().int().min(0).max(64),
+    recursiveCte: z.boolean(),
+    forUpdate: z.boolean(),
+    selectInto: z.boolean(),
+    explainAnalyze: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_SQL_CONTROLS.statements));
+
+const SqlPerformanceSchema = z
+  .object({
+    idleInTransactionMs: z.number().int().min(1).max(600_000),
+    maxCost: z.number().int().min(1).max(10_000_000).nullable(),
+    seqScanGuard: z.boolean(),
+    largeTableRows: z.number().int().min(1).max(1_000_000_000),
+    workMemMb: z.number().int().min(1).max(4096),
+    parallelWorkers: z.number().int().min(0).max(64),
+    searchPath: z.array(z.string()),
+    killLongQueries: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_SQL_CONTROLS.performance));
+
+const SqlWritesSchema = z
+  .object({
+    structuredOnly: z.boolean(),
+    maxAffectedRows: z.number().int().min(1).max(100_000),
+    returning: z.enum(["none", "filtered", "all"]),
+    upsert: z.boolean(),
+    softDeleteField: z.string().min(1).max(128).nullable(),
+    truncate: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_SQL_CONTROLS.writes));
+
+const SqlControlsSchema = z
+  .object({
+    statements: SqlStatementsSchema,
+    ddlAllow: z.array(z.string()),
+    performance: SqlPerformanceSchema,
+    writes: SqlWritesSchema,
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_SQL_CONTROLS));
+
+// --- Mongo controls ----------------------------------------------------------------
+const MongoFindSchemaControls = z
+  .object({
+    emptyFilter: z.enum(["allow", "deny"]),
+    maxDepth: z.number().int().min(1).max(256),
+    maxFilterKeys: z.number().int().min(1).max(10_000),
+    operatorAllow: z.array(z.string()),
+    sortAllow: z.array(z.string()),
+    requireIndexedEquality: z.boolean(),
+    indexRequiredAbove: z.number().int().min(0).max(1_000_000_000),
+    requireHint: z.boolean(),
+    allowDiskUse: z.boolean(),
+    readPreference: z.enum(["primary", "secondary", "secondaryPreferred", "nearest"]),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.find));
+
+const MongoAggregateControlsSchema = z
+  .object({
+    mode: z.enum(["allowlist", "denylist"]),
+    stagesAllow: z.array(z.string()),
+    stagesDeny: z.array(z.string()),
+    maxStages: z.number().int().min(1).max(500),
+    forceTerminalLimit: z.boolean(),
+    lookup: z
+      .object({
+        enabled: z.boolean(),
+        maxDepth: z.number().int().min(0).max(16),
+        collectionsAllow: z.array(z.string()),
+      })
+      .strict(),
+    facet: z
+      .object({
+        enabled: z.boolean(),
+        maxBranches: z.number().int().min(1).max(100),
+      })
+      .strict(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.aggregate));
+
+const MongoCountSchemaControls = z
+  .object({ estimated: z.boolean(), distinct: z.boolean() })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.count));
+
+const MongoDescribeSchema = z
+  .object({
+    sampleSize: z.number().int().min(0).max(1000),
+    profile: MaskingModeSchema,
+    indexMetadata: z.boolean(),
+    stats: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.describe));
+
+const MongoWritesSchema = z
+  .object({
+    maxMatched: z.number().int().min(1).max(100_000),
+    maxModified: z.number().int().min(1).max(100_000),
+    updateOpsAllow: z.array(z.string()),
+    replacement: z.boolean(),
+    upsert: z.boolean(),
+    multi: z.boolean(),
+    softDeleteField: z.string().min(1).max(128).nullable(),
+    collectionPatterns: z.array(z.string()),
+    requiredFields: z.record(z.array(z.string())),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.writes));
+
+const MongoAdminSchema = z
+  .object({
+    transactions: z.boolean(),
+    changeStreams: z.boolean(),
+    indexes: z.boolean(),
+    gridfs: z.boolean(),
+    users: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.admin));
+
+const MongoControlsSchema = z
+  .object({
+    find: MongoFindSchemaControls,
+    aggregate: MongoAggregateControlsSchema,
+    count: MongoCountSchemaControls,
+    describe: MongoDescribeSchema,
+    writes: MongoWritesSchema,
+    admin: MongoAdminSchema,
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_MONGO_CONTROLS));
+
+// --- Elevated access ---------------------------------------------------------------
+const ElevatedScopeSchema = z
+  .object({
+    schema: z.string().optional(),
+    table: z.string().optional(),
+    db: z.string().optional(),
+    collection: z.string().optional(),
+  })
+  .strict();
+
+const ElevatedSchema = z
+  .object({
+    enabled: z.boolean(),
+    ttlSeconds: z.number().int().min(30).max(86_400),
+    requiresApproval: z.boolean(),
+    ops: z.array(z.string()),
+    scopes: z.array(ElevatedScopeSchema),
+    prodRequiresApproval: z.boolean(),
+  })
+  .strict()
+  .default(() => structuredClone(DEFAULT_ELEVATED));
+
+// --- Policies ------------------------------------------------------------------------
+const SqlScopeSchema = z
+  .object({
+    scope: z.enum(["workspace", "schema", "table"]),
+    schema: z.string().optional(),
+    table: z.string().optional(),
+    operations: SqlOperationsSchema,
+  })
+  .strict()
+  .superRefine((s, ctx) => {
+    if (s.scope === "schema" && !s.schema) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["schema"], message: "schema scope requires schema" });
+    }
+    if (s.scope === "table" && !s.table) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["table"], message: "table scope requires table" });
+    }
+    if (s.scope === "workspace" && (s.schema !== undefined || s.table !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["scope"],
+        message: "workspace scope must not set schema/table",
+      });
+    }
+  });
+
+const MongoScopeSchema = z
+  .object({
+    scope: z.enum(["workspace", "db", "collection"]),
+    db: z.string().optional(),
+    collection: z.string().optional(),
+    operations: MongoOperationsSchema,
+  })
+  .strict()
+  .superRefine((s, ctx) => {
+    if (s.scope === "db" && !s.db) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["db"], message: "db scope requires db" });
+    }
+    if (s.scope === "collection" && !s.collection) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["collection"],
+        message: "collection scope requires collection",
+      });
+    }
+    if (s.scope === "workspace" && (s.db !== undefined || s.collection !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["scope"],
+        message: "workspace scope must not set db/collection",
+      });
+    }
+  });
+
+export const SqlPolicySchema = z
+  .object({
+    version: z.literal(2).default(2),
+    preset: PolicyPresetSchema.default("read-analytics"),
+    environment: PolicyEnvironmentSchema.default("dev"),
+    operations: SqlOperationsSchema,
+    limits: SqlLimitsSchema,
+    scopes: z.array(SqlScopeSchema).optional(),
+    controls: PolicyControlsSchema,
+    sql: SqlControlsSchema,
+    elevated: ElevatedSchema,
+  })
+  .strict();
+
+export const MongoPolicySchema = z
+  .object({
+    version: z.literal(2).default(2),
+    preset: PolicyPresetSchema.default("read-analytics"),
+    environment: PolicyEnvironmentSchema.default("dev"),
+    operations: MongoOperationsSchema,
+    limits: MongoLimitsSchema,
+    scopes: z.array(MongoScopeSchema).optional(),
+    controls: PolicyControlsSchema,
+    mongo: MongoControlsSchema,
+    elevated: ElevatedSchema,
+  })
+  .strict();
+
+// --- v2 approvals / grants ----------------------------------------------------------
+export const ApprovalStatusSchema = z.enum(["pending", "approved", "denied", "expired", "consumed"]);
+export const ApprovalListQuerySchema = z.object({ status: ApprovalStatusSchema.optional() });
+export const ApprovalDecisionSchema = z.object({ reason: z.string().max(1000).optional() });
+export const RequestElevationSchema = z.object({
+  workspaceId: z.string().min(1),
+  ops: z.array(z.string().min(1).max(64)).min(1).max(50),
   scopes: z
     .array(
-      z.object({
-        scope: z.enum(["workspace", "schema", "table"]),
-        schema: z.string().optional(),
-        table: z.string().optional(),
-        operations: SqlOperationsSchema,
-      }),
+      z
+        .object({
+          schema: z.string().optional(),
+          table: z.string().optional(),
+          db: z.string().optional(),
+          collection: z.string().optional(),
+        })
+        .strict(),
     )
-    .superRefine((scopes, ctx) => {
-      scopes.forEach((s, i) => {
-        if (s.scope === "schema" && !s.schema) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "schema"], message: "schema scope requires schema" });
-        }
-        if (s.scope === "table") {
-          if (!s.table) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "table"], message: "table scope requires table" });
-          }
-        }
-        if (s.scope === "workspace" && (s.schema !== undefined || s.table !== undefined)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [i, "scope"],
-            message: "workspace scope must not set schema/table",
-          });
-        }
-      });
-    })
+    .max(50)
     .optional(),
+  reason: z.string().max(1000).optional(),
+  ttlSeconds: z.number().int().min(30).max(86_400).optional(),
+  payload: z.unknown().optional(),
 });
-export const MongoPolicySchema = z.object({
-  operations: MongoOperationsSchema,
-  limits: MongoLimitsSchema,
-  scopes: z
-    .array(
-      z.object({
-        scope: z.enum(["workspace", "db", "collection"]),
-        db: z.string().optional(),
-        collection: z.string().optional(),
-        operations: MongoOperationsSchema,
-      }),
-    )
-    .superRefine((scopes, ctx) => {
-      scopes.forEach((s, i) => {
-        if (s.scope === "db" && !s.db) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "db"], message: "db scope requires db" });
-        }
-        if (s.scope === "collection" && !s.collection) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [i, "collection"],
-            message: "collection scope requires collection",
-          });
-        }
-        if (s.scope === "workspace" && (s.db !== undefined || s.collection !== undefined)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [i, "scope"],
-            message: "workspace scope must not set db/collection",
-          });
-        }
-      });
-    })
-    .optional(),
+
+// --- v2 saved views -----------------------------------------------------------------
+export const SavedViewKindSchema = z.enum(["sql-table", "mongo-find", "mongo-aggregate"]);
+export const SavedViewParamSchema = z
+  .object({
+    name: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid parameter name"),
+    type: z.enum(["string", "number", "boolean"]),
+    required: z.boolean().optional(),
+    description: z.string().max(500).optional(),
+  })
+  .strict();
+export const SavedViewDefinitionSchema = z
+  .object({
+    kind: SavedViewKindSchema,
+    schema: z.string().min(1).max(128).optional(),
+    table: z.string().min(1).max(128).optional(),
+    columns: z.array(z.string().min(1).max(128)).max(500).optional(),
+    where: z.record(z.unknown()).optional(),
+    orderBy: z
+      .object({ column: z.string().min(1).max(128), dir: z.enum(["asc", "desc"]).optional() })
+      .strict()
+      .nullable()
+      .optional(),
+    db: z.string().min(1).max(128).optional(),
+    collection: z.string().min(1).max(128).optional(),
+    filter: z.record(z.unknown()).optional(),
+    projection: z.record(z.unknown()).optional(),
+    sort: z.record(z.union([z.literal(1), z.literal(-1)])).optional(),
+    pipeline: z.array(z.record(z.unknown())).max(200).optional(),
+    limit: z.number().int().min(1).max(10_000).optional(),
+  })
+  .strict();
+export const CreateSavedViewSchema = z.object({
+  workspaceId: z.string().min(1),
+  name: z.string().min(1).max(100),
+  description: z.string().max(1000).optional(),
+  definition: SavedViewDefinitionSchema,
+  params: z.array(SavedViewParamSchema).max(50).optional(),
+  sharedAgentIds: z.array(z.string().min(1)).max(200).optional(),
 });
+export const UpdateSavedViewSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  description: z.string().max(1000).nullable().optional(),
+  definition: SavedViewDefinitionSchema.optional(),
+  params: z.array(SavedViewParamSchema).max(50).optional(),
+  sharedAgentIds: z.array(z.string().min(1)).max(200).optional(),
+});
+export const RunSavedViewSchema = z.object({ params: z.record(z.unknown()).optional() });
+
+// --- v2 simulator / resume ----------------------------------------------------------
+export const SimulationSchema = z.object({
+  agentId: z.string().min(1),
+  workspaceId: z.string().min(1),
+  kind: z.enum(["sql", "mongo-find", "mongo-aggregate"]),
+  sql: z.string().min(1).max(100_000).optional(),
+  db: z.string().min(1).optional(),
+  collection: z.string().min(1).optional(),
+  filter: z.record(z.unknown()).optional(),
+  pipeline: z.array(z.record(z.unknown())).min(1).max(200).optional(),
+});
+export const SqlResumeSchema = z.object({
+  workspace: z.string().min(1),
+  queryId: z.string().min(1).max(200),
+  offset: z.coerce.number().int().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(10_000).optional(),
+});
+export const MongoResumeSchema = MongoFindSchema.extend({
+  skip: z.number().int().min(0),
+});
+export const MongoDistinctSchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
+  field: z.string().min(1).max(256),
+  filter: z.record(z.unknown()).optional(),
+});
+export const PolicyVersionQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });

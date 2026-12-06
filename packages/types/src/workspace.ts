@@ -1,11 +1,14 @@
 import type { Engine } from "./engine.js";
 import type { SslMode } from "./ssl.js";
+import type { PolicyEnvironment } from "./policy.js";
 
 export interface WorkspaceRow {
   id: string;
   name: string;
   engine: Engine;
+  environment: PolicyEnvironment;
   connection_uri_enc: string | null;
+  replica_uri_enc: string | null;
   ssl_mode: SslMode;
   created_at: string;
 }
@@ -14,6 +17,7 @@ export interface WorkspacePublic {
   id: string;
   name: string;
   engine: Engine;
+  environment: PolicyEnvironment;
   created_at: string;
 }
 
@@ -23,21 +27,27 @@ export interface WorkspaceDetail {
   id: string;
   name: string;
   engine: Engine;
+  environment: PolicyEnvironment;
   ssl_mode: SslMode;
   connection_uri_redacted: string | null;
   has_credentials: boolean;
+  has_replica: boolean;
 }
 
 export interface CreateWorkspaceInput {
   name: string;
   engine: Engine;
+  environment?: PolicyEnvironment;
   connectionUri?: string;
+  replicaUri?: string;
   ssl?: SslMode;
 }
 
 export interface UpdateWorkspaceInput {
   name?: string;
+  environment?: PolicyEnvironment;
   connectionUri?: string;
+  replicaUri?: string;
   ssl?: SslMode;
 }
 

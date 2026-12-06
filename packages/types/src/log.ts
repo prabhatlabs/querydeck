@@ -11,6 +11,17 @@ export interface LogRow {
   policy_decision: PolicyDecision;
   status: RecordStatus;
   summary: string | null;
+  target: string | null;
+  filter_hash: string | null;
+  rows: number | null;
+  deny_reason: string | null;
+  rule: string | null;
+  break_glass: number;
+  query_text_mode: string | null;
+  query_id: string | null;
+  cost_estimate: number | null;
+  prev_hash: string | null;
+  row_hash: string | null;
 }
 
 export interface LogListResponse {

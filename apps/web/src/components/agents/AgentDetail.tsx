@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useAgentsStore } from "../../store/agents";
+import { api } from "../../lib/api";
 import { deepEqual, errorMessage } from "../../lib/valueUtils";
 import { StateMessage } from "@querydeck/ui";
 import { EngineBadge } from "../EngineBadge";
@@ -13,13 +14,74 @@ import { Label } from "@querydeck/ui/components/ui/label";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import JsonEditor from "../common/JsonEditor";
+import { PolicySimulator } from "./PolicySimulator";
 import { WorkspaceCheckboxList } from "./WorkspaceCheckboxList";
-import type { AgentPublic, AgentPolicy, Engine, MongoOperation, SqlOperation, WorkspacePublic } from "@querydeck/types";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
+import type {
+  AgentPublic,
+  AgentPolicy,
+  Engine,
+  MongoOperation,
+  PolicyPreset,
+  PolicyPresetName,
+  SqlOperation,
+  WorkspacePublic,
+} from "@querydeck/types";
+import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY, POLICY_PRESET_LABELS, POLICY_PRESET_NAMES } from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 
 const SQL_OPS: SqlOperation[] = ["read", "insert", "update", "delete", "ddl"];
-const MONGO_OPS: MongoOperation[] = ["find", "aggregate", "insert", "update", "delete"];
+const MONGO_OPS: MongoOperation[] = [
+  "find",
+  "aggregate",
+  "count",
+  "estimatedCount",
+  "distinct",
+  "describe",
+  "insert",
+  "update",
+  "delete",
+];
+
+function withOps(policy: AgentPolicy, ops: Record<string, boolean>): AgentPolicy {
+  return { ...policy, operations: { ...policy.operations, ...ops } } as AgentPolicy;
+}
+
+/** Apply a preset client-side (the server stores exactly what it is sent). */
+function applyPreset(base: AgentPolicy, preset: PolicyPresetName): AgentPolicy {
+  const next = structuredClone(base);
+  next.preset = preset as PolicyPreset;
+  const readOnly = {
+    read: true,
+    find: true,
+    aggregate: true,
+    count: true,
+    estimatedCount: true,
+    distinct: true,
+    describe: true,
+    insert: false,
+    update: false,
+    delete: false,
+    ddl: false,
+  };
+  if (preset === "read-analytics") return withOps(next, readOnly);
+  if (preset === "support-lookup") {
+    next.controls.rows.maxAgeDays = 90;
+    next.controls.fields.mode = "partial";
+    return withOps(next, readOnly);
+  }
+  if (preset === "ops-write") {
+    next.controls.requireConfirm = true;
+    return withOps(next, { ...readOnly, aggregate: false, insert: true, update: true });
+  }
+  next.environment = "prod";
+  if ("sql" in next) {
+    next.limits = { ...next.limits, maxRows: 500, maxPageSize: 100, timeoutMs: 15_000 };
+  } else {
+    next.limits = { ...next.limits, maxDocs: 500, maxPageSize: 100, timeoutMs: 15_000 };
+  }
+  next.controls.rate.perMinute = 60;
+  return withOps(next, readOnly);
+}
 
 /** Effective permissions plus the workspace binding and per-workspace policy editors. */
 export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: WorkspacePublic[] }) {
@@ -64,6 +126,12 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [versions, setVersions] = useState<Array<{
+    id: number;
+    created_at: string;
+    author: string;
+    policy: unknown;
+  }> | null>(null);
   const fromJson = useRef(false);
   const baseline = useRef<AgentPolicy | null>(null);
 
@@ -115,6 +183,10 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
     setPolicyState((prev) => (prev ? ({ ...prev, limits: { ...prev.limits, [key]: value } } as AgentPolicy) : prev));
     setIssues(null);
   }
+  function setPreset(preset: PolicyPresetName) {
+    setPolicyState((prev) => (prev ? applyPreset(prev, preset) : prev));
+    setIssues(null);
+  }
 
   function onJsonChange(text: string) {
     setJsonText(text);
@@ -151,6 +223,18 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
       toast.error(errorMessage(err, "Failed to save policy"));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function toggleVersions() {
+    if (versions || !wsId) {
+      setVersions(null);
+      return;
+    }
+    try {
+      setVersions(await api.policyVersions(agentId, wsId));
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to load history"));
     }
   }
 
@@ -232,6 +316,26 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
               </SelectContent>
             </Select>
             {selectedWs && <EngineBadge engine={selectedWs.engine} />}
+            {wsId && selectedWs && (
+              <>
+                <Select
+                  value={policy?.preset ?? "read-analytics"}
+                  onValueChange={(v) => setPreset(v as PolicyPresetName)}
+                >
+                  <SelectTrigger className="w-64">
+                    <SelectValue placeholder="Preset..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {POLICY_PRESET_NAMES.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {POLICY_PRESET_LABELS[name]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <PolicySimulator agentId={agentId} workspaceId={wsId} engine={selectedWs.engine} />
+              </>
+            )}
             <Button
               variant={advanced ? "default" : "outline"}
               size="sm"
@@ -309,6 +413,26 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
           <Button disabled={!wsId || !policy || saving || !!jsonError} onClick={save}>
             {saving ? "Saving..." : "Save policy"}
           </Button>
+          {wsId && (
+            <Button variant="ghost" size="sm" className="ml-2" onClick={() => void toggleVersions()}>
+              {versions ? "Hide history" : "History"}
+            </Button>
+          )}
+          {versions && (
+            <div className="max-h-56 space-y-1 overflow-auto rounded-md border p-2">
+              {versions.length === 0 && <p className="text-xs text-muted-foreground">No versions yet.</p>}
+              {versions.map((v) => (
+                <details key={v.id} className="text-xs">
+                  <summary className="cursor-pointer">
+                    #{v.id} · {v.created_at} · {v.author}
+                  </summary>
+                  <pre className="mt-1 max-h-40 overflow-auto rounded bg-muted p-2 font-mono">
+                    {JSON.stringify(v.policy, null, 2)}
+                  </pre>
+                </details>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             More specific scopes (table/collection) override workspace rules — edit them via Advanced JSON. Validated
             server-side before storage.

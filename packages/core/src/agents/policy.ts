@@ -1,7 +1,11 @@
 // Agent policy storage + evaluation (spec §9.2, docs/SECURITY.md).
 // Default deny for unknown operations; MOST-SPECIFIC scope wins (table/collection >
-// schema/db > workspace) regardless of array order — the old implementation was
-// first-match-in-array-order, which contradicted the documented precedence.
+// schema/db > workspace) regardless of array order.
+//
+// v2 note: policies carry a full, validated shape with safe defaults filled in by Zod,
+// including shared controls (fields/rows/objects/results/rate/audit), engine-specific
+// controls, and elevated-access settings. A corrupt row always falls back to the
+// read-only default — never fail open.
 import type { Db } from "../db/client.js";
 import type {
   Actor,
@@ -11,8 +15,18 @@ import type {
   SqlOperation,
   MongoOperation,
   EffectivePermissions,
+  PolicyPreset,
+  PolicyEnvironment,
+  PolicyPresetName,
 } from "@querydeck/types";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
+import {
+  DEFAULT_SQL_POLICY,
+  DEFAULT_MONGO_POLICY,
+  DEFAULT_SQL_CONTROLS,
+  DEFAULT_MONGO_CONTROLS,
+  DEFAULT_CONTROLS,
+  isSqlPolicy,
+} from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { getAgentPublic } from "./identity.js";
 
@@ -42,13 +56,128 @@ export function getMongoPolicy(db: Db, agentId: string, workspaceId: string): Mo
   return DEFAULT_MONGO_POLICY;
 }
 
-/** Store a policy. Callers MUST validate with SqlPolicySchema/MongoPolicySchema first (controllers do). */
-export function setPolicy(db: Db, agentId: string, workspaceId: string, policy: SqlPolicy | MongoPolicy): void {
-  db.prepare(`INSERT OR REPLACE INTO agent_policies (agent_id, workspace_id, policy_json) VALUES (?, ?, ?)`).run(
-    agentId,
-    workspaceId,
-    JSON.stringify(policy),
-  );
+/** Engine-appropriate validated policy, or null when the workspace is unknown. */
+export function getPolicyForEngine(
+  db: Db,
+  agentId: string,
+  workspaceId: string,
+  engine: "postgres" | "mongodb",
+): AgentPolicy {
+  return engine === "postgres" ? getSqlPolicy(db, agentId, workspaceId) : getMongoPolicy(db, agentId, workspaceId);
+}
+
+/**
+ * Store a policy and snapshot it in policy_versions (diff/audit history).
+ * Callers MUST validate with SqlPolicySchema/MongoPolicySchema first (controllers do).
+ */
+export function setPolicy(
+  db: Db,
+  agentId: string,
+  workspaceId: string,
+  policy: SqlPolicy | MongoPolicy,
+  author = "local",
+  note?: string,
+): void {
+  const json = JSON.stringify(policy);
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      `INSERT INTO agent_policies (agent_id, workspace_id, policy_json, updated_at)
+       VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(agent_id, workspace_id) DO UPDATE SET policy_json = excluded.policy_json, updated_at = CURRENT_TIMESTAMP`,
+    ).run(agentId, workspaceId, json);
+    db.prepare(
+      `INSERT INTO policy_versions (agent_id, workspace_id, policy_json, author, note) VALUES (?, ?, ?, ?, ?)`,
+    ).run(agentId, workspaceId, json, author, note ?? null);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+export interface PolicyVersion {
+  id: number;
+  agent_id: string;
+  workspace_id: string;
+  policy_json: string;
+  author: string;
+  note: string | null;
+  created_at: string;
+}
+
+export function listPolicyVersions(db: Db, agentId: string, workspaceId: string, limit = 20): PolicyVersion[] {
+  return db
+    .prepare(
+      `SELECT id, agent_id, workspace_id, policy_json, author, note, created_at
+       FROM policy_versions WHERE agent_id = ? AND workspace_id = ?
+       ORDER BY id DESC LIMIT ?`,
+    )
+    .all(agentId, workspaceId, Math.min(Math.max(1, limit), 100)) as unknown as PolicyVersion[];
+}
+
+/** Deep-merge a partial policy over the safe defaults for its engine. */
+export function normalizePolicyInput(engine: "postgres" | "mongodb", input: unknown): unknown {
+  const base = structuredClone(engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY) as AgentPolicy;
+  return deepMerge(base, input);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function deepMerge(base: unknown, patch: unknown): unknown {
+  if (patch === undefined) return base;
+  if (!isPlainObject(base) || !isPlainObject(patch)) return patch;
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    out[key] = deepMerge(base[key], value);
+  }
+  return out;
+}
+
+/** Build a policy from a named preset, keeping the safe defaults for everything else. */
+export function policyFromPreset(
+  engine: "postgres" | "mongodb",
+  preset: PolicyPresetName,
+  environment: PolicyEnvironment = "dev",
+): SqlPolicy | MongoPolicy {
+  const base = structuredClone(engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY) as
+    SqlPolicy | MongoPolicy;
+  base.preset = preset as PolicyPreset;
+  base.environment = environment;
+  if (preset === "support-lookup") {
+    base.controls.rows.maxAgeDays = 90;
+    base.controls.fields.mode = "partial";
+  }
+  if (preset === "ops-write") {
+    if (isSqlPolicy(base)) {
+      base.operations = { ...base.operations, read: true, insert: true, update: true, delete: false, ddl: false };
+      base.sql = { ...base.sql, writes: { ...base.sql.writes, maxAffectedRows: 25 } };
+    } else {
+      base.operations = {
+        ...base.operations,
+        find: true,
+        aggregate: false,
+        insert: true,
+        update: true,
+        delete: false,
+      };
+      base.mongo = {
+        ...base.mongo,
+        writes: { ...base.mongo.writes, maxMatched: 25, maxModified: 25 },
+      };
+    }
+    base.controls.requireConfirm = true;
+  }
+  if (preset === "prod-read") {
+    base.environment = "prod";
+    base.limits = { ...base.limits, maxRows: 500, maxPageSize: 100, timeoutMs: 15_000 };
+    base.controls.rate.perMinute = 60;
+    base.controls.dangerous.export = false;
+    base.elevated.prodRequiresApproval = true;
+  }
+  return base;
 }
 
 /** The workspace-level rule is the `scopes[]` workspace entry when present, else top-level ops. */
@@ -136,6 +265,47 @@ export function evalMongoOperation(
   return { allowed: !!mongoWorkspaceOperations(policy)[op], rule: "workspace" };
 }
 
+/** Object allow/deny for listing/preview. Empty allowlist = allow all. */
+export function sqlObjectAllowed(policy: SqlPolicy, scope?: { schema?: string; table?: string }): boolean {
+  if (!scope?.schema && !scope?.table) return true;
+  const o = policy.controls.objects;
+  if (o.systemDeny && scope.schema && ["pg_catalog", "information_schema", "pg_toast"].includes(scope.schema))
+    return false;
+  if (o.schemasAllow.length > 0 && !scope.schema) return false;
+  if (scope.schema && o.schemasAllow.length > 0 && !o.schemasAllow.includes(scope.schema)) return false;
+  if (scope.table) {
+    if (o.tablesDeny.includes(scope.table)) return false;
+    const qualified = scope.schema ? `${scope.schema}.${scope.table}` : scope.table;
+    if (o.tablesAllow.length > 0 && !o.tablesAllow.includes(scope.table) && !o.tablesAllow.includes(qualified)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function mongoObjectAllowed(policy: MongoPolicy, scope?: { db?: string; collection?: string }): boolean {
+  if (!scope?.db && !scope?.collection) return true;
+  const o = policy.controls.objects;
+  if (o.systemDeny && scope.db && ["admin", "config", "local"].includes(scope.db)) return false;
+  if (o.databasesAllow.length > 0 && scope.db && !o.databasesAllow.includes(scope.db)) return false;
+  if (scope.collection) {
+    if (o.systemCollectionsDeny && scope.collection.startsWith("system.")) return false;
+    if (o.tablesDeny.includes(scope.collection)) return false;
+    const qualified = scope.db ? `${scope.db}.${scope.collection}` : scope.collection;
+    if (o.tablesAllow.length > 0 && !o.tablesAllow.includes(scope.collection) && !o.tablesAllow.includes(qualified)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isApprovedBinding(db: Db, agentId: string, workspaceId: string): boolean {
+  const row = db
+    .prepare(`SELECT approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+    .get(agentId, workspaceId) as { approval_status?: string } | undefined;
+  return row?.approval_status === "approved";
+}
+
 /** Non-throwing policy check for listing/filtering metadata. Humans are always allowed. */
 export function isSqlOperationAllowed(
   db: Db,
@@ -145,6 +315,7 @@ export function isSqlOperationAllowed(
   scope?: { schema?: string; table?: string },
 ): boolean {
   if (actor.type !== "agent") return true;
+  if (!isApprovedBinding(db, actor.id, workspaceId)) return false;
   return evalSqlOperation(getSqlPolicy(db, actor.id, workspaceId), op, scope).allowed;
 }
 
@@ -156,6 +327,7 @@ export function isMongoOperationAllowed(
   scope?: { db?: string; collection?: string },
 ): boolean {
   if (actor.type !== "agent") return true;
+  if (!isApprovedBinding(db, actor.id, workspaceId)) return false;
   return evalMongoOperation(getMongoPolicy(db, actor.id, workspaceId), op, scope).allowed;
 }
 
@@ -181,7 +353,18 @@ export function getEffectivePermissions(db: Db, agentId: string): EffectivePermi
     // Raw row for the editor: null means "no explicit policy", which the effective
     // policy cannot express because it substitutes the read-only default.
     const storedPolicy = getPolicy(db, agentId, wid) as AgentPolicy | null;
-    return { workspace: w ?? null, policy, storedPolicy };
+    const binding = db
+      .prepare(`SELECT target, approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agentId, wid) as { target: "primary" | "replica"; approval_status: string } | undefined;
+    return {
+      workspace: w ?? null,
+      policy,
+      storedPolicy,
+      binding: binding ?? { target: "primary", approval_status: "approved" },
+    };
   });
   return { agent, workspaces };
 }
+
+/** Preserve the DEFAULT_CONTROLS / engine controls exports for consumers that build policies. */
+export { DEFAULT_CONTROLS, DEFAULT_SQL_CONTROLS, DEFAULT_MONGO_CONTROLS };

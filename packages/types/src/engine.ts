@@ -14,6 +14,7 @@ export interface EffectiveLimits {
   maxRows: number;
   maxBytes: number;
   timeoutMs: number;
+  maxPageSize: number;
 }
 
 /** Uniform result of structured write operations (both engines). */

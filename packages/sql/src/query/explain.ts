@@ -1,11 +1,12 @@
 // EXPLAIN through the shared pipeline: policy-gated, timed, capped, logged.
 // EXPLAIN ANALYZE EXECUTES the inner statement — agents are blocked from it entirely;
-// humans get the warning (spec §7.1). The old version had no timeout, no caps, no
-// logging and no actor parameters.
+// humans get the warning (spec §7.1).
 import {
   QueryDeckError,
   assertResultBytes,
-  guardSql,
+  bindingTargetFor,
+  maskRows,
+  resolveSqlGuard,
   resolveWorkspaceForEngine,
   resultBytes,
   withQueryLog,
@@ -13,8 +14,10 @@ import {
 } from "@querydeck/core";
 import type { Actor, ExplainResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
+import { enforceSqlPolicy } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "./run.js";
+import { sessionFromPolicy } from "./session.js";
 
 export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sql: string): Promise<ExplainResult> {
   return withQueryLog(
@@ -31,18 +34,29 @@ export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sq
       }
       const op = opOf(c.types);
       const checks = c.scopes.length > 0 ? c.scopes.map((s) => ({ op, schema: s.schema, table: s.table })) : [{ op }];
-      const limits = guardSql(db, actor, workspaceId, checks);
+      const guard = resolveSqlGuard(db, actor, workspaceId, checks);
+      if (actor.type === "agent") enforceSqlPolicy(guard.policy, c, sql);
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const { uri, ssl } = resolveWorkspaceForEngine(
+        db,
+        workspaceId,
+        "postgres",
+        bindingTargetFor(db, actor, workspaceId),
+      );
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
-      const rows = await runSql(client, limits.timeoutMs, explainSql);
-      const capped = rows.slice(0, limits.maxRows);
-      assertResultBytes(resultBytes(capped), limits.maxBytes);
+      const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
+      const rows = await runSql(client, guard.limits.timeoutMs, explainSql, undefined, session);
+      const capped = rows.slice(0, guard.limits.maxRows);
+      const visible =
+        actor.type === "agent"
+          ? maskRows(capped as Record<string, unknown>[], guard.policy.controls.fields, c.scopes[0]?.table, "explain")
+          : capped;
+      assertResultBytes(resultBytes(visible), guard.limits.maxBytes);
       return {
         warning: c.explainAnalyze ? "EXPLAIN ANALYZE executes the query" : "EXPLAIN plan",
         analyze_executes: c.explainAnalyze,
-        rows: capped,
+        rows: visible,
       };
     },
     (res) => res.warning,

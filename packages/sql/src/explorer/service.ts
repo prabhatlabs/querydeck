@@ -1,6 +1,13 @@
 // SQL explorer (spec §7.1) through the shared pipeline: schemas, tables, views,
 // columns, indexes, constraints. Policy-gated (read) and logged for humans AND agents.
-import { guardSql, isSqlOperationAllowed, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+import {
+  guardSql,
+  isSqlOperationAllowed,
+  resolveSqlGuard,
+  resolveWorkspaceForEngine,
+  withQueryLog,
+  type Db,
+} from "@querydeck/core";
 import type {
   Actor,
   SchemaRow,
@@ -40,6 +47,9 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
     { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      const viewOnly =
+        actor.type === "agent" &&
+        resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema }]).policy.controls.objects.viewOnly;
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const rows = schema
@@ -54,9 +64,11 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
         ORDER BY table_schema, table_name`;
       // Least information: don't reveal tables the agent cannot read.
-      return (rows as unknown as TableRow[]).filter((r) =>
-        isSqlOperationAllowed(db, actor, workspaceId, "read", { schema: r.table_schema, table: r.table_name }),
-      );
+      return (rows as unknown as TableRow[])
+        .filter((r) => !viewOnly || r.table_type === "VIEW")
+        .filter((r) =>
+          isSqlOperationAllowed(db, actor, workspaceId, "read", { schema: r.table_schema, table: r.table_name }),
+        );
     },
     (r) => `${r.length} tables`,
   );

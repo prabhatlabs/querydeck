@@ -21,6 +21,7 @@ export interface FindInput {
   filter?: Record<string, unknown>;
   projection?: Record<string, unknown>;
   sort?: Record<string, 1 | -1>;
+  hint?: Record<string, 1 | -1>;
   limit?: number;
   skip?: number;
 }
@@ -33,6 +34,8 @@ export interface FindResponse {
   limit: number;
   skip: number;
   documents: Record<string, unknown>[];
+  truncated?: boolean;
+  next_offset?: number | null;
 }
 
 export interface AggregateInput {
@@ -46,6 +49,8 @@ export interface AggregateResponse {
   duration_ms: number;
   count: number;
   documents: Record<string, unknown>[];
+  truncated?: boolean;
+  next_offset?: number | null;
 }
 
 export interface CountResponse {

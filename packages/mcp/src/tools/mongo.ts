@@ -7,6 +7,7 @@ import {
   describeCollection,
   findDocs,
   countDocs,
+  distinctDocs,
   aggregateDocs,
   writeDocs,
 } from "@querydeck/mongo";
@@ -32,6 +33,7 @@ export const mongoTools = {
       filter?: Record<string, unknown>;
       projection?: Record<string, unknown>;
       sort?: Record<string, 1 | -1>;
+      hint?: Record<string, 1 | -1>;
       limit?: number;
       skip?: number;
     },
@@ -40,9 +42,15 @@ export const mongoTools = {
   },
   async count(
     ctx: AgentCtx,
-    args: { workspace: string; db: string; collection: string; filter?: Record<string, unknown> },
+    args: { workspace: string; db: string; collection: string; filter?: Record<string, unknown>; estimated?: boolean },
   ) {
     return JSON.stringify(await countDocs(db, actorOf(ctx), args.workspace, args));
+  },
+  async distinct(
+    ctx: AgentCtx,
+    args: { workspace: string; db: string; collection: string; field: string; filter?: Record<string, unknown> },
+  ) {
+    return JSON.stringify(await distinctDocs(db, actorOf(ctx), args.workspace, args));
   },
   async aggregate(
     ctx: AgentCtx,

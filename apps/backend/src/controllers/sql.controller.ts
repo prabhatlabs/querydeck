@@ -19,6 +19,7 @@ import {
   addColumn,
   renameColumn,
   describeSchemaGraph,
+  resumeSqlResult,
 } from "@querydeck/sql";
 import {
   SqlQuerySchema,
@@ -31,6 +32,7 @@ import {
   SqlAddColumnSchema,
   SqlRenameColumnSchema,
   SqlSchemaGraphQuerySchema,
+  SqlResumeSchema,
 } from "@querydeck/types/zod";
 import { parseBody, parseQuery, sendExport } from "../http.js";
 import { roleScriptResponse } from "./role-script.js";
@@ -126,6 +128,11 @@ export async function renameColumnHandler(c: Context) {
 export async function schemaGraphHandler(c: Context) {
   const { workspace, schema } = parseQuery(c, SqlSchemaGraphQuerySchema);
   return c.json(await describeSchemaGraph(db, HUMAN_ACTOR, workspace, schema));
+}
+
+export async function resumeQueryHandler(c: Context) {
+  const body = await parseBody(c, SqlResumeSchema);
+  return c.json(resumeSqlResult(db, HUMAN_ACTOR, body.workspace, body.queryId, body.offset, body.limit));
 }
 
 // Database-native enforcement helper (spec §10): generates a restricted-role script

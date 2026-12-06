@@ -44,6 +44,14 @@ import type {
   McpHealthResponse,
   UiPreferences,
   ExportFormat,
+  ApprovalPublic,
+  ElevationGrantPublic,
+  RequestElevationInput,
+  SavedViewPublic,
+  SavedViewDefinition,
+  SavedViewParam,
+  SimulationInput,
+  SimulationResult,
 } from "@querydeck/types";
 
 export type { WorkspacePublic as Workspace, LogListResponse, LogQuery, LogRow } from "@querydeck/types";
@@ -242,6 +250,59 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(policy),
     }),
+  policyVersions: (id: string, workspaceId: string, limit = 20) =>
+    req<Array<{ id: number; policy: unknown; author: string; note: string | null; created_at: string }>>(
+      `/api/agents/${encodeURIComponent(id)}/policies/${encodeURIComponent(workspaceId)}/versions?${qs({ limit })}`,
+    ),
+
+  // approvals / elevation
+  approvals: (status?: string) => req<ApprovalPublic[]>(`/api/approvals?${qs({ status })}`),
+  approve: (id: string, reason?: string) =>
+    req<ApprovalPublic>(`/api/approvals/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  deny: (id: string, reason?: string) =>
+    req<ApprovalPublic>(`/api/approvals/${encodeURIComponent(id)}/deny`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  grantElevation: (agentId: string, body: RequestElevationInput) =>
+    req<ElevationGrantPublic>(`/api/agents/${encodeURIComponent(agentId)}/elevation`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  grants: () => req<ElevationGrantPublic[]>("/api/grants"),
+  revokeGrant: (id: string) =>
+    req<{ revoked: boolean }>(`/api/grants/${encodeURIComponent(id)}/revoke`, { method: "POST" }),
+
+  // saved views
+  views: (workspace?: string) => req<SavedViewPublic[]>(`/api/views?${qs({ workspace })}`),
+  createView: (b: {
+    workspaceId: string;
+    name: string;
+    description?: string;
+    definition: SavedViewDefinition;
+    params?: SavedViewParam[];
+    sharedAgentIds?: string[];
+  }) => req<SavedViewPublic>("/api/views", { method: "POST", body: JSON.stringify(b) }),
+  updateView: (
+    id: string,
+    b: {
+      name?: string;
+      description?: string | null;
+      definition?: SavedViewDefinition;
+      params?: SavedViewParam[];
+      sharedAgentIds?: string[];
+    },
+  ) => req<SavedViewPublic>(`/api/views/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(b) }),
+  deleteView: (id: string) => req<{ deleted: boolean }>(`/api/views/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  runView: (id: string, params?: Record<string, unknown>) =>
+    req<unknown>(`/api/views/${encodeURIComponent(id)}/run`, { method: "POST", body: JSON.stringify({ params }) }),
+
+  // simulator
+  simulate: (b: SimulationInput) =>
+    req<SimulationResult>("/api/policies/simulate", { method: "POST", body: JSON.stringify(b) }),
 };
 
 export function exportUrl(workspace: string, schema: string, table: string, format: ExportFormat) {

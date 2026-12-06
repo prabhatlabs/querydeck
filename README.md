@@ -2,7 +2,17 @@
 
 > Your databases. Your agents. Your rules.
 
-Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing MCP gateway for AI agents. See `QueryDeck-Specification.md` for the full spec and `REPORT.md` for the per-phase change report.
+Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing MCP gateway for AI agents. See `QueryDeck-Specification.md` for the full spec and `docs/SECURITY.md` for the security model.
+
+## v2 highlights
+
+- **Policy depth** — object/field/row/result controls, rate + concurrency ceilings, engine-specific statement/stage allowlists, structured write caps and soft-delete.
+- **Agent output masking** — secret patterns, per-object allow/deny, `redact|hash|partial`, per-operation profiles. Human UI keeps full fidelity.
+- **Approvals** — prod bindings, TTL elevation grants and single-use write confirmations, decided by the local human.
+- **Saved approved views** — parameterized templates shared per agent; every run still passes the policy pipeline.
+- **Policy simulator + version history** — run the real decision code without executing a query; diff previous saves.
+- **Audit** — deny reason/rule, filter hash, cost, break-glass tag, hash chain, alerts, query-text retention (`full|hash|redact`).
+- **Read replicas** — per-binding primary/replica target; reads use the replica URI, writes stay on the primary.
 
 Bun workspaces monorepo:
 

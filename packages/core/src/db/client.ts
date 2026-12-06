@@ -21,11 +21,34 @@ export function openDb(): Db {
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
   db.exec(SCHEMA);
 
-  // Migrations for databases created by earlier versions.
-  // (CREATE TABLE IF NOT EXISTS does not add columns to existing tables.)
-  const cols = db.prepare(`PRAGMA table_info(workspaces)`).all() as { name: string }[];
-  if (!cols.some((c) => c.name === "ssl_mode")) {
-    db.exec(`ALTER TABLE workspaces ADD COLUMN ssl_mode TEXT NOT NULL DEFAULT 'prefer'`);
+  // Additive columns for databases created by earlier v2 dev builds. (CREATE TABLE IF
+  // NOT EXISTS never adds columns to an existing table.) v1 policies are validated by
+  // the v2 schema and safely fall back to read-only defaults if their shape is stale.
+  const ensureColumn = (table: string, column: string, ddl: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  };
+  ensureColumn("workspaces", "ssl_mode", "ssl_mode TEXT NOT NULL DEFAULT 'prefer'");
+  ensureColumn("workspaces", "environment", "environment TEXT NOT NULL DEFAULT 'dev'");
+  ensureColumn("workspaces", "replica_uri_enc", "replica_uri_enc TEXT");
+  ensureColumn("agent_workspaces", "target", "target TEXT NOT NULL DEFAULT 'primary'");
+  ensureColumn("agent_workspaces", "approval_status", "approval_status TEXT NOT NULL DEFAULT 'approved'");
+  ensureColumn("agent_workspaces", "created_at", "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
+  ensureColumn("agent_policies", "updated_at", "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
+  for (const [column, ddl] of [
+    ["target", "target TEXT"],
+    ["filter_hash", "filter_hash TEXT"],
+    ["rows", "rows INTEGER"],
+    ["deny_reason", "deny_reason TEXT"],
+    ["rule", "rule TEXT"],
+    ["break_glass", "break_glass INTEGER NOT NULL DEFAULT 0"],
+    ["query_text_mode", "query_text_mode TEXT"],
+    ["query_id", "query_id TEXT"],
+    ["cost_estimate", "cost_estimate REAL"],
+    ["prev_hash", "prev_hash TEXT"],
+    ["row_hash", "row_hash TEXT"],
+  ] as const) {
+    ensureColumn("query_log", column, ddl);
   }
 
   instance = db;

@@ -1,11 +1,22 @@
 // Paginated table data viewer (spec §7.1) through the shared pipeline.
 // SECURITY: filter values are PARAMETERIZED — never interpolated into SQL.
 // Filter columns go through the shared quoteIdentifier; LIMIT/OFFSET are parameters.
-import { assertResultBytes, clampPageSize, guardSql, resolveWorkspaceForEngine, resultBytes, withQueryLog, type Db } from "@querydeck/core";
+import {
+  assertResultBytes,
+  bindingTargetFor,
+  clampPageSize,
+  maskRows,
+  resolveSqlGuard,
+  resolveWorkspaceForEngine,
+  resultBytes,
+  withQueryLog,
+  type Db,
+} from "@querydeck/core";
 import type { Actor, PageQuery, PageResult, TableFilter } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "../query/run.js";
+import { sessionFromPolicy } from "../query/session.js";
 
 function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, "\\$&");
@@ -59,9 +70,10 @@ export async function readTablePage(
 ): Promise<PageResult> {
   const { schema, table } = opts;
   return withQueryLog(db, { actor, workspaceId, operation: `sql:data ${schema}.${table}` }, async () => {
-    const limits = guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
-    const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-    const pageSize = Math.min(clampPageSize(opts.pageSize ?? 100), limits.maxRows);
+    const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, table }]);
+    const { limits, policy } = guard;
+    const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres", bindingTargetFor(db, actor, workspaceId));
+    const pageSize = Math.min(clampPageSize(opts.pageSize ?? 100), limits.maxPageSize, limits.maxRows);
     const page = Number.isFinite(opts.page) ? Math.max(1, Math.floor(opts.page as number)) : 1;
     const offset = (page - 1) * pageSize;
     // `filterCol`/`filterVal` are the legacy single-filter API; keep them working.
@@ -70,19 +82,27 @@ export async function readTablePage(
       : opts.filterCol && opts.filterVal !== undefined
         ? [{ column: opts.filterCol, operator: "contains", value: opts.filterVal }]
         : undefined;
-    const { where, params } = buildFilterClause(filters);
+    const built = buildFilterClause(filters);
+    const extra = actor.type === "agent" ? [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters] : [];
+    const clauses = [built.where.replace(/^WHERE /, ""), ...extra].filter(Boolean);
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const params = built.params;
     const order = opts.sortBy ? `ORDER BY ${quoteIdentifier(opts.sortBy)} ${opts.sortDir === "desc" ? "DESC" : "ASC"}` : "";
     const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
     const client = getClientForWorkspace(workspaceId, uri, ssl);
-    const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified} ${where}`, params);
+    const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
+    const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified} ${where}`, params, session);
     const total = Number(countRows[0]?.c ?? 0);
     const rows = await runSql(
       client, limits.timeoutMs,
       `SELECT * FROM ${qualified} ${where} ${order} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, pageSize, offset],
+      session,
     );
-    assertResultBytes(resultBytes(rows), limits.maxBytes);
-    const columns = rows.length > 0 ? Object.keys(rows[0]!) : [];
-    return { rows, columns, total, page, pageSize, pageCount: Math.ceil(total / pageSize) || 1 };
+    const pii = policy.controls.rows.piiClasses[table];
+    const visible = actor.type === "agent" ? maskRows(rows, policy.controls.fields, table, "query", pii) : rows;
+    assertResultBytes(resultBytes(visible), limits.maxBytes);
+    const columns = visible.length > 0 ? Object.keys(visible[0]!) : [];
+    return { rows: visible, columns, total, page, pageSize, pageCount: Math.ceil(total / pageSize) || 1 };
   }, (p) => `${p.rows.length}/${p.total} rows`);
 }

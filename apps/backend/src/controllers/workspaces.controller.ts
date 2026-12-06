@@ -45,9 +45,11 @@ export async function getWorkspaceHandler(c: Context) {
     id: w.id,
     name: w.name,
     engine: w.engine,
+    environment: w.environment,
     ssl_mode: w.ssl_mode,
     connection_uri_redacted: uri ? redactUri(uri) : null,
     has_credentials: !!uri,
+    has_replica: !!w.replica_uri_enc,
   };
   return c.json(detail);
 }

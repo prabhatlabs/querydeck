@@ -5,6 +5,8 @@ import Login from "./pages/LoginPage";
 import Home from "./pages/HomePage";
 import SettingsPage from "./pages/SettingsPage";
 import AgentsPage from "./pages/AgentsPage";
+import ApprovalsPage from "./pages/ApprovalsPage";
+import ViewsPage from "./pages/ViewsPage";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
 import { SqlDataPage, MongoDataPage, EditorPage, WorkspaceDefault } from "./pages/WorkspacePages";
@@ -25,6 +27,8 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: "agents", element: <AgentsPage /> },
+          { path: "approvals", element: <ApprovalsPage /> },
+          { path: "views", element: <ViewsPage /> },
           { path: "log", element: <LogPage /> },
           { path: "settings", element: <SettingsPage /> },
           {

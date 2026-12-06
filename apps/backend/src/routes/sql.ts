@@ -11,6 +11,7 @@ import {
   addColumnHandler,
   renameColumnHandler,
   schemaGraphHandler,
+  resumeQueryHandler,
 } from "../controllers/sql.controller.js";
 
 export const sqlRoute = new Hono();
@@ -20,6 +21,7 @@ sqlRoute.get("/sql/tables", listTablesHandler);
 sqlRoute.get("/sql/describe", describeTableHandler);
 sqlRoute.get("/sql/data", readDataHandler);
 sqlRoute.post("/sql/query", runQueryHandler);
+sqlRoute.post("/sql/resume", resumeQueryHandler);
 sqlRoute.post("/sql/write", sqlWriteHandler);
 sqlRoute.post("/sql/add-column", addColumnHandler);
 sqlRoute.post("/sql/rename-column", renameColumnHandler);

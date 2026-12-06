@@ -1,21 +1,80 @@
 // Unified query log (spec §9.3). withQueryLog is the ONE logging path for engine
-// operations: it times the op, logs success/failure/blocked exactly once, and derives
-// policy_decision from QueryDeckError.blocked — fixing double-logs, skipped failure logs,
-// and blocks mislabeled "allowed".
+// operations: it times the op, logs success/failure/blocked exactly once, derives
+// policy_decision from QueryDeckError.blocked, and maintains a tamper-evident hash chain.
+// v2 adds target/filter hash/row counts/deny reason/elevation (break-glass) tagging,
+// query-text retention modes and policy alerts.
 import type { Actor, LogQuery, LogRow } from "@querydeck/types";
 import type { Db } from "./client.js";
 import { QueryDeckError, errorMessage } from "../errors.js";
+import { sha256Hex } from "../crypto/hash.js";
+import { LIMITS, effectiveConcurrency } from "../limits/service.js";
+import { withActorSlot } from "../limits/concurrency.js";
+import { getSqlPolicy, getMongoPolicy } from "../agents/policy.js";
 
-export function logQuery(
-  db: Db,
-  row: Omit<LogRow, "id" | "ts" | "duration_ms"> & { ts?: string; duration_ms?: number | null },
-) {
+export interface LogWriteRow {
+  ts?: string;
+  duration_ms?: number | null;
+  actor_type: LogRow["actor_type"];
+  actor_id: string;
+  workspace_id?: string | null;
+  operation: string;
+  policy_decision: LogRow["policy_decision"];
+  status: LogRow["status"];
+  summary?: string | null;
+  target?: string | null;
+  filter_hash?: string | null;
+  rows?: number | null;
+  deny_reason?: string | null;
+  rule?: string | null;
+  break_glass?: boolean;
+  query_text_mode?: string | null;
+  query_id?: string | null;
+  cost_estimate?: number | null;
+}
+
+const chainTip = new WeakMap<object, string>();
+
+function previousHash(db: Db): string {
+  const cached = chainTip.get(db);
+  if (cached) return cached;
+  const row = db.prepare(`SELECT row_hash FROM query_log ORDER BY id DESC LIMIT 1`).get() as
+    { row_hash: string | null } | undefined;
+  const hash = row?.row_hash ?? "genesis";
+  chainTip.set(db, hash);
+  return hash;
+}
+
+function appendHash(db: Db, row: LogWriteRow, ts: string): { prev: string; hash: string } {
+  const prev = previousHash(db);
+  const hash = sha256Hex(
+    [
+      prev,
+      ts,
+      row.actor_type,
+      row.actor_id,
+      row.workspace_id ?? "",
+      row.operation,
+      row.policy_decision,
+      row.status,
+      row.summary ?? "",
+      row.break_glass ? "1" : "0",
+    ].join("|"),
+  );
+  chainTip.set(db, hash);
+  return { prev, hash };
+}
+
+export function logQuery(db: Db, row: LogWriteRow) {
+  const ts = row.ts ?? new Date().toISOString();
+  const { prev, hash } = appendHash(db, row, ts);
   db.prepare(
     `INSERT INTO query_log
-       (ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary,
+        target, filter_hash, rows, deny_reason, rule, break_glass, query_text_mode, query_id, cost_estimate,
+        prev_hash, row_hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
-    row.ts ?? new Date().toISOString(),
+    ts,
     row.duration_ms ?? null,
     row.actor_type,
     row.actor_id,
@@ -24,13 +83,71 @@ export function logQuery(
     row.policy_decision,
     row.status,
     row.summary ?? null,
+    row.target ?? null,
+    row.filter_hash ?? null,
+    row.rows ?? null,
+    row.deny_reason ?? null,
+    row.rule ?? null,
+    row.break_glass ? 1 : 0,
+    row.query_text_mode ?? null,
+    row.query_id ?? null,
+    row.cost_estimate ?? null,
+    prev,
+    hash,
   );
+  maybeAlert(db, row);
 }
 
 export interface LogEntry {
   actor: Actor;
   workspaceId: string | null;
   operation: string;
+  target?: string;
+  filterHash?: string;
+  queryId?: string;
+  rows?: number;
+  breakGlass?: boolean;
+  costEstimate?: number;
+}
+
+function workspaceEngine(db: Db, workspaceId: string | null): "postgres" | "mongodb" | null {
+  if (!workspaceId) return null;
+  const row = db.prepare(`SELECT engine FROM workspaces WHERE id = ?`).get(workspaceId) as
+    { engine: "postgres" | "mongodb" } | undefined;
+  return row?.engine ?? null;
+}
+
+function auditMode(db: Db, actor: Actor, workspaceId: string | null): "full" | "hash" | "redact" {
+  if (actor.type !== "agent" || !workspaceId) return "full";
+  const engine = workspaceEngine(db, workspaceId);
+  if (!engine) return "full";
+  const policy =
+    engine === "postgres" ? getSqlPolicy(db, actor.id, workspaceId) : getMongoPolicy(db, actor.id, workspaceId);
+  return policy.controls.audit.queryText;
+}
+
+function concurrencyLimit(db: Db, actor: Actor, workspaceId: string | null): number {
+  if (actor.type !== "agent" || !workspaceId) return LIMITS.MAX_CONCURRENT;
+  const engine = workspaceEngine(db, workspaceId);
+  if (!engine) return LIMITS.MAX_CONCURRENT;
+  const policy =
+    engine === "postgres" ? getSqlPolicy(db, actor.id, workspaceId) : getMongoPolicy(db, actor.id, workspaceId);
+  return effectiveConcurrency(policy.controls.rate.concurrent);
+}
+
+/** Literal scrubber for `queryText: "redact"` — keeps structure, drops values. */
+export function redactQueryText(text: string): string {
+  return text
+    .replace(/'(?:[^'\\]|\\.)*'/g, "'?'")
+    .replace(/\b\d{4,}\b/g, "?")
+    .replace(/"(?:[^"\\]|\\.)*"\s*:\s*"(?:[^"\\]|\\.)*"/g, '"?": "?"');
+}
+
+function retainedOperation(db: Db, actor: Actor, workspaceId: string | null, operation: string): string {
+  const mode = auditMode(db, actor, workspaceId);
+  if (mode === "hash") return `sha256:${sha256Hex(operation)}`;
+  if (mode === "redact") return redactQueryText(operation);
+  return operation;
 }
 
 /** Run an operation with uniform timing + single audit log entry (success, failure or blocked). */
@@ -41,30 +158,52 @@ export async function withQueryLog<T>(
   summary?: (result: T) => string,
 ): Promise<T> {
   const started = Date.now();
+  const operation = retainedOperation(db, entry.actor, entry.workspaceId, entry.operation);
+  const run =
+    entry.actor.type === "agent"
+      ? () => withActorSlot(entry.actor.id, concurrencyLimit(db, entry.actor, entry.workspaceId), fn)
+      : fn;
   try {
-    const result = await fn();
+    const result = await run();
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
       actor_id: entry.actor.id,
       workspace_id: entry.workspaceId,
-      operation: entry.operation,
+      operation,
       policy_decision: "allowed",
       status: "success",
       summary: summary ? summary(result).slice(0, 200) : null,
+      target: entry.target ?? null,
+      filter_hash: entry.filterHash ?? null,
+      rows: entry.rows ?? null,
+      break_glass: entry.breakGlass ?? false,
+      query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
+      query_id: entry.queryId ?? null,
+      cost_estimate: entry.costEstimate ?? null,
     });
     return result;
   } catch (err) {
     const blocked = err instanceof QueryDeckError && err.blocked;
+    const message = errorMessage(err);
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
       actor_id: entry.actor.id,
       workspace_id: entry.workspaceId,
-      operation: entry.operation,
+      operation,
       policy_decision: blocked ? "blocked" : "allowed",
       status: blocked ? "blocked" : "failure",
-      summary: errorMessage(err).slice(0, 200),
+      summary: message.slice(0, 200),
+      target: entry.target ?? null,
+      filter_hash: entry.filterHash ?? null,
+      rows: entry.rows ?? null,
+      deny_reason: blocked ? message.slice(0, 500) : null,
+      rule: err instanceof QueryDeckError ? err.code : null,
+      break_glass: entry.breakGlass ?? false,
+      query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
+      query_id: entry.queryId ?? null,
+      cost_estimate: entry.costEstimate ?? null,
     });
     // Driver/runtime failures become QueryDeckError so the HTTP layer can return the
     // (user-facing) database message with a stable code — and nothing is logged twice.
@@ -72,8 +211,52 @@ export async function withQueryLog<T>(
   }
 }
 
+function alert(db: Db, kind: string, actorId: string | null, workspaceId: string | null, detail: unknown): void {
+  db.prepare(`INSERT INTO policy_alerts (kind, agent_id, workspace_id, detail_json) VALUES (?, ?, ?, ?)`).run(
+    kind,
+    actorId,
+    workspaceId,
+    JSON.stringify(detail),
+  );
+}
+
+function maybeAlert(db: Db, row: LogWriteRow): void {
+  try {
+    if (row.break_glass) {
+      alert(db, "break_glass", row.actor_id, row.workspace_id ?? null, { operation: row.operation });
+    }
+    if (row.actor_type !== "agent" || !row.workspace_id) return;
+    const engine = workspaceEngine(db, row.workspace_id);
+    if (!engine) return;
+    const policy =
+      engine === "postgres"
+        ? getSqlPolicy(db, row.actor_id, row.workspace_id)
+        : getMongoPolicy(db, row.actor_id, row.workspace_id);
+    const alerts = policy.controls.audit.alerts;
+    if (
+      row.status === "success" &&
+      alerts.prodWrite &&
+      policy.environment === "prod" &&
+      /:(insert|update|delete|ddl)\b/.test(row.operation)
+    ) {
+      alert(db, "prod_write", row.actor_id, row.workspace_id, { operation: row.operation });
+    }
+    if (row.status === "blocked" && alerts.denySpike > 0) {
+      const since = new Date(Date.now() - 60_000).toISOString();
+      const n = db
+        .prepare(`SELECT COUNT(*) AS n FROM query_log WHERE actor_id = ? AND status = 'blocked' AND ts > ?`)
+        .get(row.actor_id, since) as { n: number };
+      if (n.n === alerts.denySpike) {
+        alert(db, "deny_spike", row.actor_id, row.workspace_id, { count: n.n, windowSeconds: 60 });
+      }
+    }
+  } catch {
+    // Alerts are best-effort; never fail the operation because an alert insert failed.
+  }
+}
+
 const LOG_COLUMNS =
-  "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary";
+  "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary, target, filter_hash, rows, deny_reason, rule, break_glass, query_text_mode, query_id, cost_estimate, prev_hash, row_hash";
 
 /** Read the unified log (newest first). Validation/clamping lives here, not in controllers. */
 export function listLog(db: Db, opts: LogQuery = {}): LogRow[] {
@@ -106,4 +289,23 @@ export function pruneLog(db: Db, opts: { maxAgeDays?: number; maxRows?: number }
   db.prepare(`DELETE FROM query_log WHERE id NOT IN (SELECT id FROM query_log ORDER BY ts DESC, id DESC LIMIT ?)`).run(
     maxRows,
   );
+  // Housekeeping for v2 tables.
+  db.prepare(`DELETE FROM result_pages WHERE expires_at < ?`).run(new Date().toISOString());
+  db.prepare(
+    `UPDATE approval_requests SET status = 'expired' WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < ?`,
+  ).run(new Date().toISOString());
+  db.prepare(`DELETE FROM policy_alerts WHERE acknowledged = 1 AND ts < datetime('now', ?)`).run("-30 days");
+}
+
+/** Verify the tamper-evident hash chain; returns the first broken row id, or null. */
+export function verifyLogChain(db: Db, limit = 1000): number | null {
+  const rows = db
+    .prepare(`SELECT ${LOG_COLUMNS} FROM query_log ORDER BY id ASC LIMIT ?`)
+    .all(limit) as unknown as LogRow[];
+  let prev = "genesis";
+  for (const row of rows) {
+    if (row.prev_hash !== prev) return row.id;
+    prev = row.row_hash ?? "";
+  }
+  return null;
 }

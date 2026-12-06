@@ -10,6 +10,7 @@ import {
   findDocs,
   countDocs,
   aggregateDocs,
+  distinctDocs,
   writeDocs,
   exportDocs,
   generateMongoReadOnlyUser,
@@ -26,6 +27,7 @@ import {
   MongoDbQuerySchema,
   MongoCollectionQuerySchema,
   MongoSchemaGraphQuerySchema,
+  MongoDistinctSchema,
 } from "@querydeck/types/zod";
 import { parseBody, parseQuery, sendExport } from "../http.js";
 import { roleScriptResponse } from "./role-script.js";
@@ -60,6 +62,11 @@ export async function countDocsHandler(c: Context) {
 export async function aggregateDocsHandler(c: Context) {
   const body = await parseBody(c, MongoAggregateSchema);
   return c.json(await aggregateDocs(db, HUMAN_ACTOR, body.workspace, body));
+}
+
+export async function distinctHandler(c: Context) {
+  const body = await parseBody(c, MongoDistinctSchema);
+  return c.json(await distinctDocs(db, HUMAN_ACTOR, body.workspace, body));
 }
 
 export async function writeDocsHandler(c: Context) {

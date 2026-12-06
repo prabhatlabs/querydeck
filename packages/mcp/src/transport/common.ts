@@ -19,8 +19,16 @@ import { IdentifierSchema, SqlTextSchema, WorkspaceRefSchema } from "@querydeck/
 import { db } from "../tools/context.js";
 import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
+import { approvalTools } from "../tools/approvals.js";
+import { viewTools } from "../tools/views.js";
 import { getPermissions } from "../tools/permissions.js";
-import { MCP_INSTRUCTIONS, MONGO_TOOL_NAMES, SQL_TOOL_NAMES, WORKSPACE_ARG_DESCRIPTION } from "./instructions.js";
+import {
+  MCP_INSTRUCTIONS,
+  META_TOOL_NAMES,
+  MONGO_TOOL_NAMES,
+  SQL_TOOL_NAMES,
+  WORKSPACE_ARG_DESCRIPTION,
+} from "./instructions.js";
 import { extractToken, toolGroups, type HeaderSource } from "./selection.js";
 
 export { extractToken, toolGroups } from "./selection.js";
@@ -129,6 +137,90 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
   );
 
   server.registerTool(
+    "request_elevation",
+    {
+      title: "Request elevated access",
+      description:
+        "Creates a PENDING approval request for extra operations (time-boxed). A human must approve it in QueryDeck; poll list_my_approvals.",
+      inputSchema: z.object({
+        workspace: z.string().min(1),
+        ops: z.array(z.string().min(1)).min(1).max(50),
+        scopes: z
+          .array(
+            z.object({
+              schema: z.string().optional(),
+              table: z.string().optional(),
+              db: z.string().optional(),
+              collection: z.string().optional(),
+            }),
+          )
+          .max(50)
+          .optional(),
+        reason: z.string().max(1000).optional(),
+        ttlSeconds: z.number().int().min(30).max(86_400).optional(),
+      }),
+    },
+    async (args) => respond(await approvalTools.request_elevation(ctx, args)),
+  );
+
+  server.registerTool(
+    "request_write_confirm",
+    {
+      title: "Request write confirmation",
+      description:
+        "Creates a PENDING confirmation for a soft-mode write. A human approves it, then retry the IDENTICAL write payload once.",
+      inputSchema: z.object({
+        workspace: z.string().min(1),
+        payload: z.record(z.unknown()),
+        reason: z.string().max(1000).optional(),
+        ttlSeconds: z.number().int().min(30).max(3600).optional(),
+      }),
+    },
+    async (args) => respond(await approvalTools.request_write_confirm(ctx, args)),
+  );
+
+  server.registerTool(
+    "list_my_approvals",
+    {
+      title: "List my approval requests",
+      description: "Read-only. Returns this agent's approval/elevation requests and their status.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const limited = metaRateLimited();
+      if (limited) return limited;
+      return respond(await approvalTools.list_my_approvals(ctx));
+    },
+  );
+
+  server.registerTool(
+    "list_saved_views",
+    {
+      title: "List saved approved views",
+      description: "Read-only. Lists views explicitly shared with this agent (parameterized, pre-approved queries).",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const limited = metaRateLimited();
+      if (limited) return limited;
+      return respond(await viewTools.list_saved_views(ctx));
+    },
+  );
+
+  server.registerTool(
+    "run_saved_view",
+    {
+      title: "Run a saved approved view",
+      description: "Runs a view shared with this agent. Parameters are data, never code; policy is re-checked.",
+      inputSchema: z.object({
+        view: z.string().min(1),
+        params: z.record(z.unknown()).optional(),
+      }),
+    },
+    async (args) => respond(await viewTools.run_saved_view(ctx, args)),
+  );
+
+  server.registerTool(
     "querydeck_help",
     {
       title: "QueryDeck help",
@@ -152,6 +244,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
             "list_workspaces",
             "get_permissions",
             "querydeck_help",
+            ...META_TOOL_NAMES,
             ...(groups.sql ? SQL_TOOL_NAMES : []),
             ...(groups.mongo ? MONGO_TOOL_NAMES : []),
           ],
@@ -204,9 +297,27 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         description: wsHint(
           "Raw SQL, read-only. Classified by a real parser (fail-closed allowlist); writes require the structured tools.",
         ),
-        inputSchema: z.object({ workspace: WorkspaceRefSchema, sql: SqlTextSchema }),
+        inputSchema: z.object({
+          workspace: WorkspaceRefSchema,
+          sql: SqlTextSchema,
+          params: z.array(z.unknown()).max(500).optional(),
+        }),
       },
       async (args) => respond(await sqlTools.query(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_resume",
+      {
+        title: "SQL resume truncated result",
+        description: "Fetch the next page of a truncated SQL result by query_id. Does not re-run the query.",
+        inputSchema: z.object({
+          workspace: WorkspaceRefSchema,
+          queryId: z.string().min(1).max(200),
+          offset: z.number().int().min(0).optional(),
+          limit: z.number().int().min(1).max(10_000).optional(),
+        }),
+      },
+      async (args) => respond(await sqlTools.resume(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_insert_record",
@@ -306,6 +417,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           filter: z.record(z.unknown()).optional(),
           projection: z.record(z.unknown()).optional(),
           sort: z.record(z.union([z.literal(1), z.literal(-1)])).optional(),
+          hint: z.record(z.union([z.literal(1), z.literal(-1)])).optional(),
           limit: z.number().int().min(1).max(1000).optional(),
           skip: z.number().int().min(0).optional(),
         }),
@@ -322,9 +434,26 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           db: IdentifierSchema,
           collection: IdentifierSchema,
           filter: z.record(z.unknown()).optional(),
+          estimated: z.boolean().optional(),
         }),
       },
       async (args) => respond(await mongoTools.count(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_distinct",
+      {
+        title: "Mongo distinct",
+        description: wsHint("Read-only (policy-gated, distinct toggle)."),
+        inputSchema: z.object({
+          workspace: WorkspaceRefSchema,
+          db: IdentifierSchema,
+          collection: IdentifierSchema,
+          field: z.string().min(1).max(256),
+          filter: z.record(z.unknown()).optional(),
+        }),
+      },
+      async (args) =>
+        respond(await mongoTools.distinct(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_aggregate",

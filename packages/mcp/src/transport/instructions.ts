@@ -7,6 +7,7 @@ export const SQL_TOOL_NAMES = [
   "sql_list_tables",
   "sql_describe_table",
   "sql_query",
+  "sql_resume",
   "sql_insert_record",
   "sql_update_record",
   "sql_delete_record",
@@ -18,8 +19,17 @@ export const MONGO_TOOL_NAMES = [
   "mongo_describe_collection",
   "mongo_find",
   "mongo_count",
+  "mongo_distinct",
   "mongo_aggregate",
   "mongo_write",
+] as const;
+
+export const META_TOOL_NAMES = [
+  "request_elevation",
+  "request_write_confirm",
+  "list_my_approvals",
+  "list_saved_views",
+  "run_saved_view",
 ] as const;
 
 /** Injected into clients' system prompts at MCP initialization (most clients support it). */
@@ -31,4 +41,6 @@ export const MCP_INSTRUCTIONS = [
   "Tool visibility is engine-scoped; it is not authorization. Policy, limits and binding are re-checked server-side on every call.",
   "Credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are redacted from all tool results.",
   "Use get_permissions for effective policy and limits, and querydeck_help for the available tool list.",
+  "Writes may require a human confirmation: request_write_confirm, then retry the identical payload after approval. list_saved_views exposes parameterized pre-approved queries.",
+  "Extra operations may be time-boxed: request_elevation, then poll list_my_approvals. Grants expire automatically.",
 ].join("\n");

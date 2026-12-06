@@ -42,5 +42,7 @@ export interface EffectivePermissions {
     policy: AgentPolicy | null;
     /** Raw stored policy, or null when no explicit policy row exists (editor baseline). */
     storedPolicy: AgentPolicy | null;
+    /** Binding mode and approval state (v2). */
+    binding: { target: "primary" | "replica"; approval_status: string };
   }>;
 }

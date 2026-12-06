@@ -14,6 +14,7 @@ import {
   setWorkspaceBinding,
   setPolicy,
   getEffectivePermissions,
+  normalizePolicyInput,
 } from "@querydeck/core";
 import { CreateAgentSchema, SetBindingSchema, SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { parseBody } from "../http.js";
@@ -77,8 +78,13 @@ export async function setPolicyHandler(c: Context) {
     throw new QueryDeckError(`agent ${agentId} is not bound to workspace ${workspaceId}`, "WORKSPACE_NOT_BOUND", 400);
   }
   const w = requireWorkspace(db, workspaceId);
-  const policy = w.engine === "postgres" ? await parseBody(c, SqlPolicySchema) : await parseBody(c, MongoPolicySchema);
-  setPolicy(db, agentId, workspaceId, policy);
+  const schema = w.engine === "postgres" ? SqlPolicySchema : MongoPolicySchema;
+  const raw = await c.req.json().catch(() => null);
+  const parsed = schema.safeParse(normalizePolicyInput(w.engine, raw));
+  if (!parsed.success) {
+    throw new QueryDeckError("invalid policy", "INVALID_POLICY", 400, { issues: parsed.error.issues });
+  }
+  setPolicy(db, agentId, workspaceId, parsed.data);
   logQuery(db, {
     actor_type: "human",
     actor_id: HUMAN_ACTOR.id,

@@ -8,6 +8,7 @@ import {
   countDocsHandler,
   aggregateDocsHandler,
   writeDocsHandler,
+  distinctHandler,
   roleScriptHandler,
   schemaGraphHandler,
 } from "../controllers/mongo.controller.js";
@@ -22,5 +23,6 @@ mongoRoute.get("/mongo/export", exportDocsHandler);
 mongoRoute.post("/mongo/find", findDocsHandler);
 mongoRoute.post("/mongo/count", countDocsHandler);
 mongoRoute.post("/mongo/aggregate", aggregateDocsHandler);
+mongoRoute.post("/mongo/distinct", distinctHandler);
 mongoRoute.post("/mongo/write", writeDocsHandler);
 mongoRoute.get("/mongo/role-script", roleScriptHandler);

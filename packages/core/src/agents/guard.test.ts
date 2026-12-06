@@ -61,8 +61,8 @@ describe("guardSql", () => {
   test("effective limits are min(global, policy)", () => {
     const { db, ws1, actor } = setup(["ws-1"], {
       operations: allowAll,
-      limits: { maxRows: 10, maxBytes: 5_000_000, timeoutMs: 30_000 },
-    });
+      limits: { maxRows: 10, maxBytes: 5_000_000, timeoutMs: 30_000, maxPageSize: 100 },
+    } as never);
     const limits = guardSql(db, actor, ws1, [{ op: "read" }]);
     expect(limits.maxRows).toBe(10);
   });

@@ -9,6 +9,7 @@ import {
   insertRecord,
   updateRecord,
   deleteRecord,
+  resumeSqlResult,
 } from "@querydeck/sql";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
@@ -22,8 +23,11 @@ export const sqlTools = {
   async describe_table(ctx: AgentCtx, args: { workspace: string; schema: string; table: string }) {
     return JSON.stringify(await describeTable(db, actorOf(ctx), args.workspace, args.schema, args.table));
   },
-  async query(ctx: AgentCtx, args: { workspace: string; sql: string }) {
-    return JSON.stringify(await executeQuery(db, actorOf(ctx), args.workspace, args.sql));
+  async query(ctx: AgentCtx, args: { workspace: string; sql: string; params?: unknown[] }) {
+    return JSON.stringify(await executeQuery(db, actorOf(ctx), args.workspace, args.sql, args.params));
+  },
+  async resume(ctx: AgentCtx, args: { workspace: string; queryId: string; offset?: number; limit?: number }) {
+    return JSON.stringify(resumeSqlResult(db, actorOf(ctx), args.workspace, args.queryId, args.offset, args.limit));
   },
   async insert_record(
     ctx: AgentCtx,

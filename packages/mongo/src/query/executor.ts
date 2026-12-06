@@ -1,11 +1,15 @@
-// Mongo reads (spec §8.3, §9.4) through the shared pipeline: resolve workspace →
-// validate → policy gate → effective limits (maxTimeMS on EVERY operation — the old
-// slice had no execution timeout at all) → caps → ONE audit log entry.
+// Mongo reads (v2) through the shared pipeline: resolve workspace → policy-aware
+// validation → policy gate → effective limits (maxTimeMS on EVERY operation) →
+// row filters / operator / sort / projection / index guards → caps + masking →
+// ONE audit log entry.
 import { randomUUID } from "node:crypto";
 import {
+  QueryDeckError,
   assertResultBytes,
+  bindingTargetFor,
   clampPageSize,
-  guardMongo,
+  maskRows,
+  resolveMongoGuard,
   resolveWorkspaceForEngine,
   resultBytes,
   withQueryLog,
@@ -18,40 +22,151 @@ import type {
   AggregateInput,
   AggregateResponse,
   CountResponse,
+  MongoPolicy,
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
-import { validatePipeline, validateFilter } from "../validation/pipeline.js";
+import { validatePipeline, validateFilter, validateSort, validateProjection } from "../validation/pipeline.js";
 
 /** BSON → plain JSON (dates/ObjectIds become strings). One shared idiom. */
 export function serialize(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value));
 }
 
+/** Read paths honour the agent's primary/replica binding target. */
+function resolveMongoRead(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+): { uri: string; ssl: "disable" | "prefer" | "require" } {
+  return resolveWorkspaceForEngine(db, workspaceId, "mongodb", bindingTargetFor(db, actor, workspaceId));
+}
+
+/** Merge policy row filters (JSON objects) into a Mongo filter with $and. */
+function applyRowFilters(filter: Record<string, unknown>, policy: MongoPolicy): Record<string, unknown> {
+  const raw = [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
+  if (raw.length === 0) return filter;
+  const clauses: Record<string, unknown>[] = [];
+  for (const text of raw) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw QueryDeckError.blocked(`row filter is not valid JSON: ${text}`, "MONGO_ROW_FILTER_INVALID", 500);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw QueryDeckError.blocked("row filter must be a JSON object", "MONGO_ROW_FILTER_INVALID", 500);
+    }
+    clauses.push(parsed as Record<string, unknown>);
+  }
+  if (Object.keys(filter).length === 0) return clauses.length === 1 ? clauses[0]! : { $and: clauses };
+  return { $and: [filter, ...clauses] };
+}
+
+function hasEqualityOnIndexedField(filter: Record<string, unknown>, indexKeys: string[]): boolean {
+  for (const field of indexKeys) {
+    if (field in filter) return true;
+    const and = filter.$and;
+    if (Array.isArray(and)) {
+      for (const clause of and) {
+        if (clause && typeof clause === "object" && field in (clause as Record<string, unknown>)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function enforceIndexPolicy(
+  col: { estimatedDocumentCount: () => Promise<number>; listIndexes: () => { toArray: () => Promise<unknown[]> } },
+  filter: Record<string, unknown>,
+  policy: MongoPolicy,
+): Promise<void> {
+  const cfg = policy.mongo.find;
+  if (!cfg.requireIndexedEquality && cfg.indexRequiredAbove <= 0) return;
+  const estimated = await col.estimatedDocumentCount();
+  if (estimated < cfg.indexRequiredAbove && !cfg.requireIndexedEquality) return;
+  const indexes = (await col.listIndexes().toArray()) as Array<{ key?: Record<string, unknown> }>;
+  const keys = indexes.flatMap((i) => Object.keys(i.key ?? {}));
+  if (keys.length === 0 || !hasEqualityOnIndexedField(filter, keys)) {
+    throw QueryDeckError.blocked(
+      `collection has ~${estimated} documents and the filter has no equality on an indexed field`,
+      "MONGO_INDEX_REQUIRED",
+      403,
+    );
+  }
+}
+
 export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: FindInput): Promise<FindResponse> {
   const { db: dbName, collection } = req;
-  const filter = req.filter ?? {};
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(filter).slice(0, 200)}` },
+    {
+      actor,
+      workspaceId,
+      operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(req.filter ?? {}).slice(0, 200)}`,
+      target: `${dbName}.${collection}`,
+    },
     async () => {
-      validateFilter(filter);
-      const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+      const { limits, policy } = guard;
+      const baseFilter = req.filter ?? {};
+      validateFilter(baseFilter, actor.type === "agent" ? policy : undefined, {
+        requireNonEmpty: actor.type === "agent",
+      });
+      validateSort(req.sort, actor.type === "agent" ? policy : undefined);
+      validateProjection(req.projection, actor.type === "agent" ? policy : undefined);
+      const filter = actor.type === "agent" ? applyRowFilters(baseFilter, policy) : baseFilter;
+      if (actor.type === "agent" && policy.mongo.find.requireHint && !req.hint) {
+        throw QueryDeckError.blocked("this policy requires an explicit index hint", "MONGO_HINT_REQUIRED", 403);
+      }
       const limit = Math.min(clampPageSize(req.limit ?? 100), limits.maxRows);
       const skip = Math.max(0, Math.floor(req.skip ?? 0));
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const col = client.db(dbName).collection(collection);
+      if (actor.type === "agent") await enforceIndexPolicy(col, filter, policy);
       const started = Date.now();
       const [docs, total] = await Promise.all([
         col
-          .find(filter, { projection: req.projection, sort: req.sort, limit, skip, maxTimeMS: limits.timeoutMs })
+          .find(filter, {
+            projection: req.projection,
+            sort: req.sort,
+            hint: req.hint,
+            limit,
+            skip,
+            maxTimeMS: limits.timeoutMs,
+            ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
+          })
           .toArray(),
         col.countDocuments(filter, { maxTimeMS: limits.timeoutMs }),
       ]);
       const duration_ms = Date.now() - started;
-      const documents = serialize(docs) as Record<string, unknown>[];
-      assertResultBytes(resultBytes(documents), limits.maxBytes);
-      return { query_id: randomUUID(), duration_ms, total, count: documents.length, limit, skip, documents };
+      const pii = policy.controls.rows.piiClasses[collection];
+      const documents =
+        actor.type === "agent"
+          ? maskRows(serialize(docs) as Record<string, unknown>[], policy.controls.fields, collection, "query", pii)
+          : (serialize(docs) as Record<string, unknown>[]);
+      const byteCap =
+        actor.type === "agent" ? Math.min(limits.maxBytes, policy.controls.results.maxBsonBytes) : limits.maxBytes;
+      assertResultBytes(resultBytes(documents), byteCap);
+      const truncated = total > skip + documents.length;
+      if (truncated && actor.type === "agent" && policy.controls.results.truncation === "deny") {
+        throw QueryDeckError.blocked(
+          `result has more than ${limit} documents; this policy refuses truncation — narrow the filter or add skip/limit`,
+          "RESULT_TRUNCATION_DENIED",
+          413,
+        );
+      }
+      return {
+        query_id: randomUUID(),
+        duration_ms,
+        total,
+        count: documents.length,
+        limit,
+        skip,
+        documents,
+        truncated,
+        next_offset: truncated ? skip + documents.length : null,
+      };
     },
     (r) => `${r.count}/${r.total} docs`,
   );
@@ -61,25 +176,62 @@ export async function countDocs(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  req: { db: string; collection: string; filter?: Record<string, unknown> },
+  req: { db: string; collection: string; filter?: Record<string, unknown>; estimated?: boolean },
 ): Promise<CountResponse> {
-  const filter = req.filter ?? {};
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `mongo:count ${req.db}.${req.collection}` },
+    { actor, workspaceId, operation: `mongo:count ${req.db}.${req.collection}`, target: `${req.db}.${req.collection}` },
     async () => {
-      validateFilter(filter);
-      const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: req.db, collection: req.collection }]);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const op = req.estimated ? "estimatedCount" : "count";
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op, db: req.db, collection: req.collection }]);
+      const baseFilter = req.filter ?? {};
+      validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
+      const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
+      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
       const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const col = client.db(req.db).collection(req.collection);
       const started = Date.now();
-      const count = await client
-        .db(req.db)
-        .collection(req.collection)
-        .countDocuments(filter, { maxTimeMS: limits.timeoutMs });
+      const count =
+        req.estimated && Object.keys(filter).length === 0
+          ? await col.estimatedDocumentCount({ maxTimeMS: guard.limits.timeoutMs })
+          : await col.countDocuments(filter, { maxTimeMS: guard.limits.timeoutMs });
       return { count, duration_ms: Date.now() - started };
     },
     (r) => `${r.count} docs`,
+  );
+}
+
+export async function distinctDocs(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: { db: string; collection: string; field: string; filter?: Record<string, unknown> },
+): Promise<{ values: unknown[]; duration_ms: number }> {
+  return withQueryLog(
+    db,
+    {
+      actor,
+      workspaceId,
+      operation: `mongo:distinct ${req.db}.${req.collection}.${req.field}`,
+      target: `${req.db}.${req.collection}`,
+    },
+    async () => {
+      const guard = resolveMongoGuard(db, actor, workspaceId, [
+        { op: "distinct", db: req.db, collection: req.collection },
+      ]);
+      const baseFilter = req.filter ?? {};
+      validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
+      const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
+      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const started = Date.now();
+      const values = await client
+        .db(req.db)
+        .collection(req.collection)
+        .distinct(req.field, filter, { maxTimeMS: guard.limits.timeoutMs });
+      return { values: serialize(values) as unknown[], duration_ms: Date.now() - started };
+    },
+    (r) => `${r.values.length} values`,
   );
 }
 
@@ -91,11 +243,19 @@ export async function aggregateDocs(
 ): Promise<AggregateResponse> {
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `mongo:aggregate ${req.db}.${req.collection}` },
+    {
+      actor,
+      workspaceId,
+      operation: `mongo:aggregate ${req.db}.${req.collection}`,
+      target: `${req.db}.${req.collection}`,
+    },
     async () => {
-      validatePipeline(req.pipeline);
-      const limits = guardMongo(db, actor, workspaceId, [{ op: "aggregate", db: req.db, collection: req.collection }]);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const guard = resolveMongoGuard(db, actor, workspaceId, [
+        { op: "aggregate", db: req.db, collection: req.collection },
+      ]);
+      const { limits, policy } = guard;
+      validatePipeline(req.pipeline, actor.type === "agent" ? policy : undefined);
+      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
       // Push the row cap to the SERVER (the old code materialized the full result first).
       const pipeline: Record<string, unknown>[] = [...req.pipeline];
       const last = pipeline[pipeline.length - 1];
@@ -109,12 +269,30 @@ export async function aggregateDocs(
       const docs = await client
         .db(req.db)
         .collection(req.collection)
-        .aggregate(pipeline, { maxTimeMS: limits.timeoutMs })
+        .aggregate(pipeline, {
+          maxTimeMS: limits.timeoutMs,
+          allowDiskUse: policy.mongo.find.allowDiskUse,
+          ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
+        })
         .toArray();
       const duration_ms = Date.now() - started;
-      const documents = serialize(docs) as Record<string, unknown>[];
-      assertResultBytes(resultBytes(documents), limits.maxBytes);
-      return { query_id: randomUUID(), duration_ms, count: documents.length, documents };
+      const pii = policy.controls.rows.piiClasses[req.collection];
+      const documents =
+        actor.type === "agent"
+          ? maskRows(serialize(docs) as Record<string, unknown>[], policy.controls.fields, req.collection, "query", pii)
+          : (serialize(docs) as Record<string, unknown>[]);
+      const byteCap =
+        actor.type === "agent" ? Math.min(limits.maxBytes, policy.controls.results.maxBsonBytes) : limits.maxBytes;
+      assertResultBytes(resultBytes(documents), byteCap);
+      const truncated = documents.length >= limits.maxRows;
+      if (truncated && actor.type === "agent" && policy.controls.results.truncation === "deny") {
+        throw QueryDeckError.blocked(
+          `aggregate result reached the ${limits.maxRows}-document cap; this policy refuses truncation — add a tighter $limit`,
+          "RESULT_TRUNCATION_DENIED",
+          413,
+        );
+      }
+      return { query_id: randomUUID(), duration_ms, count: documents.length, documents, truncated, next_offset: null };
     },
     (r) => `${r.count} docs`,
   );

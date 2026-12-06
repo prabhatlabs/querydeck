@@ -26,7 +26,7 @@ function tryDecrypt(blobB64: string, passphrase: string): string | null {
 }
 
 function toPublic(w: WorkspaceRow): WorkspacePublic {
-  return { id: w.id, name: w.name, engine: w.engine, created_at: w.created_at };
+  return { id: w.id, name: w.name, engine: w.engine, environment: w.environment, created_at: w.created_at };
 }
 
 /** Validate a connection URI with the shared parser (supports multi-host URIs). */
@@ -40,19 +40,27 @@ export function assertValidConnectionUri(uri: string): void {
 
 export function createWorkspace(
   db: Db,
-  input: { name: string; engine: Engine; connectionUri?: string; ssl?: SslMode },
+  input: {
+    name: string;
+    engine: Engine;
+    environment?: "dev" | "staging" | "prod";
+    connectionUri?: string;
+    replicaUri?: string;
+    ssl?: SslMode;
+  },
 ): WorkspacePublic {
   const id = randomUUID();
   const trimmedUri = input.connectionUri?.trim();
+  const trimmedReplica = input.replicaUri?.trim();
   if (trimmedUri) assertValidConnectionUri(trimmedUri);
-  const enc = trimmedUri ? encryptSecret(trimmedUri, getPassphrase()) : null;
-  db.prepare(`INSERT INTO workspaces (id, name, engine, connection_uri_enc, ssl_mode) VALUES (?, ?, ?, ?, ?)`).run(
-    id,
-    input.name.trim(),
-    input.engine,
-    enc,
-    input.ssl ?? "prefer",
-  );
+  if (trimmedReplica) assertValidConnectionUri(trimmedReplica);
+  const passphrase = getPassphrase();
+  const enc = trimmedUri ? encryptSecret(trimmedUri, passphrase) : null;
+  const replicaEnc = trimmedReplica ? encryptSecret(trimmedReplica, passphrase) : null;
+  db.prepare(
+    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, ssl_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.name.trim(), input.engine, input.environment ?? "dev", enc, replicaEnc, input.ssl ?? "prefer");
   return toPublic(db.prepare(`SELECT * FROM workspaces WHERE id = ?`).get(id) as unknown as WorkspaceRow);
 }
 
@@ -75,35 +83,48 @@ export function requireWorkspace(db: Db, id: string): WorkspaceRow {
   return w;
 }
 
-// Decrypted-URI cache: keyed by workspace id, validated against the stored ciphertext
-// so any re-encryption (update/rotation) misses the cache automatically.
+// Decrypted-URI cache: keyed by workspace id (+":replica"), validated against the stored
+// ciphertext so any re-encryption (update/rotation) misses the cache automatically.
 const uriCache = new Map<string, { enc: string; uri: string }>();
 
 export function updateWorkspace(
   db: Db,
   id: string,
-  input: { name?: string; connectionUri?: string; ssl?: SslMode },
+  input: {
+    name?: string;
+    environment?: "dev" | "staging" | "prod";
+    connectionUri?: string;
+    replicaUri?: string;
+    ssl?: SslMode;
+  },
 ): WorkspacePublic | null {
   const w = getWorkspace(db, id);
   if (!w) return null;
   const name = input.name?.trim() ? input.name.trim() : w.name;
   const trimmedUri = input.connectionUri?.trim();
+  const trimmedReplica = input.replicaUri?.trim();
   if (input.connectionUri !== undefined && trimmedUri) assertValidConnectionUri(trimmedUri);
+  if (input.replicaUri !== undefined && trimmedReplica) assertValidConnectionUri(trimmedReplica);
+  const passphrase = getPassphrase();
   const enc =
     input.connectionUri !== undefined
       ? trimmedUri
-        ? encryptSecret(trimmedUri, getPassphrase())
+        ? encryptSecret(trimmedUri, passphrase)
         : null
       : w.connection_uri_enc;
+  const replicaEnc =
+    input.replicaUri !== undefined
+      ? trimmedReplica
+        ? encryptSecret(trimmedReplica, passphrase)
+        : null
+      : w.replica_uri_enc;
   const ssl = input.ssl ?? w.ssl_mode;
-  db.prepare(`UPDATE workspaces SET name = ?, connection_uri_enc = ?, ssl_mode = ? WHERE id = ?`).run(
-    name,
-    enc,
-    ssl,
-    id,
-  );
+  const environment = input.environment ?? w.environment;
+  db.prepare(
+    `UPDATE workspaces SET name = ?, environment = ?, connection_uri_enc = ?, replica_uri_enc = ?, ssl_mode = ? WHERE id = ?`,
+  ).run(name, environment, enc, replicaEnc, ssl, id);
   // URI or SSL changed → pooled clients must not keep using the old config/credentials.
-  if (enc !== w.connection_uri_enc || ssl !== w.ssl_mode) {
+  if (enc !== w.connection_uri_enc || ssl !== w.ssl_mode || replicaEnc !== w.replica_uri_enc) {
     uriCache.delete(id);
     invalidateWorkspaceConnections(id);
   }
@@ -132,35 +153,46 @@ export function deleteWorkspace(db: Db, id: string): boolean {
 }
 
 /** Decrypt (with cache + legacy self-heal) for a row the caller already loaded. */
-function decryptStoredUri(db: Db, w: WorkspaceRow & { connection_uri_enc: string }): string {
-  const cached = uriCache.get(w.id);
-  if (cached && cached.enc === w.connection_uri_enc) return cached.uri;
+function decryptStoredField(
+  db: Db,
+  workspaceId: string,
+  workspaceName: string,
+  enc: string,
+  field: "connection_uri_enc" | "replica_uri_enc",
+): string {
+  const cacheKey = field === "connection_uri_enc" ? workspaceId : `${workspaceId}:replica`;
+  const cached = uriCache.get(cacheKey);
+  if (cached && cached.enc === enc) return cached.uri;
 
   const passphrase = getPassphrase();
-  let uri = tryDecrypt(w.connection_uri_enc, passphrase);
+  let uri = tryDecrypt(enc, passphrase);
   if (uri === null) {
     // Rotation keeps the previous passphrase until re-encryption commits; try it next.
     const previous = readPreviousPassphrase();
-    if (previous) uri = tryDecrypt(w.connection_uri_enc, previous);
+    if (previous) uri = tryDecrypt(enc, previous);
   }
   if (uri === null) {
     // Legacy rows created before the key file existed are dev-passphrase encrypted —
     // self-heal: decrypt with the dev passphrase and re-encrypt under the current key.
-    uri = tryDecrypt(w.connection_uri_enc, DEV_PASSPHRASE);
+    uri = tryDecrypt(enc, DEV_PASSPHRASE);
     if (uri !== null) {
-      db.prepare(`UPDATE workspaces SET connection_uri_enc = ? WHERE id = ?`).run(encryptSecret(uri, passphrase), w.id);
-      console.log(JSON.stringify({ msg: "workspace_encryption_migrated", workspace_id: w.id }));
+      db.prepare(`UPDATE workspaces SET ${field} = ? WHERE id = ?`).run(encryptSecret(uri, passphrase), workspaceId);
+      console.log(JSON.stringify({ msg: "workspace_encryption_migrated", workspace_id: workspaceId, field }));
     }
   }
   if (uri === null) {
     throw new QueryDeckError(
-      `failed to decrypt workspace "${w.name}" connection URI — encryption key mismatch`,
+      `failed to decrypt workspace "${workspaceName}" ${field === "replica_uri_enc" ? "replica " : ""}connection URI — encryption key mismatch`,
       "DECRYPT_FAILED",
       500,
     );
   }
-  uriCache.set(w.id, { enc: w.connection_uri_enc, uri });
+  uriCache.set(cacheKey, { enc, uri });
   return uri;
+}
+
+function decryptStoredUri(db: Db, w: WorkspaceRow & { connection_uri_enc: string }): string {
+  return decryptStoredField(db, w.id, w.name, w.connection_uri_enc, "connection_uri_enc");
 }
 
 export function getConnectionUri(db: Db, workspaceId: string): string | null {
@@ -169,16 +201,33 @@ export function getConnectionUri(db: Db, workspaceId: string): string | null {
   return decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string });
 }
 
+export function getReplicaUri(db: Db, workspaceId: string): string | null {
+  const w = getWorkspace(db, workspaceId);
+  if (!w?.replica_uri_enc) return null;
+  return decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc");
+}
+
 /** Resolve workspace + engine + decrypted URI for an engine service (uniform errors). */
 export function resolveWorkspaceForEngine(
   db: Db,
   workspaceId: string,
   engine: Engine,
+  target: "primary" | "replica" = "primary",
 ): { w: WorkspaceRow; uri: string; ssl: SslMode } {
   const w = getWorkspace(db, workspaceId);
   if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
   if (w.engine !== engine)
     throw new QueryDeckError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
+  if (target === "replica") {
+    if (!w.replica_uri_enc) {
+      throw new QueryDeckError(
+        `workspace "${w.name}" has no read-replica URI — configure one or use the primary target`,
+        "REPLICA_NOT_CONFIGURED",
+        409,
+      );
+    }
+    return { w, uri: decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc"), ssl: w.ssl_mode };
+  }
   const uri = w.connection_uri_enc ? decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string }) : null;
   if (!uri) throw new QueryDeckError("workspace has no saved URI — update it first", "NO_URI", 400);
   return { w, uri, ssl: w.ssl_mode };
@@ -199,26 +248,30 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
   }
   const old = getPassphrase();
   const previous = readPreviousPassphrase();
-  const rows = listWorkspaces(db).filter(
-    (w): w is WorkspaceRow & { connection_uri_enc: string } => !!w.connection_uri_enc,
-  );
-  const uris = new Map<string, string>();
-  for (const w of rows) {
+  const rows = listWorkspaces(db).filter((w) => !!w.connection_uri_enc || !!w.replica_uri_enc);
+  const decrypt = (enc: string, name: string): string => {
     const uri =
-      tryDecrypt(w.connection_uri_enc, old) ??
-      (previous ? tryDecrypt(w.connection_uri_enc, previous) : null) ??
-      tryDecrypt(w.connection_uri_enc, DEV_PASSPHRASE);
-    if (uri === null)
-      throw new QueryDeckError(`workspace "${w.name}" cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
-    uris.set(w.id, uri);
+      tryDecrypt(enc, old) ?? (previous ? tryDecrypt(enc, previous) : null) ?? tryDecrypt(enc, DEV_PASSPHRASE);
+    if (uri === null) {
+      throw new QueryDeckError(`workspace "${name}" cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
+    }
+    return uri;
+  };
+  const uris = new Map<string, { primary: string | null; replica: string | null }>();
+  for (const w of rows) {
+    uris.set(w.id, {
+      primary: w.connection_uri_enc ? decrypt(w.connection_uri_enc, w.name) : null,
+      replica: w.replica_uri_enc ? decrypt(w.replica_uri_enc, w.name) : null,
+    });
   }
   // Phase 1: new key active, old key retained as fallback for readers.
   saveLocalPassphrase(newPassphrase, old);
   db.exec("BEGIN");
   try {
-    for (const [id, uri] of uris) {
-      db.prepare(`UPDATE workspaces SET connection_uri_enc = ? WHERE id = ?`).run(
-        encryptSecret(uri, newPassphrase),
+    for (const [id, { primary, replica }] of uris) {
+      db.prepare(`UPDATE workspaces SET connection_uri_enc = ?, replica_uri_enc = ? WHERE id = ?`).run(
+        primary ? encryptSecret(primary, newPassphrase) : null,
+        replica ? encryptSecret(replica, newPassphrase) : null,
         id,
       );
     }

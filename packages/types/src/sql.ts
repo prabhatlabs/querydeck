@@ -111,6 +111,12 @@ export interface QueryResult {
   writes: boolean;
   tables: string[];
   summary: string;
+  /** True when rows were spooled and can be fetched with resume. */
+  truncated?: boolean;
+  /** Offset to pass to sql_resume when truncated. */
+  next_offset?: number | null;
+  /** Fields masked by the field policy. */
+  masked?: boolean;
 }
 
 export interface ExplainResult {

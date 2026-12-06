@@ -148,6 +148,95 @@ export function qualifiedName(t: QualifiedTable): string {
   return t.schema ? `${t.schema}.${t.table}` : t.table;
 }
 
+export interface SqlInspection {
+  statementCount: number;
+  selects: number;
+  joins: number;
+  joinTypes: string[];
+  subqueries: number;
+  cteDepth: number;
+  forUpdate: boolean;
+  selectStar: boolean;
+  hasSelect: boolean;
+}
+
+function normalizeJoinType(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.toUpperCase();
+  if (t.includes("CROSS")) return "cross";
+  if (t.includes("LEFT")) return "left";
+  if (t.includes("RIGHT")) return "right";
+  if (t.includes("FULL")) return "full";
+  if (t.includes("INNER")) return "inner";
+  return t.toLowerCase().replace(/\s+join$/, "");
+}
+
+function inspectAst(ast: AST[]): SqlInspection {
+  let selects = 0;
+  let joins = 0;
+  let cteDepth = 0;
+  let forUpdate = false;
+  let selectStar = false;
+  const joinTypes = new Set<string>();
+
+  const walk = (v: unknown, depth = 0): void => {
+    if (Array.isArray(v)) {
+      v.forEach((x) => walk(x, depth));
+      return;
+    }
+    const n = v as Node | null;
+    if (!n || typeof n !== "object") return;
+    if (n.type === "select") {
+      selects += 1;
+      if (n.for && typeof n.for === "object") forUpdate = true;
+      if (Array.isArray(n.from)) {
+        for (const item of n.from as Node[]) {
+          const join = item?.join as Node | undefined;
+          if (join) {
+            joins += 1;
+            const jt = normalizeJoinType(join.type);
+            if (jt) joinTypes.add(jt);
+          }
+        }
+      }
+      if (Array.isArray(n.columns)) {
+        for (const col of n.columns as Node[]) {
+          const expr = col?.expr as Node | undefined;
+          if (expr?.type === "ref" && expr.name === "*") selectStar = true;
+        }
+      }
+    }
+    if (n.type === "with") {
+      cteDepth = Math.max(cteDepth, depth + 1);
+      const bind = Array.isArray(n.bind) ? n.bind : [];
+      bind.forEach((b) => walk((b as Node)?.statement, depth + 1));
+      walk(n.in, depth + 1);
+      return;
+    }
+    Object.values(n).forEach((x) => walk(x, depth));
+  };
+  ast.forEach((s) => walk(s, 0));
+
+  return {
+    statementCount: ast.length,
+    selects,
+    joins,
+    joinTypes: [...joinTypes],
+    subqueries: Math.max(0, selects - Math.min(selects, ast.length)),
+    cteDepth,
+    forUpdate,
+    selectStar,
+    hasSelect: selects > 0,
+  };
+}
+
+export function inspectSql(rawSql: string): SqlInspection {
+  let sql = rawSql.trim();
+  const m = sql.match(/^explain\s+(analyze\s+)?/i);
+  if (m) sql = sql.slice(m[0].length);
+  return inspectAst(parse(sql) as AST[]);
+}
+
 export function classifySql(rawSql: string) {
   let sql = rawSql.trim();
   // pgsql-ast-parser has no EXPLAIN support. Strip prefix and classify inner query;
@@ -164,5 +253,14 @@ export function classifySql(rawSql: string) {
   const types = typesOf(ast);
   if (isExplain && !types.includes("explain")) types.unshift("explain");
   const scopes = tablesOf(ast);
-  return { types, writes: hasWrite(ast), tables: scopes.map(qualifiedName), scopes, isExplain, explainAnalyze, ast };
+  return {
+    types,
+    writes: hasWrite(ast),
+    tables: scopes.map(qualifiedName),
+    scopes,
+    isExplain,
+    explainAnalyze,
+    ast,
+    inspection: inspectAst(ast),
+  };
 }

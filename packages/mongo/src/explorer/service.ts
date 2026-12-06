@@ -1,8 +1,15 @@
-// Mongo explorer (spec §8.1) through the shared pipeline: databases, collections,
-// stats, indexes, sampled shape. Policy-gated (find) and logged for humans AND agents.
-// Indexes come from listIndexes() — collStats returns nindexes/indexSizes, NOT an
-// indexes array, so the old code always produced an empty list.
-import { guardMongo, isMongoOperationAllowed, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
+// Mongo explorer (v2) through the shared pipeline: databases, collections, stats,
+// indexes, sampled shape. Policy-gated (find/describe) and logged for humans AND agents.
+// Object allow/deny and describe-sample masking apply to agents.
+import {
+  getMongoPolicy,
+  maskRows,
+  mongoObjectAllowed,
+  resolveMongoGuard,
+  resolveWorkspaceForEngine,
+  withQueryLog,
+  type Db,
+} from "@querydeck/core";
 import {
   inferMongoType,
   type Actor,
@@ -29,14 +36,15 @@ export async function listDatabases(db: Db, actor: Actor, workspaceId: string): 
     db,
     { actor, workspaceId, operation: "mongo:list_databases" },
     async () => {
-      guardMongo(db, actor, workspaceId, [{ op: "find" }]);
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find" }]);
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const { databases } = await client.db("admin").admin().listDatabases();
+      const policy = actor.type === "agent" ? guard.policy : null;
       // Least information: hide databases the agent's policy denies.
       return databases
         .filter((d) => !["local", "config"].includes(d.name))
-        .filter((d) => isMongoOperationAllowed(db, actor, workspaceId, "find", { db: d.name }))
+        .filter((d) => !policy || mongoObjectAllowed(policy, { db: d.name }))
         .map((d) => ({ name: d.name, size_on_disk: d.sizeOnDisk ?? 0 }));
     },
     (r) => `${r.length} databases`,
@@ -53,13 +61,15 @@ export async function listCollections(
     db,
     { actor, workspaceId, operation: `mongo:list_collections ${dbName}` },
     async () => {
-      guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName }]);
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName }]);
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const cols = await client.db(dbName).listCollections({}, { nameOnly: true }).toArray();
-      // Least information: hide collections the agent's policy denies.
+      const policy = actor.type === "agent" ? guard.policy : null;
+      // Least information: hide collections the agent's policy denies; view-only hides collections.
       return cols
-        .filter((c) => isMongoOperationAllowed(db, actor, workspaceId, "find", { db: dbName, collection: c.name }))
+        .filter((c) => !policy?.controls.objects.viewOnly || (c as { type?: string }).type === "view")
+        .filter((c) => !policy || mongoObjectAllowed(policy, { db: dbName, collection: c.name }))
         .map((c) => ({ name: c.name }));
     },
     (r) => `${r.length} collections`,
@@ -75,27 +85,47 @@ export async function describeCollection(
 ): Promise<DescribeCollection> {
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `mongo:describe ${dbName}.${collection}` },
+    { actor, workspaceId, operation: `mongo:describe ${dbName}.${collection}`, target: `${dbName}.${collection}` },
     async () => {
-      const limits = guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "describe", db: dbName, collection }]);
+      const { limits, policy } = guard;
+      const isAgent = actor.type === "agent";
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const mdb = client.db(dbName);
       const col = mdb.collection(collection);
-      const stats = await mdb.command({ collStats: collection }).catch(() => null);
-      const indexes = await col.listIndexes().toArray();
-      const sample = await col.find({}).limit(3).maxTimeMS(limits.timeoutMs).toArray();
+      const showStats = !isAgent || policy.mongo.describe.stats;
+      const showIndexes = !isAgent || policy.mongo.describe.indexMetadata;
+      const sampleSize = isAgent ? boundedSampleSize(policy.mongo.describe.sampleSize) : 3;
+      const stats = showStats ? await mdb.command({ collStats: collection }).catch(() => null) : null;
+      const indexes = showIndexes ? await col.listIndexes().toArray() : [];
+      const sample = sampleSize > 0 ? await col.find({}).limit(sampleSize).maxTimeMS(limits.timeoutMs).toArray() : [];
+      const pii = policy.controls.rows.piiClasses[collection];
+      const sampleDocs =
+        isAgent && sampleSize > 0
+          ? maskRows(
+              serialize(sample) as Record<string, unknown>[],
+              { ...policy.controls.fields, mode: policy.mongo.describe.profile },
+              collection,
+              "sample",
+              pii,
+            )
+          : (serialize(sample) as Record<string, unknown>[]);
       return {
         namespace: `${dbName}.${collection}`,
         count: typeof stats?.count === "number" ? stats.count : null,
         size_bytes: typeof stats?.size === "number" ? stats.size : null,
         avg_obj_size: typeof stats?.avgObjSize === "number" ? stats.avgObjSize : null,
         indexes: toIndexRows(indexes),
-        sample: serialize(sample) as Record<string, unknown>[],
+        sample: sampleDocs,
       };
     },
     (d) => `${d.indexes.length} indexes`,
   );
+}
+
+function boundedSampleSize(n: number): number {
+  return Math.max(0, Math.min(1000, Math.floor(n)));
 }
 
 export async function describeSchemaGraph(
@@ -108,7 +138,9 @@ export async function describeSchemaGraph(
     db,
     { actor, workspaceId, operation: `mongo:schema_graph ${dbName}` },
     async () => {
-      guardMongo(db, actor, workspaceId, [{ op: "find", db: dbName }]);
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName }]);
+      const policy = actor.type === "agent" ? guard.policy : getMongoPolicy(db, "local", workspaceId);
+      const showIndexes = actor.type !== "agent" || policy.mongo.describe.indexMetadata;
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const mdb = client.db(dbName);
@@ -116,10 +148,10 @@ export async function describeSchemaGraph(
       const collections: MongoSchemaCollection[] = [];
       for (const c of cols) {
         const name = String(c.name);
-        // Collection-level denies must also apply to sampled schema reads.
-        if (!isMongoOperationAllowed(db, actor, workspaceId, "find", { db: dbName, collection: name })) continue;
+        // Object and collection-level denies must also apply to sampled schema reads.
+        if (actor.type === "agent" && !mongoObjectAllowed(policy, { db: dbName, collection: name })) continue;
         const col = mdb.collection(name);
-        const indexes = await col.listIndexes().toArray();
+        const indexes = showIndexes ? await col.listIndexes().toArray() : [];
         const sample = await col
           .find({})
           .limit(5)
