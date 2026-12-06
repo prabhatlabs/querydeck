@@ -14,14 +14,14 @@ export const DETAIL_MIN_WIDTH = 280;
 export const DETAIL_DEFAULT_WIDTH = 400;
 export const DETAIL_MAX_WIDTH = 800;
 
-function clampWidth(px: number, min: number, max: number, fallback: number): number {
+export function clampWidth(px: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(px)) return fallback;
   const clamped = Math.min(max, Math.max(min, Math.round(px)));
   return min + Math.round((clamped - min) / WIDTH_STEP) * WIDTH_STEP;
 }
 
 // Keyboard arrows move one step at a time; dragging snaps on release.
-function snapSizes(min: number, max: number): number[] {
+export function snapSizes(min: number, max: number): number[] {
   return Array.from({ length: Math.round((max - min) / WIDTH_STEP) + 1 }, (_, i) => min + i * WIDTH_STEP);
 }
 

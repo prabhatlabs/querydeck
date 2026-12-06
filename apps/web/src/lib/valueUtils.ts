@@ -1,3 +1,8 @@
+/** User-facing message from an unknown thrown value. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
 /** Structural equality for JSON-shaped values (API rows/docs and form drafts). */
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;

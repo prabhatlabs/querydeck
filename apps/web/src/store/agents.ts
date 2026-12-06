@@ -61,7 +61,8 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
 
   revoke: async (id) => {
     await api.revokeAgent(id);
-    set({ items: get().items.filter((a) => a.id !== id) });
+    // Keep revoked profiles in the list so their status remains visible (access is denied server-side).
+    set({ items: get().items.map((a) => (a.id === id ? { ...a, revoked: true } : a)) });
   },
 
   setBinding: async (id, workspaceIds) => {

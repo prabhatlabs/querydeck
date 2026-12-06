@@ -2,6 +2,7 @@ import type { MongoWriteOp, SqlWriteOp } from "@querydeck/types";
 
 export const DIALOGS = [
   "newWorkspace",
+  "newAgent",
   "editWorkspace",
   "confirm",
   "changePassword",
@@ -19,6 +20,7 @@ export type DialogType = (typeof DIALOGS)[number];
 
 export type DialogPayloadMap = {
   newWorkspace: undefined;
+  newAgent: undefined;
   editWorkspace: { workspaceId: string };
   confirm: {
     title: string;

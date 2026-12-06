@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 export function Page({ children }: { children: ReactNode }) {
@@ -8,13 +9,15 @@ export function PageHeader({
   title,
   description,
   actions,
+  className,
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className={cn("flex flex-wrap items-center gap-3", className)}>
       <div>
         <h2 className="text-xl font-bold">{title}</h2>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
