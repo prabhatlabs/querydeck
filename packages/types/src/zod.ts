@@ -2,6 +2,15 @@ import { z } from "zod";
 
 // Shared identifier primitives (API + MCP tool arguments). Bounded to prevent huge keys.
 export const WorkspaceIdSchema = z.string().min(1).max(200);
+/**
+ * MCP tool argument for workspace selection. The canonical value is the `id` returned by
+ * `list_workspaces`; a display name is accepted only when unambiguous. Omit it when the
+ * agent has exactly one bound workspace of the tool's engine. Resolution is server-side
+ * and never consults workspaces the agent is not bound to.
+ */
+export const WorkspaceRefSchema = WorkspaceIdSchema.optional().describe(
+  "Bound workspace id from list_workspaces (UUID, NOT the display name). A name is accepted only if unambiguous; omit when exactly one bound workspace of this engine exists.",
+);
 export const IdentifierSchema = z.string().min(1).max(128);
 export const SqlTextSchema = z.string().min(1).max(100_000);
 

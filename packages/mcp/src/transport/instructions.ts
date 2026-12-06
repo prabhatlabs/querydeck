@@ -1,0 +1,34 @@
+// Shared MCP guidance. Exported as constants so tool registration and tests cannot drift.
+export const WORKSPACE_ARG_DESCRIPTION =
+  "Bound workspace id from list_workspaces (UUID, NOT the display name). A name is accepted only when unambiguous. Omit when exactly one bound workspace of this tool's engine exists.";
+
+export const SQL_TOOL_NAMES = [
+  "sql_list_schemas",
+  "sql_list_tables",
+  "sql_describe_table",
+  "sql_query",
+  "sql_insert_record",
+  "sql_update_record",
+  "sql_delete_record",
+] as const;
+
+export const MONGO_TOOL_NAMES = [
+  "mongo_list_databases",
+  "mongo_list_collections",
+  "mongo_describe_collection",
+  "mongo_find",
+  "mongo_count",
+  "mongo_aggregate",
+  "mongo_write",
+] as const;
+
+/** Injected into clients' system prompts at MCP initialization (most clients support it). */
+export const MCP_INSTRUCTIONS = [
+  "QueryDeck is read-only by default; writes require an explicit per-workspace policy grant.",
+  "Workflow: call list_workspaces first, then pass its `id` field as `workspace` to sql_*/mongo_* tools. The `name` is only a label.",
+  "Explore with list_* → describe_* → find/query. Use filters, projections and small limits; only request fields you need.",
+  "Omit `workspace` only when exactly one bound workspace of the tool's engine exists (Postgres for sql_*, MongoDB for mongo_*). With several, pass the id explicitly.",
+  "Tool visibility is engine-scoped; it is not authorization. Policy, limits and binding are re-checked server-side on every call.",
+  "Credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are redacted from all tool results.",
+  "Use get_permissions for effective policy and limits, and querydeck_help for the available tool list.",
+].join("\n");

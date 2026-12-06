@@ -4,19 +4,30 @@
 // authorization — every call re-checks binding+policy inside the services (§4.3).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { checkRateLimit, LIMITS, openDb, resolveAgent, logQuery, VERSION, type AgentPublic } from "@querydeck/core";
-import type { AgentWorkspace } from "@querydeck/types";
-import { IdentifierSchema, SqlTextSchema, WorkspaceIdSchema } from "@querydeck/types/zod";
+import {
+  checkRateLimit,
+  LIMITS,
+  resolveAgent,
+  logQuery,
+  resolveAgentWorkspaceRef,
+  sanitizeAgentText,
+  VERSION,
+  type AgentPublic,
+} from "@querydeck/core";
+import type { AgentWorkspace, Engine } from "@querydeck/types";
+import { IdentifierSchema, SqlTextSchema, WorkspaceRefSchema } from "@querydeck/types/zod";
+import { db } from "../tools/context.js";
 import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
 import { getPermissions } from "../tools/permissions.js";
-
+import { MCP_INSTRUCTIONS, MONGO_TOOL_NAMES, SQL_TOOL_NAMES, WORKSPACE_ARG_DESCRIPTION } from "./instructions.js";
 import { extractToken, toolGroups, type HeaderSource } from "./selection.js";
 
 export { extractToken, toolGroups } from "./selection.js";
 
+const wsHint = (description: string) => `${description} ${WORKSPACE_ARG_DESCRIPTION}`;
+
 export function getAgentFromRequest(req: { headers?: HeaderSource }): AgentPublic | null {
-  const db = openDb();
   const token = extractToken(req);
   const agent = resolveAgent(db, token);
   if (!agent) {
@@ -34,9 +45,17 @@ export function getAgentFromRequest(req: { headers?: HeaderSource }): AgentPubli
 }
 
 export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]): McpServer {
-  const server = new McpServer({ name: "querydeck", version: VERSION });
+  const server = new McpServer({ name: "querydeck", version: VERSION }, { instructions: MCP_INSTRUCTIONS });
   const ctx = { agent };
   const groups = toolGroups(workspaces);
+
+  // One shaping point for EVERY tool result: credential-like fields never reach an
+  // agent's context, while the engine services keep returning full data to humans.
+  const respond = (raw: string) => ({ content: [{ type: "text" as const, text: sanitizeAgentText(raw) }] });
+
+  // Ergonomics only. The resolved id still goes through guard* in every service.
+  const resolveWorkspace = (args: { workspace?: string }, engine: Engine): string =>
+    resolveAgentWorkspaceRef(db, ctx.agent.id, args.workspace, engine).id;
 
   // Metadata tools do not reach the engine services, so they get their own rate-limit
   // bucket (engine ops are rate-limited inside the shared guard).
@@ -60,26 +79,23 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "querydeck_ping",
     {
       title: "QueryDeck ping",
-      description: "Read-only health check. Returns agent id, bound workspaces and enabled engine tool groups.",
+      description:
+        "Read-only health check. Returns agent id, workspace count, bound workspaces {id,name,engine} and enabled engine tool groups.",
       inputSchema: z.object({}),
     },
     async () => {
       const limited = metaRateLimited();
       if (limited) return limited;
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify({
-              ok: true,
-              service: "querydeck",
-              agent: agent.id,
-              workspaces: workspaces.length,
-              tools: groups,
-            }),
-          },
-        ],
-      };
+      return respond(
+        JSON.stringify({
+          ok: true,
+          service: "querydeck",
+          agent: agent.id,
+          workspaces: workspaces.length,
+          boundWorkspaces: workspaces,
+          tools: groups,
+        }),
+      );
     },
   );
 
@@ -87,13 +103,14 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "list_workspaces",
     {
       title: "List my workspaces",
-      description: "Read-only. Lists bound workspaces as {id,name,engine}. No credentials exposed.",
+      description:
+        "Read-only. Lists bound workspaces as {id,name,engine}. Use the `id` as `workspace` on sql_*/mongo_* tools; `name` is only a label. No credentials exposed.",
       inputSchema: z.object({}),
     },
     async () => {
       const limited = metaRateLimited();
       if (limited) return limited;
-      return { content: [{ type: "text" as const, text: JSON.stringify(workspaces) }] };
+      return respond(JSON.stringify(workspaces));
     },
   );
 
@@ -107,7 +124,40 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     async () => {
       const limited = metaRateLimited();
       if (limited) return limited;
-      return { content: [{ type: "text" as const, text: getPermissions(ctx) }] };
+      return respond(getPermissions(ctx));
+    },
+  );
+
+  server.registerTool(
+    "querydeck_help",
+    {
+      title: "QueryDeck help",
+      description: "Read-only. Returns the recommended workflow, workspace rule and available tool names.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const limited = metaRateLimited();
+      if (limited) return limited;
+      return respond(
+        JSON.stringify({
+          workflow: [
+            "1. list_workspaces → take the `id` (not the name)",
+            "2. list_* → describe_* → find/query, with filters, projections and small limits",
+            "3. get_permissions to inspect effective policy and limits",
+          ],
+          workspace: WORKSPACE_ARG_DESCRIPTION,
+          toolGroups: groups,
+          tools: [
+            "querydeck_ping",
+            "list_workspaces",
+            "get_permissions",
+            "querydeck_help",
+            ...(groups.sql ? SQL_TOOL_NAMES : []),
+            ...(groups.mongo ? MONGO_TOOL_NAMES : []),
+          ],
+          note: "Tool visibility is engine-scoped; policy is enforced server-side on every call.",
+        }),
+      );
     },
   );
 
@@ -117,81 +167,92 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
       "sql_list_schemas",
       {
         title: "SQL list schemas",
-        description: "Read-only. Lists schemas in a bound Postgres workspace.",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema }),
+        description: wsHint("Read-only. Lists schemas in a bound Postgres workspace."),
+        inputSchema: z.object({ workspace: WorkspaceRefSchema }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.list_schemas(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.list_schemas(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_list_tables",
       {
         title: "SQL list tables",
-        description: "Read-only. Lists tables (policy-gated).",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema, schema: IdentifierSchema.optional() }),
+        description: wsHint("Read-only. Lists tables (policy-gated)."),
+        inputSchema: z.object({ workspace: WorkspaceRefSchema, schema: IdentifierSchema.optional() }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.list_tables(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.list_tables(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_describe_table",
       {
         title: "SQL describe table",
-        description: "Read-only. Columns, indexes, constraints (policy-gated).",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema, schema: IdentifierSchema, table: IdentifierSchema }),
+        description: wsHint("Read-only. Columns, indexes, constraints (policy-gated)."),
+        inputSchema: z.object({
+          workspace: WorkspaceRefSchema,
+          schema: IdentifierSchema,
+          table: IdentifierSchema,
+        }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.describe_table(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.describe_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_query",
       {
         title: "SQL query (read)",
-        description:
-          "Raw SQL. Classified by a real parser (fail-closed allowlist); writes require the structured tools.",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema, sql: SqlTextSchema }),
+        description: wsHint(
+          "Raw SQL, read-only. Classified by a real parser (fail-closed allowlist); writes require the structured tools.",
+        ),
+        inputSchema: z.object({ workspace: WorkspaceRefSchema, sql: SqlTextSchema }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.query(ctx, args) }] }),
+      async (args) => respond(await sqlTools.query(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_insert_record",
       {
         title: "SQL insert record",
-        description: "Structured insert (policy-gated).",
+        description: wsHint("Structured insert (policy-gated)."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           schema: IdentifierSchema,
           table: IdentifierSchema,
           record: z.record(z.unknown()),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.insert_record(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.insert_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_update_record",
       {
         title: "SQL update records",
-        description: "Structured update with mandatory WHERE (policy-gated).",
+        description: wsHint("Structured update with mandatory WHERE (policy-gated)."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           schema: IdentifierSchema,
           table: IdentifierSchema,
           set: z.record(z.unknown()),
           where: z.record(z.unknown()),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.update_record(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.update_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
     server.registerTool(
       "sql_delete_record",
       {
         title: "SQL delete records",
-        description: "Structured delete with mandatory WHERE (policy-gated).",
+        description: wsHint("Structured delete with mandatory WHERE (policy-gated)."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           schema: IdentifierSchema,
           table: IdentifierSchema,
           where: z.record(z.unknown()),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await sqlTools.delete_record(ctx, args) }] }),
+      async (args) =>
+        respond(await sqlTools.delete_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
   }
 
@@ -201,36 +262,45 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
       "mongo_list_databases",
       {
         title: "Mongo list databases",
-        description: "Read-only (policy-gated).",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema }),
+        description: wsHint("Read-only (policy-gated). Lists databases this agent may read."),
+        inputSchema: z.object({ workspace: WorkspaceRefSchema }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.list_databases(ctx, args) }] }),
+      async (args) =>
+        respond(await mongoTools.list_databases(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_list_collections",
       {
         title: "Mongo list collections",
-        description: "Read-only (policy-gated).",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema, db: IdentifierSchema }),
+        description: wsHint("Read-only (policy-gated). Lists collections this agent may read."),
+        inputSchema: z.object({ workspace: WorkspaceRefSchema, db: IdentifierSchema }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.list_collections(ctx, args) }] }),
+      async (args) =>
+        respond(await mongoTools.list_collections(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_describe_collection",
       {
         title: "Mongo describe collection",
-        description: "Read-only. Stats + indexes + sample (policy-gated).",
-        inputSchema: z.object({ workspace: WorkspaceIdSchema, db: IdentifierSchema, collection: IdentifierSchema }),
+        description: wsHint("Read-only. Stats + indexes + sample (policy-gated)."),
+        inputSchema: z.object({
+          workspace: WorkspaceRefSchema,
+          db: IdentifierSchema,
+          collection: IdentifierSchema,
+        }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.describe_collection(ctx, args) }] }),
+      async (args) =>
+        respond(await mongoTools.describe_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_find",
       {
         title: "Mongo find",
-        description: "Read-only. Bounded limit. Structured JSON filter.",
+        description: wsHint(
+          "Read-only. Structured JSON filter, bounded limit. Use `projection` to request only the fields you need.",
+        ),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           db: IdentifierSchema,
           collection: IdentifierSchema,
           filter: z.record(z.unknown()).optional(),
@@ -240,43 +310,44 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           skip: z.number().int().min(0).optional(),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.find(ctx, args) }] }),
+      async (args) => respond(await mongoTools.find(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_count",
       {
         title: "Mongo count",
-        description: "Read-only (policy-gated).",
+        description: wsHint("Read-only (policy-gated)."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           db: IdentifierSchema,
           collection: IdentifierSchema,
           filter: z.record(z.unknown()).optional(),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.count(ctx, args) }] }),
+      async (args) => respond(await mongoTools.count(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_aggregate",
       {
         title: "Mongo aggregate",
-        description: "Read-only. $out/$merge/$where/$function/$lookup-class stages blocked.",
+        description: wsHint("Read-only. $out/$merge/$where/$function/$lookup-class stages blocked."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           db: IdentifierSchema,
           collection: IdentifierSchema,
           pipeline: z.array(z.record(z.unknown())).min(1),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.aggregate(ctx, args) }] }),
+      async (args) =>
+        respond(await mongoTools.aggregate(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
     server.registerTool(
       "mongo_write",
       {
         title: "Mongo write",
-        description: "Structured insert/update/delete (policy-gated; empty-filter update/delete refused).",
+        description: wsHint("Structured insert/update/delete (policy-gated; empty-filter update/delete refused)."),
         inputSchema: z.object({
-          workspace: WorkspaceIdSchema,
+          workspace: WorkspaceRefSchema,
           op: z.enum(["insert", "update", "delete"]),
           db: IdentifierSchema,
           collection: IdentifierSchema,
@@ -285,7 +356,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           update: z.unknown().optional(),
         }),
       },
-      async (args) => ({ content: [{ type: "text" as const, text: await mongoTools.write(ctx, args) }] }),
+      async (args) => respond(await mongoTools.write(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
   }
 

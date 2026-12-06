@@ -24,6 +24,12 @@ Within a scope, the operation flag decides. Unknown operations are denied. Rules
 
 MCP tool sets are engine-scoped: a Postgres-only agent sees only SQL tools, a MongoDB-only agent only Mongo tools. Tool visibility is not authorization — every call is re-checked by the services. Table/collection/schema/database listings omit scopes the policy denies.
 
+MCP tools take a `workspace` argument whose canonical value is the ID from `list_workspaces`. A display name is accepted only when unambiguous among that agent's **bound** workspaces; unbound workspaces are never consulted or named in errors. If exactly one bound workspace of the tool's engine exists, the argument may be omitted. Resolution (`packages/core/src/agents/workspace-ref.ts`) is ergonomics only — the resolved ID still goes through `guard*`.
+
+## Agent-visible output
+
+Every MCP tool result passes through `sanitizeAgentResult` (`packages/core/src/agents/redaction.ts`) at the transport boundary. Credential-like keys (passwords, recoverable passwords, tokens, API keys, secrets, Google subject IDs, payment identifiers) are replaced with `[REDACTED]`, recursively. This is defence in depth, not authorization, and it does not change the full-fidelity results returned to the human UI/REST path. Redaction is key-based: a pipeline that aliases a secret to an innocuous field name is not caught — use restricted DB roles and explicit projections for those cases.
+
 ## Restricted DB roles (defense in depth)
 
 **PostgreSQL** — run once with your _admin_ credentials (generators in `packages/sql/src/roles/service.ts`):

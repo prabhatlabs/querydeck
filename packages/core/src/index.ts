@@ -14,6 +14,8 @@ export * from "./export.js";
 export * from "./agents/identity.js";
 export * from "./agents/policy.js";
 export * from "./agents/guard.js";
+export * from "./agents/workspace-ref.js";
+export * from "./agents/redaction.js";
 export * from "./agents/rate-limit.js";
 export * from "./auth/password.js";
 export * from "./auth/user.js";

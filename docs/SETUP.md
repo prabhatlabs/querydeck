@@ -58,6 +58,15 @@ Test any tool, then open **Query Log** in the UI — the entry shows the agent i
 
 Tool visibility is engine-scoped: an agent bound only to Postgres workspaces sees `sql_*` tools, one bound only to MongoDB sees `mongo_*` tools, and both appear when both engines are bound. `list_workspaces` returns `{id,name,engine}` (never credentials). Tool visibility is not authorization — every call is re-checked against binding and policy server-side.
 
+## Recommended agent workflow
+
+1. Call `list_workspaces` and take the **`id`** field. The `name` is only a label.
+2. Pass that id as `workspace` to every `sql_*` / `mongo_*` tool. A display name is accepted only when it matches exactly one of the agent's bound workspaces; ambiguous or unknown names fail with a message listing the available bound ids. If the agent is bound to exactly one workspace of the tool's engine, `workspace` can be omitted entirely.
+3. Explore with `list_*` → `describe_*` → `find`/`query`. Use `filter`, `projection` and small `limit` values — only request fields the task needs.
+4. `querydeck_help` returns the workflow and the enabled tool list; `querydeck_ping` returns the bound workspaces and engine groups.
+
+Clients that support MCP server instructions receive this guidance automatically at connect time. Credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are redacted from **all** MCP tool results; the web UI and REST API still return full data to the local user.
+
 ## Revoke
 
 Agents tab → Revoke. Takes effect immediately; further calls return 401 and are logged as blocked.
