@@ -21,7 +21,7 @@ export default function SortMenu({ label, options }: { label: string; options: S
           <ChevronDown className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-64 overflow-auto bg-popover before:backdrop-blur-none">
+      <DropdownMenuContent align="start" className="max-h-64 overflow-auto">
         {options.map((option) => (
           <DropdownMenuItem key={option.id} onClick={option.onClick} className="justify-between gap-2">
             <span>{option.label}</span>

@@ -146,7 +146,7 @@ export default function TableFilters({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
-            className="w-64 bg-popover before:backdrop-blur-none"
+            className="w-64"
             onInteractOutside={(e) => {
               if (draggingRef.current) e.preventDefault();
             }}

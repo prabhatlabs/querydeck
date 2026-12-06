@@ -85,7 +85,7 @@ export default function DocumentFilters({
               <Columns3 className="size-3.5" /> Fields
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56 bg-popover before:backdrop-blur-none">
+          <DropdownMenuContent align="start" className="w-56">
             <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Visible fields</div>
             {fields.map((field) => (
               <div key={field} className="flex items-center gap-2 px-2 py-1">

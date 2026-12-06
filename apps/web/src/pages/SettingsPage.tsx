@@ -13,24 +13,21 @@ import { useDialogStore } from "../store/dialog";
 
 const THEME_OPTIONS: { value: ThemePalette; label: string }[] = [
   { value: "amoled", label: "AMOLED" },
-  { value: "moss", label: "Moss" },
-  { value: "low-tide", label: "Low Tide" },
-  { value: "fuji-morning", label: "Fuji Morning" },
-  { value: "snow-country", label: "Snow Country" },
-  { value: "persimmon-haze", label: "Persimmon Haze" },
-  { value: "autumn-ridge", label: "Autumn Ridge" },
-  { value: "red-horizon", label: "Red Horizon" },
+  { value: "amethyst-haze", label: "Amethyst Haze" },
+  { value: "bubble-gum", label: "Bubble Gum" },
+  { value: "caffeine", label: "Caffeine" },
+  { value: "claude", label: "Claude" },
+  { value: "claymorphism", label: "Claymorphism" },
+  { value: "clean-slate", label: "Clean Slate" },
+  { value: "cosmic-night", label: "Cosmic Night" },
+  { value: "darkmatter", label: "Darkmatter" },
+  { value: "graphite", label: "Graphite" },
+  { value: "vercel", label: "Vercel" },
 ];
 
 const EFFECT_OPTIONS: { value: BgEffect; label: string }[] = [
   { value: "none", label: "None" },
-  { value: "engraving", label: "Engraving" },
-  { value: "wave-lines", label: "Wave Lines" },
-  { value: "contour-bands", label: "Contour Bands" },
-  { value: "ascii", label: "ASCII" },
   { value: "bayer-dither", label: "Bayer Dither" },
-  { value: "diamond-dots", label: "Diamond Dots" },
-  { value: "halftone", label: "Halftone" },
 ];
 
 function sourceText(s: EncryptionStatus): string {

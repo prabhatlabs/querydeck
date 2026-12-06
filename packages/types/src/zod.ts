@@ -130,24 +130,18 @@ export const TestWorkspaceSchema = z.object({
 export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
 export const ThemePaletteSchema = z.enum([
   "amoled",
-  "moss",
-  "low-tide",
-  "fuji-morning",
-  "snow-country",
-  "persimmon-haze",
-  "autumn-ridge",
-  "red-horizon",
+  "amethyst-haze",
+  "bubble-gum",
+  "caffeine",
+  "claude",
+  "claymorphism",
+  "clean-slate",
+  "cosmic-night",
+  "darkmatter",
+  "graphite",
+  "vercel",
 ]);
-export const BgEffectSchema = z.enum([
-  "none",
-  "engraving",
-  "wave-lines",
-  "contour-bands",
-  "ascii",
-  "bayer-dither",
-  "diamond-dots",
-  "halftone",
-]);
+export const BgEffectSchema = z.enum(["none", "bayer-dither"]);
 export const UpdateUiPreferencesSchema = z.object({
   palette: ThemePaletteSchema,
   effect: BgEffectSchema,

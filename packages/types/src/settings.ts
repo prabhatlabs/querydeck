@@ -2,26 +2,20 @@
 // stored server-side; light/dark/system stays in next-themes (browser-local).
 export const THEME_PALETTES = [
   "amoled",
-  "moss",
-  "low-tide",
-  "fuji-morning",
-  "snow-country",
-  "persimmon-haze",
-  "autumn-ridge",
-  "red-horizon",
+  "amethyst-haze",
+  "bubble-gum",
+  "caffeine",
+  "claude",
+  "claymorphism",
+  "clean-slate",
+  "cosmic-night",
+  "darkmatter",
+  "graphite",
+  "vercel",
 ] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
 
-export const BG_EFFECTS = [
-  "none",
-  "engraving",
-  "wave-lines",
-  "contour-bands",
-  "ascii",
-  "bayer-dither",
-  "diamond-dots",
-  "halftone",
-] as const;
+export const BG_EFFECTS = ["none", "bayer-dither"] as const;
 export type BgEffect = (typeof BG_EFFECTS)[number];
 
 export interface UiPreferences {
