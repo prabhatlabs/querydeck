@@ -1,7 +1,8 @@
-// Workspace controllers (spec §9.1, §12.1). Credentials are decrypted server-side and
-// NEVER returned raw: the detail endpoint serves a redacted URI; edits keep the stored
-// URI when connectionUri is omitted. Test/ping honor the workspace SSL mode; the ping
-// uses the pooled client (no fresh connection per poll).
+// Workspace controllers (spec §9.1, §12.1). Credentials are decrypted server-side.
+// List and detail never return the raw URI (detail is redacted). The human session
+// connection route is the only reveal, for the edit dialog — never log that value.
+// Edits keep the stored URI when connectionUri is omitted. Test/ping honor the
+// workspace SSL mode; the ping uses the pooled client (no fresh connection per poll).
 import type { Context } from "hono";
 import {
   openDb,
@@ -52,6 +53,12 @@ export async function getWorkspaceHandler(c: Context) {
     has_replica: !!w.replica_uri_enc,
   };
   return c.json(detail);
+}
+
+/** Stored connection URI for the signed-in human. Not logged. */
+export async function getWorkspaceConnectionHandler(c: Context) {
+  const w = requireWorkspace(db, c.req.param("id")!);
+  return c.json({ connectionUri: getConnectionUri(db, w.id) });
 }
 
 export async function createWorkspaceHandler(c: Context) {

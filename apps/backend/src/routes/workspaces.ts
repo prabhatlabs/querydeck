@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   listWorkspacesHandler,
   getWorkspaceHandler,
+  getWorkspaceConnectionHandler,
   createWorkspaceHandler,
   updateWorkspaceHandler,
   deleteWorkspaceHandler,
@@ -12,6 +13,7 @@ import {
 export const workspacesRoute = new Hono();
 
 workspacesRoute.get("/workspaces", listWorkspacesHandler);
+workspacesRoute.get("/workspaces/:id/connection", getWorkspaceConnectionHandler);
 workspacesRoute.get("/workspaces/:id", getWorkspaceHandler);
 workspacesRoute.post("/workspaces", createWorkspaceHandler);
 workspacesRoute.put("/workspaces/:id", updateWorkspaceHandler);

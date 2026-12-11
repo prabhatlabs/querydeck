@@ -7,7 +7,14 @@ import { deepEqual, errorMessage } from "../../lib/valueUtils";
 import { StateMessage } from "@querydeck/ui";
 import { EngineBadge } from "../EngineBadge";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@querydeck/ui/components/ui/card";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
@@ -81,6 +88,18 @@ function applyPreset(base: AgentPolicy, preset: PolicyPresetName): AgentPolicy {
   }
   next.controls.rate.perMinute = 60;
   return withOps(next, readOnly);
+}
+
+function enabledOps(policy: AgentPolicy): string[] {
+  return Object.entries(policy.operations)
+    .filter(([, enabled]) => enabled)
+    .map(([op]) => op);
+}
+
+function limitText(policy: AgentPolicy): string {
+  const limits = policy.limits;
+  const cap = "maxRows" in limits ? `${limits.maxRows} rows` : `${limits.maxDocs} docs`;
+  return `${cap} · ${limits.maxBytes} bytes · ${limits.timeoutMs} ms`;
 }
 
 /** Effective permissions plus the workspace binding and per-workspace policy editors. */
@@ -238,206 +257,214 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
     }
   }
 
+  const boundCount = boundWorkspaces.length;
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Effective permissions — {agent.name}</CardTitle>
+        <CardTitle>{agent.name}</CardTitle>
+        <CardDescription>
+          {agent.revoked
+            ? "Revoked. Tokens for this profile no longer work."
+            : `${boundCount} workspace${boundCount === 1 ? "" : "s"} bound`}
+        </CardDescription>
         {!agent.revoked && (
           <CardAction>
             <RevokeButton id={agentId} />
           </CardAction>
         )}
       </CardHeader>
-      <CardContent>
-        {loadError && <StateMessage variant="error" boxed={false} title={loadError} className="mb-2" />}
-        {perms ? (
-          <div className="space-y-2">
-            {perms.workspaces.map(({ workspace, policy: p }, i) => (
-              <div key={workspace?.id ?? i} className="flex flex-wrap items-center gap-2 border p-2 text-sm">
-                <span className="font-medium">{workspace?.name ?? "Deleted workspace"}</span>
-                {workspace && <EngineBadge engine={workspace.engine} />}
-                {p ? (
-                  <>
-                    {Object.entries(p.operations)
-                      .filter(([, enabled]) => enabled)
-                      .map(([op]) => (
-                        <Badge key={op} variant="secondary">
-                          {op}
-                        </Badge>
-                      ))}
-                    <span className="text-xs text-muted-foreground">
-                      limits: {"maxRows" in p.limits ? `maxRows ${p.limits.maxRows}` : `maxDocs ${p.limits.maxDocs}`} ·
-                      maxBytes {p.limits.maxBytes} · timeout {p.limits.timeoutMs}ms
-                    </span>
-                  </>
-                ) : (
-                  <Badge variant="outline">workspace missing — no access</Badge>
-                )}
+      <CardContent className="space-y-4">
+      {loadError && <StateMessage variant="error" boxed={false} title={loadError} />}
+
+      <div className="space-y-3">
+        <div className="space-y-1">
+          <Label>Access</Label>
+          <p className="text-xs text-muted-foreground">What this agent can do on each bound workspace.</p>
+        </div>
+        {!perms && <StateMessage variant="loading" title="Loading permissions…" />}
+        {perms && perms.workspaces.length === 0 && <StateMessage variant="info" title="No bound workspaces." />}
+        {perms && perms.workspaces.length > 0 && (
+          <div className="space-y-3">
+            {perms.workspaces.map(({ workspace, policy: stored }, index) => (
+              <div key={workspace?.id ?? index} className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-medium">{workspace?.name ?? "Deleted workspace"}</span>
+                  {workspace && <EngineBadge engine={workspace.engine} />}
+                  {stored ? (
+                    enabledOps(stored).map((op) => (
+                      <Badge key={op} variant="secondary">
+                        {op}
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge variant="outline">no access</Badge>
+                  )}
+                </div>
+                {stored && <p className="text-xs text-muted-foreground">{limitText(stored)}</p>}
               </div>
             ))}
-            {perms.workspaces.length === 0 && <StateMessage variant="info" title="No bound workspaces." />}
-            <details className="text-xs text-muted-foreground">
-              <summary className="cursor-pointer">Raw JSON</summary>
-              <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">
-                {JSON.stringify(perms, null, 2)}
-              </pre>
-            </details>
           </div>
-        ) : (
-          <StateMessage variant="loading" title="Loading permissions…" />
         )}
+        {perms && (
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">Raw JSON</summary>
+            <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">
+              {JSON.stringify(perms, null, 2)}
+            </pre>
+          </details>
+        )}
+      </div>
 
-        <div className="mt-4 space-y-2 border-t pt-4">
-          <Label>Bound workspaces</Label>
-          <WorkspaceCheckboxList
-            workspaces={workspaces}
-            selected={boundIds}
-            onChange={setBoundIds}
-            idPrefix="agent-binding"
-          />
-          <Button size="sm" disabled={savingBinding} onClick={saveBinding}>
-            {savingBinding ? "Saving..." : "Save binding"}
-          </Button>
-        </div>
+      <div className="mt-4 space-y-2 border-t pt-4">
+        <Label>Workspaces</Label>
+        <WorkspaceCheckboxList
+          workspaces={workspaces}
+          selected={boundIds}
+          onChange={setBoundIds}
+          idPrefix="agent-binding"
+        />
+        <Button size="sm" disabled={savingBinding} onClick={saveBinding}>
+          {savingBinding ? "Saving..." : "Save"}
+        </Button>
+      </div>
 
-        <div className="mt-4 space-y-3 border-t pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Label className="shrink-0">Edit policy for</Label>
-            <Select value={wsId} onValueChange={setWsId}>
-              <SelectTrigger className="w-56">
-                <SelectValue placeholder="Workspace..." />
-              </SelectTrigger>
-              <SelectContent>
-                {boundWorkspaces.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name} ({w.engine})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {selectedWs && <EngineBadge engine={selectedWs.engine} />}
-            {wsId && selectedWs && (
-              <>
-                <Select
-                  value={policy?.preset ?? "read-analytics"}
-                  onValueChange={(v) => setPreset(v as PolicyPresetName)}
-                >
-                  <SelectTrigger className="w-64">
-                    <SelectValue placeholder="Preset..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {POLICY_PRESET_NAMES.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {POLICY_PRESET_LABELS[name]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <PolicySimulator agentId={agentId} workspaceId={wsId} engine={selectedWs.engine} />
-              </>
-            )}
-            <Button
-              variant={advanced ? "default" : "outline"}
-              size="sm"
-              className="ml-auto"
-              onClick={() => setAdvanced(!advanced)}
-            >
-              Advanced JSON
-            </Button>
-          </div>
-
-          {policy && engine && !advanced && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-4">
-                {ops.map((op) => (
-                  <div key={op} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      id={`op-${op}`}
-                      checked={operations?.[op] ?? false}
-                      onCheckedChange={(c) => setOperation(op, c === true)}
-                    />
-                    <Label htmlFor={`op-${op}`}>{op}</Label>
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="lim-rows">{rowsKey}</Label>
-                  <Input
-                    id="lim-rows"
-                    type="number"
-                    min={1}
-                    value={limits?.[rowsKey] ?? 0}
-                    onChange={(e) => setLimit(rowsKey, Number(e.target.value))}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="lim-bytes">maxBytes</Label>
-                  <Input
-                    id="lim-bytes"
-                    type="number"
-                    min={1}
-                    value={limits?.maxBytes ?? 0}
-                    onChange={(e) => setLimit("maxBytes", Number(e.target.value))}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="lim-timeout">timeoutMs</Label>
-                  <Input
-                    id="lim-timeout"
-                    type="number"
-                    min={1}
-                    value={limits?.timeoutMs ?? 0}
-                    onChange={(e) => setLimit("timeoutMs", Number(e.target.value))}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {policy && advanced && (
-            <div className="space-y-1">
-              <JsonEditor value={jsonText} onChange={onJsonChange} className="font-mono text-xs" rows={8} />
-              {jsonError && <StateMessage variant="error" boxed={false} title={jsonError} className="text-xs" />}
-            </div>
-          )}
-
-          {issues && issues.length > 0 && (
-            <ul className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-              {issues.map((issue, i) => (
-                <li key={i}>{issue}</li>
-              ))}
-            </ul>
-          )}
-
-          <Button disabled={!wsId || !policy || saving || !!jsonError} onClick={save}>
-            {saving ? "Saving..." : "Save policy"}
-          </Button>
-          {wsId && (
-            <Button variant="ghost" size="sm" className="ml-2" onClick={() => void toggleVersions()}>
-              {versions ? "Hide history" : "History"}
-            </Button>
-          )}
-          {versions && (
-            <div className="max-h-56 space-y-1 overflow-auto rounded-md border p-2">
-              {versions.length === 0 && <p className="text-xs text-muted-foreground">No versions yet.</p>}
-              {versions.map((v) => (
-                <details key={v.id} className="text-xs">
-                  <summary className="cursor-pointer">
-                    #{v.id} · {v.created_at} · {v.author}
-                  </summary>
-                  <pre className="mt-1 max-h-40 overflow-auto rounded bg-muted p-2 font-mono">
-                    {JSON.stringify(v.policy, null, 2)}
-                  </pre>
-                </details>
-              ))}
-            </div>
-          )}
+      <div className="mt-4 space-y-3 border-t pt-4">
+        <div className="space-y-1">
+          <Label>Policy</Label>
           <p className="text-xs text-muted-foreground">
-            More specific scopes (table/collection) override workspace rules — edit them via Advanced JSON. Validated
-            server-side before storage.
+            Pick a bound workspace. Table and collection scopes override these rules — edit those in JSON.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={wsId} onValueChange={setWsId}>
+            <SelectTrigger className="w-56">
+              <SelectValue placeholder="Workspace" />
+            </SelectTrigger>
+            <SelectContent>
+              {boundWorkspaces.map((workspace) => (
+                <SelectItem key={workspace.id} value={workspace.id}>
+                  {workspace.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selectedWs && <EngineBadge engine={selectedWs.engine} />}
+          {wsId && selectedWs && policy && (
+            <>
+              <Select
+                value={policy.preset ?? "read-analytics"}
+                onValueChange={(value) => setPreset(value as PolicyPresetName)}
+              >
+                <SelectTrigger className="w-56">
+                  <SelectValue placeholder="Preset" />
+                </SelectTrigger>
+                <SelectContent>
+                  {POLICY_PRESET_NAMES.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {POLICY_PRESET_LABELS[name]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <PolicySimulator agentId={agentId} workspaceId={wsId} engine={selectedWs.engine} />
+              <Button variant={advanced ? "default" : "outline"} size="sm" onClick={() => setAdvanced(!advanced)}>
+                {advanced ? "Form" : "JSON"}
+              </Button>
+            </>
+          )}
+        </div>
+
+        {policy && engine && !advanced && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {ops.map((op) => (
+                <div key={op} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    id={`op-${op}`}
+                    checked={operations?.[op] ?? false}
+                    onCheckedChange={(checked) => setOperation(op, checked === true)}
+                  />
+                  <Label htmlFor={`op-${op}`}>{op}</Label>
+                </div>
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="lim-rows">{rowsKey}</Label>
+                <Input
+                  id="lim-rows"
+                  type="number"
+                  min={1}
+                  value={limits?.[rowsKey] ?? 0}
+                  onChange={(event) => setLimit(rowsKey, Number(event.target.value))}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="lim-bytes">maxBytes</Label>
+                <Input
+                  id="lim-bytes"
+                  type="number"
+                  min={1}
+                  value={limits?.maxBytes ?? 0}
+                  onChange={(event) => setLimit("maxBytes", Number(event.target.value))}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="lim-timeout">timeoutMs</Label>
+                <Input
+                  id="lim-timeout"
+                  type="number"
+                  min={1}
+                  value={limits?.timeoutMs ?? 0}
+                  onChange={(event) => setLimit("timeoutMs", Number(event.target.value))}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {policy && advanced && (
+          <div className="space-y-1">
+            <JsonEditor value={jsonText} onChange={onJsonChange} className="font-mono text-xs" rows={8} />
+            {jsonError && <StateMessage variant="error" boxed={false} title={jsonError} className="text-xs" />}
+          </div>
+        )}
+
+        {issues && issues.length > 0 && (
+          <ul className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+            {issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        )}
+
+        {wsId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={!policy || saving || !!jsonError} onClick={save}>
+              {saving ? "Saving..." : "Save policy"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void toggleVersions()}>
+              {versions ? "Hide history" : "History"}
+            </Button>
+          </div>
+        )}
+        {versions && (
+          <div className="max-h-56 space-y-1 overflow-auto rounded-md border p-2">
+            {versions.length === 0 && <p className="text-xs text-muted-foreground">No versions yet.</p>}
+            {versions.map((version) => (
+              <details key={version.id} className="text-xs">
+                <summary className="cursor-pointer">
+                  #{version.id} · {version.created_at} · {version.author}
+                </summary>
+                <pre className="mt-1 max-h-40 overflow-auto rounded bg-muted p-2 font-mono">
+                  {JSON.stringify(version.policy, null, 2)}
+                </pre>
+              </details>
+            ))}
+          </div>
+        )}
+      </div>
       </CardContent>
     </Card>
   );

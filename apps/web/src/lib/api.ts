@@ -4,6 +4,7 @@
 import type {
   WorkspacePublic,
   WorkspaceDetail,
+  WorkspaceConnectionSecret,
   WorkspaceTestResult,
   CreateWorkspaceInput,
   UpdateWorkspaceInput,
@@ -130,6 +131,8 @@ export const api = {
   // workspaces
   workspaces: () => req<WorkspacePublic[]>("/api/workspaces"),
   workspace: (id: string) => req<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(id)}`),
+  workspaceConnection: (id: string) =>
+    req<WorkspaceConnectionSecret>(`/api/workspaces/${encodeURIComponent(id)}/connection`),
   createWorkspace: (b: CreateWorkspaceInput) =>
     req<WorkspacePublic>("/api/workspaces", { method: "POST", body: JSON.stringify(b) }),
   updateWorkspace: (id: string, b: UpdateWorkspaceInput) =>

@@ -21,8 +21,8 @@ export interface WorkspacePublic {
   created_at: string;
 }
 
-// Detail returned by GET /api/workspaces/:id. The URI is REDACTED — raw credentials
-// never leave the server. Editing keeps the stored URI when connectionUri is omitted.
+// Detail returned by GET /api/workspaces/:id. The URI is REDACTED — this payload
+// never includes the password. Editing keeps the stored URI when connectionUri is omitted.
 export interface WorkspaceDetail {
   id: string;
   name: string;
@@ -32,6 +32,12 @@ export interface WorkspaceDetail {
   connection_uri_redacted: string | null;
   has_credentials: boolean;
   has_replica: boolean;
+}
+
+// Human session only (GET /api/workspaces/:id/connection). The edit dialog uses this
+// to show the saved password. Do not log it, and do not return it from list or detail.
+export interface WorkspaceConnectionSecret {
+  connectionUri: string | null;
 }
 
 export interface CreateWorkspaceInput {
