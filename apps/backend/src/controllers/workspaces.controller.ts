@@ -95,7 +95,7 @@ export async function deleteWorkspaceHandler(c: Context) {
     operation: `delete_workspace:${w.name}`,
     policy_decision: "n/a",
     status: "success",
-    summary: "bindings and policies removed",
+    summary: "bindings, policies and saved views removed",
   });
   return c.json({ deleted: true });
 }

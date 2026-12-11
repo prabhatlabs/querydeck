@@ -132,13 +132,16 @@ export function updateWorkspace(
 }
 
 export function deleteWorkspace(db: Db, id: string): boolean {
-  // Clean agent bindings/policies first — with foreign_keys=ON a bare DELETE would
-  // throw an FK constraint error for any workspace an agent is bound to.
+  // Clean every table with an FK to workspaces first (agent_policies,
+  // agent_workspaces, saved_views) — with foreign_keys=ON a bare DELETE would
+  // throw an FK constraint error for any workspace referenced by one of them.
+  // FK-less audit tables (query_log, policy_alerts) intentionally keep their rows.
   db.exec("BEGIN");
   let changes = 0;
   try {
     db.prepare(`DELETE FROM agent_policies WHERE workspace_id = ?`).run(id);
     db.prepare(`DELETE FROM agent_workspaces WHERE workspace_id = ?`).run(id);
+    db.prepare(`DELETE FROM saved_views WHERE workspace_id = ?`).run(id);
     changes = Number(db.prepare(`DELETE FROM workspaces WHERE id = ?`).run(id).changes);
     db.exec("COMMIT");
   } catch (err) {
