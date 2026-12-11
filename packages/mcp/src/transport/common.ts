@@ -12,6 +12,8 @@ import {
   resolveAgentWorkspaceRef,
   sanitizeAgentText,
   VERSION,
+  QueryDeckError,
+  errorMessage,
   type AgentPublic,
 } from "@querydeck/core";
 import type { AgentWorkspace, Engine } from "@querydeck/types";
@@ -65,6 +67,65 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
   const resolveWorkspace = (args: { workspace?: string }, engine: Engine): string =>
     resolveAgentWorkspaceRef(db, ctx.agent.id, args.workspace, engine).id;
 
+  // Meta tools bypass the engine services (and their withQueryLog), so they log
+  // here directly: exactly one query_log row per call (success, blocked or
+  // failure), mirroring withQueryLog semantics without a concurrency slot.
+  const logMeta = async <T>(tool: string, fn: () => Promise<T>, workspaceId: string | null = null): Promise<T> => {
+    const started = Date.now();
+    try {
+      const result = await fn();
+      logQuery(db, {
+        duration_ms: Date.now() - started,
+        actor_type: "agent",
+        actor_id: agent.id,
+        workspace_id: workspaceId,
+        operation: `mcp:${tool}`,
+        policy_decision: "allowed",
+        status: "success",
+        summary: `${tool} ok`,
+      });
+      return result;
+    } catch (err) {
+      const blocked = err instanceof QueryDeckError && err.blocked;
+      const message = errorMessage(err);
+      logQuery(db, {
+        duration_ms: Date.now() - started,
+        actor_type: "agent",
+        actor_id: agent.id,
+        workspace_id: workspaceId,
+        operation: `mcp:${tool}`,
+        policy_decision: blocked ? "blocked" : "allowed",
+        status: blocked ? "blocked" : "failure",
+        summary: message.slice(0, 200),
+        deny_reason: blocked ? message.slice(0, 500) : null,
+        rule: err instanceof QueryDeckError ? err.code : null,
+      });
+      throw err;
+    }
+  };
+
+  const logMetaBlocked = (tool: string, message: string, workspaceId: string | null = null): void => {
+    logQuery(db, {
+      duration_ms: 0,
+      actor_type: "agent",
+      actor_id: agent.id,
+      workspace_id: workspaceId,
+      operation: `mcp:${tool}`,
+      policy_decision: "blocked",
+      status: "blocked",
+      summary: message.slice(0, 200),
+      deny_reason: message.slice(0, 500),
+      rule: "RATE_LIMITED",
+    });
+  };
+
+  /** Approved-bound workspace id for a meta-call log row (the snapshot from server creation). */
+  const boundWorkspaceId = (ref: string): string | null =>
+    workspaces.find((w) => w.id === ref)?.id ??
+    (workspaces.filter((w) => w.name.toLowerCase() === ref.toLowerCase()).length === 1
+      ? workspaces.find((w) => w.name.toLowerCase() === ref.toLowerCase())!.id
+      : null);
+
   // Metadata tools do not reach the engine services, so they get their own rate-limit
   // bucket (engine ops are rate-limited inside the shared guard).
   const metaRateLimited = () => {
@@ -93,16 +154,21 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(
-        JSON.stringify({
-          ok: true,
-          service: "querydeck",
-          agent: agent.id,
-          workspaces: workspaces.length,
-          boundWorkspaces: workspaces,
-          tools: groups,
-        }),
+      if (limited) {
+        logMetaBlocked("querydeck_ping", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
+        return limited;
+      }
+      return logMeta("querydeck_ping", async () =>
+        respond(
+          JSON.stringify({
+            ok: true,
+            service: "querydeck",
+            agent: agent.id,
+            workspaces: workspaces.length,
+            boundWorkspaces: workspaces,
+            tools: groups,
+          }),
+        ),
       );
     },
   );
@@ -117,8 +183,14 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(JSON.stringify(workspaces));
+      if (limited) {
+        logMetaBlocked(
+          "list_workspaces",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta("list_workspaces", async () => respond(JSON.stringify(workspaces)));
     },
   );
 
@@ -131,8 +203,14 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(getPermissions(ctx));
+      if (limited) {
+        logMetaBlocked(
+          "get_permissions",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta("get_permissions", async () => respond(getPermissions(ctx)));
     },
   );
 
@@ -160,7 +238,12 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         ttlSeconds: z.number().int().min(30).max(86_400).optional(),
       }),
     },
-    async (args) => respond(await approvalTools.request_elevation(ctx, args)),
+    async (args) =>
+      logMeta(
+        "request_elevation",
+        async () => respond(await approvalTools.request_elevation(ctx, args)),
+        boundWorkspaceId(args.workspace),
+      ),
   );
 
   server.registerTool(
@@ -176,7 +259,12 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         ttlSeconds: z.number().int().min(30).max(3600).optional(),
       }),
     },
-    async (args) => respond(await approvalTools.request_write_confirm(ctx, args)),
+    async (args) =>
+      logMeta(
+        "request_write_confirm",
+        async () => respond(await approvalTools.request_write_confirm(ctx, args)),
+        boundWorkspaceId(args.workspace),
+      ),
   );
 
   server.registerTool(
@@ -188,8 +276,14 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(await approvalTools.list_my_approvals(ctx));
+      if (limited) {
+        logMetaBlocked(
+          "list_my_approvals",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta("list_my_approvals", async () => respond(await approvalTools.list_my_approvals(ctx)));
     },
   );
 
@@ -202,8 +296,14 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(await viewTools.list_saved_views(ctx));
+      if (limited) {
+        logMetaBlocked(
+          "list_saved_views",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta("list_saved_views", async () => respond(await viewTools.list_saved_views(ctx)));
     },
   );
 
@@ -229,27 +329,36 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     },
     async () => {
       const limited = metaRateLimited();
-      if (limited) return limited;
-      return respond(
-        JSON.stringify({
-          workflow: [
-            "1. list_workspaces → take the `id` (not the name)",
-            "2. list_* → describe_* → find/query, with filters, projections and small limits",
-            "3. get_permissions to inspect effective policy and limits",
-          ],
-          workspace: WORKSPACE_ARG_DESCRIPTION,
-          toolGroups: groups,
-          tools: [
-            "querydeck_ping",
-            "list_workspaces",
-            "get_permissions",
-            "querydeck_help",
-            ...META_TOOL_NAMES,
-            ...(groups.sql ? SQL_TOOL_NAMES : []),
-            ...(groups.mongo ? MONGO_TOOL_NAMES : []),
-          ],
-          note: "Tool visibility is engine-scoped; policy is enforced server-side on every call.",
-        }),
+      if (limited) {
+        logMetaBlocked(
+          "querydeck_help",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta("querydeck_help", async () =>
+        respond(
+          JSON.stringify({
+            workflow: [
+              "1. list_workspaces → take the `id` (not the name)",
+              "2. list_* → describe_* → find/query, with filters, projections and small limits",
+              "3. get_permissions to inspect effective policy and limits",
+            ],
+            workspace: WORKSPACE_ARG_DESCRIPTION,
+            toolGroups: groups,
+            // Registration order, matching tools/list exactly.
+            tools: [
+              "querydeck_ping",
+              "list_workspaces",
+              "get_permissions",
+              ...META_TOOL_NAMES,
+              "querydeck_help",
+              ...(groups.sql ? SQL_TOOL_NAMES : []),
+              ...(groups.mongo ? MONGO_TOOL_NAMES : []),
+            ],
+            note: "Tool visibility is engine-scoped; policy is enforced server-side on every call.",
+          }),
+        ),
       );
     },
   );

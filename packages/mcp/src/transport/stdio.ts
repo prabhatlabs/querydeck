@@ -35,12 +35,28 @@ interface State {
 }
 
 async function health(port: number): Promise<boolean> {
+  return (await healthInfo(port)) !== null;
+}
+
+/** Health probe returning the reporting backend's pid when one answers on the port. */
+async function healthInfo(port: number): Promise<{ pid: number } | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/health`);
-    return r.ok;
+    if (!r.ok) return null;
+    const body = (await r.json().catch(() => null)) as { pid?: unknown } | null;
+    return { pid: typeof body?.pid === "number" ? body.pid : 0 };
   } catch {
-    return false;
+    return null;
   }
+}
+
+function writeState(port: number, pid: number): void {
+  mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
+  writeFileSync(
+    STATE_FILE,
+    JSON.stringify({ port, pid, version: VERSION, started_at: new Date().toISOString() } satisfies State),
+    { mode: 0o600 },
+  );
 }
 
 function processAlive(pid: number): boolean {
@@ -83,11 +99,16 @@ function releaseLock(): void {
 }
 
 async function waitForHealthy(port: number, tries = 80): Promise<boolean> {
+  return (await waitForHealthyInfo(port, tries)) !== null;
+}
+
+async function waitForHealthyInfo(port: number, tries = 80): Promise<{ pid: number } | null> {
   for (let i = 0; i < tries; i++) {
-    if (await health(port)) return true;
+    const info = await healthInfo(port);
+    if (info) return info;
     await new Promise((r) => setTimeout(r, 100));
   }
-  return false;
+  return null;
 }
 
 /**
@@ -127,6 +148,16 @@ async function ensureBackend(): Promise<number> {
     }
   }
 
+  // 1b. A backend already listening on the default port (e.g. `bun run dev`
+  // started by the user, which writes no state file): adopt it instead of
+  // spawning a second backend that would fail to bind. Record the pid the
+  // backend itself reports so state.json never points at a dead child.
+  const existing = await healthInfo(DEFAULT_PORT);
+  if (existing) {
+    if (existing.pid > 0) writeState(DEFAULT_PORT, existing.pid);
+    return DEFAULT_PORT;
+  }
+
   // 2. Single-instance: losers wait for the winner instead of spawning a second backend.
   if (!acquireLock()) {
     if (await waitForHealthy(DEFAULT_PORT)) return DEFAULT_PORT;
@@ -145,7 +176,6 @@ async function ensureBackend(): Promise<number> {
         `QueryDeck backend entry not found at ${BACKEND_ENTRY}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
       );
     }
-    mkdirSync(APP_DIR, { recursive: true, mode: 0o700 });
     const child = spawn("bun", ["run", BACKEND_ENTRY], {
       detached: true,
       stdio: "ignore",
@@ -153,17 +183,13 @@ async function ensureBackend(): Promise<number> {
       cwd: REPO_ROOT,
     });
     child.unref();
-    writeFileSync(
-      STATE_FILE,
-      JSON.stringify({
-        port: DEFAULT_PORT,
-        pid: child.pid ?? 0,
-        version: VERSION,
-        started_at: new Date().toISOString(),
-      } satisfies State),
-      { mode: 0o600 },
-    );
-    if (await waitForHealthy(DEFAULT_PORT)) return DEFAULT_PORT;
+    // Record state only once a backend actually answers, with the pid it
+    // reports — never the (possibly failed-to-bind) child's pid blindly.
+    const info = await waitForHealthyInfo(DEFAULT_PORT);
+    if (info) {
+      writeState(DEFAULT_PORT, info.pid > 0 ? info.pid : (child.pid ?? 0));
+      return DEFAULT_PORT;
+    }
     throw new Error(
       `QueryDeck backend did not become ready on port ${DEFAULT_PORT}. Start QueryDeck manually (e.g. "bun run dev"), then retry.`,
     );
@@ -245,11 +271,24 @@ export async function runShim(): Promise<void> {
   }
   const port = await ensureBackend();
   const rl = createInterface({ input: process.stdin, terminal: false });
+  const pending = new Set<Promise<void>>();
   rl.on("line", (line) => {
     if (!line.trim()) return;
-    void forward(port, token, line).catch((e) => console.error(String(e)));
+    const p = forward(port, token, line).catch((e) => console.error(String(e)));
+    pending.add(p);
+    void p.finally(() => pending.delete(p));
   });
-  rl.on("close", () => process.exit(0));
+  // Drain in-flight forwards before exiting so a client that half-closes
+  // stdin right after sending a request still receives its response.
+  rl.on("close", () => {
+    void (async () => {
+      await Promise.race([
+        Promise.allSettled([...pending]),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]);
+      process.exit(0);
+    })();
+  });
 }
 
 runShim().catch((e) => {

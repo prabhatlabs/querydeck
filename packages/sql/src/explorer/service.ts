@@ -4,6 +4,7 @@ import {
   guardSql,
   isSqlOperationAllowed,
   resolveSqlGuard,
+  sqlSchemaListingAllowed,
   resolveWorkspaceForEngine,
   withQueryLog,
   type Db,
@@ -25,17 +26,18 @@ export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Pr
     db,
     { actor, workspaceId, operation: "sql:list_schemas" },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read" }]);
+      const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", listing: true }]);
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const rows = await sql`
       SELECT schema_name FROM information_schema.schemata
       WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
       ORDER BY schema_name`;
-      // Least information: don't reveal schemas the agent cannot read.
-      return (rows as unknown as SchemaRow[]).filter((r) =>
-        isSqlOperationAllowed(db, actor, workspaceId, "read", { schema: r.schema_name }),
-      );
+      // Least information: don't reveal schemas the agent cannot read — but a
+      // schema containing a permitted table stays visible even when the
+      // workspace-level rule denies (deny-by-default table scopes).
+      if (actor.type !== "agent") return rows as unknown as SchemaRow[];
+      return (rows as unknown as SchemaRow[]).filter((r) => sqlSchemaListingAllowed(guard.policy, r.schema_name));
     },
     (r) => `${r.length} schemas`,
   );
@@ -46,10 +48,11 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
     db,
     { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      guardSql(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
       const viewOnly =
         actor.type === "agent" &&
-        resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema }]).policy.controls.objects.viewOnly;
+        resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, listing: true }]).policy.controls.objects
+          .viewOnly;
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
       const rows = schema
@@ -125,7 +128,7 @@ export async function describeSchemaGraph(
     db,
     { actor, workspaceId, operation: `sql:schema_graph ${schema}` },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read", schema }]);
+      guardSql(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl);
 

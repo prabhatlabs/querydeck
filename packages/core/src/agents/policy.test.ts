@@ -9,7 +9,9 @@ import {
   getEffectivePermissions,
   isMongoOperationAllowed,
   isSqlOperationAllowed,
+  mongoDatabaseListingAllowed,
   setPolicy,
+  sqlSchemaListingAllowed,
 } from "./policy.js";
 
 const denySql = { read: false, insert: false, update: false, delete: false, ddl: false };
@@ -98,6 +100,28 @@ describe("non-throwing listing checks", () => {
     expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(true);
   });
 
+  test("listing checks also enforce object allow/deny and system catalogs", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a4", "a4", "hash4");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a4", ws);
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.controls.objects.tablesAllow = ["public.plans"];
+    policy.controls.objects.schemasAllow = ["public"];
+    setPolicy(db, "a4", ws, policy);
+    const agent = { type: "agent" as const, id: "a4" };
+
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "plans" })).toBe(true);
+    // Unqualified scope cannot be verified against a schema allowlist.
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { table: "plans" })).toBe(false);
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(false);
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "private", table: "plans" })).toBe(false);
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "pg_toast" })).toBe(false);
+    // Unqualified catalog reference: no schema, but systemDeny must still apply.
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { table: "pg_tables" })).toBe(false);
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { table: "pg_class" })).toBe(false);
+  });
+
   test("mongo listing check follows policy", () => {
     const db = memoryDb();
     const ws = seedWorkspace(db, "m1", "mongodb");
@@ -113,6 +137,49 @@ describe("non-throwing listing checks", () => {
 
     expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "secrets" })).toBe(false);
     expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "orders" })).toBe(true);
+  });
+
+  test("mongo listing checks also enforce object allow/deny", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "m2", "mongodb");
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a5", "a5", "hash5");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a5", ws);
+    const policy = structuredClone(DEFAULT_MONGO_POLICY);
+    policy.controls.objects.databasesAllow = ["shop"];
+    policy.controls.objects.tablesAllow = ["shop.orders"];
+    setPolicy(db, "a5", ws, policy);
+    const agent = { type: "agent" as const, id: "a5" };
+
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "orders" })).toBe(true);
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "secrets" })).toBe(false);
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "other", collection: "orders" })).toBe(false);
+    expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "admin" })).toBe(false);
+  });
+
+  test("schema/db listing visibility follows contained table/collection scopes", () => {
+    const sqlPolicyDenyDefault = {
+      ...structuredClone(DEFAULT_SQL_POLICY),
+      operations: denySql,
+      scopes: [
+        { scope: "workspace", operations: denySql },
+        { scope: "table", schema: "public", table: "plans", operations: { ...denySql, read: true } },
+      ],
+    } as never;
+    expect(sqlSchemaListingAllowed(sqlPolicyDenyDefault, "public")).toBe(true);
+    expect(sqlSchemaListingAllowed(sqlPolicyDenyDefault, "private")).toBe(false);
+    expect(sqlSchemaListingAllowed(sqlPolicyDenyDefault, "pg_toast")).toBe(false);
+
+    const mongoPolicyDenyDefault = {
+      ...structuredClone(DEFAULT_MONGO_POLICY),
+      operations: denyMongo,
+      scopes: [
+        { scope: "workspace", operations: denyMongo },
+        { scope: "collection", db: "shop", collection: "orders", operations: { ...denyMongo, find: true } },
+      ],
+    } as never;
+    expect(mongoDatabaseListingAllowed(mongoPolicyDenyDefault, "shop")).toBe(true);
+    expect(mongoDatabaseListingAllowed(mongoPolicyDenyDefault, "other")).toBe(false);
+    expect(mongoDatabaseListingAllowed(mongoPolicyDenyDefault, "admin")).toBe(false);
   });
 });
 

@@ -44,12 +44,22 @@ export interface SqlCheck {
   op: SqlOperation;
   schema?: string;
   table?: string;
+  /**
+   * Metadata-listing check (list schemas/tables): binding, approval and rate
+   * limits still apply, but the workspace/scope operation and object checks are
+   * skipped — visibility is decided per-row by the explorer's filters instead.
+   * Without this, a deny-by-default agent with table scopes would be denied the
+   * listing outright instead of seeing only its permitted tables.
+   */
+  listing?: boolean;
 }
 
 export interface MongoCheck {
   op: MongoOperation;
   db?: string;
   collection?: string;
+  /** See `SqlCheck.listing`. */
+  listing?: boolean;
 }
 
 export interface ResolvedGuard<P extends AgentPolicy> {
@@ -172,6 +182,7 @@ export function resolveSqlGuard(
   const grants = getActiveGrants(db, actor.id, workspaceId);
   let elevated = false;
   for (const check of checks) {
+    if (check.listing) continue;
     const ev = evalSqlOperation(policy, check.op, { schema: check.schema, table: check.table });
     if (!ev.allowed) {
       if (grantCovers(grants, check.op, { schema: check.schema, table: check.table })) {
@@ -217,6 +228,7 @@ export function resolveMongoGuard(
   const grants = getActiveGrants(db, actor.id, workspaceId);
   let elevated = false;
   for (const check of checks) {
+    if (check.listing) continue;
     const ev = evalMongoOperation(policy, check.op, { db: check.db, collection: check.collection });
     if (!ev.allowed) {
       if (grantCovers(grants, check.op, { db: check.db, collection: check.collection })) {

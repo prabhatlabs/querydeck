@@ -39,6 +39,21 @@ describe("classifySql", () => {
     expect(update.writes).toBe(true);
   });
 
+  test("unqualified system catalogs classify as pg_catalog", () => {
+    const r = classifySql("SELECT schemaname, tablename FROM pg_tables WHERE schemaname = 'public'");
+    expect(r.scopes).toContainEqual({ schema: "pg_catalog", table: "pg_tables" });
+
+    const j = classifySql(
+      "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'",
+    );
+    expect(j.scopes).toContainEqual({ schema: "pg_catalog", table: "pg_class" });
+    expect(j.scopes).toContainEqual({ schema: "pg_catalog", table: "pg_namespace" });
+
+    // Qualified user tables keep their real schema, even with a pg_ name.
+    const q = classifySql("SELECT * FROM public.pg_tables");
+    expect(q.scopes).toContainEqual({ schema: "public", table: "pg_tables" });
+  });
+
   test("extracts schema-qualified tables", () => {
     const r = classifySql("SELECT * FROM public.users");
     expect(r.scopes).toContainEqual({ schema: "public", table: "users" });

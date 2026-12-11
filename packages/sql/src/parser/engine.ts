@@ -5,7 +5,7 @@
 // ALTER / DO $$…DELETE…$$ / SET role through the read path. Unknown forms are
 // writes; unparseable SQL throws (callers reject).
 import { parse } from "pgsql-ast-parser";
-import type { SqlOperation } from "@querydeck/types";
+import { isSystemCatalogTable, type SqlOperation } from "@querydeck/types";
 
 type AST = ReturnType<typeof parse>[number];
 type Node = { type?: string; [key: string]: unknown };
@@ -74,10 +74,14 @@ export interface QualifiedTable {
 }
 
 function refName(v: unknown): QualifiedTable | null {
-  if (typeof v === "string") return { table: v };
+  if (typeof v === "string") {
+    // Unqualified catalog relations resolve to pg_catalog via search_path.
+    return isSystemCatalogTable(v) ? { schema: "pg_catalog", table: v } : { table: v };
+  }
   const n = v as Node | null;
   if (n && typeof n === "object" && typeof n.name === "string") {
-    return { schema: typeof n.schema === "string" ? n.schema : undefined, table: n.name };
+    const schema = typeof n.schema === "string" ? n.schema : undefined;
+    return { schema: schema ?? (isSystemCatalogTable(n.name) ? "pg_catalog" : undefined), table: n.name };
   }
   return null;
 }

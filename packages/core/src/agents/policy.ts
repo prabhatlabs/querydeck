@@ -26,6 +26,7 @@ import {
   DEFAULT_MONGO_CONTROLS,
   DEFAULT_CONTROLS,
   isSqlPolicy,
+  isSystemCatalogTable,
 } from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 import { getAgentPublic } from "./identity.js";
@@ -271,6 +272,9 @@ export function sqlObjectAllowed(policy: SqlPolicy, scope?: { schema?: string; t
   const o = policy.controls.objects;
   if (o.systemDeny && scope.schema && ["pg_catalog", "information_schema", "pg_toast"].includes(scope.schema))
     return false;
+  // Unqualified catalog references (e.g. `FROM pg_tables`) resolve to pg_catalog
+  // via search_path despite carrying no schema — deny them the same way.
+  if (o.systemDeny && !scope.schema && scope.table && isSystemCatalogTable(scope.table)) return false;
   if (o.schemasAllow.length > 0 && !scope.schema) return false;
   if (scope.schema && o.schemasAllow.length > 0 && !o.schemasAllow.includes(scope.schema)) return false;
   if (scope.table) {
@@ -306,7 +310,12 @@ function isApprovedBinding(db: Db, agentId: string, workspaceId: string): boolea
   return row?.approval_status === "approved";
 }
 
-/** Non-throwing policy check for listing/filtering metadata. Humans are always allowed. */
+/**
+ * Non-throwing policy check for listing/filtering metadata. Humans are always allowed.
+ * BOTH the operation scopes and the object allow/deny controls must permit the
+ * scope — otherwise `tablesAllow`/`schemasAllow`/`systemDeny` would be enforced
+ * on reads but leaked via listings (metadata leakage).
+ */
 export function isSqlOperationAllowed(
   db: Db,
   actor: Actor,
@@ -316,7 +325,8 @@ export function isSqlOperationAllowed(
 ): boolean {
   if (actor.type !== "agent") return true;
   if (!isApprovedBinding(db, actor.id, workspaceId)) return false;
-  return evalSqlOperation(getSqlPolicy(db, actor.id, workspaceId), op, scope).allowed;
+  const policy = getSqlPolicy(db, actor.id, workspaceId);
+  return evalSqlOperation(policy, op, scope).allowed && sqlObjectAllowed(policy, scope);
 }
 
 export function isMongoOperationAllowed(
@@ -328,7 +338,36 @@ export function isMongoOperationAllowed(
 ): boolean {
   if (actor.type !== "agent") return true;
   if (!isApprovedBinding(db, actor.id, workspaceId)) return false;
-  return evalMongoOperation(getMongoPolicy(db, actor.id, workspaceId), op, scope).allowed;
+  const policy = getMongoPolicy(db, actor.id, workspaceId);
+  return evalMongoOperation(policy, op, scope).allowed && mongoObjectAllowed(policy, scope);
+}
+
+/**
+ * Listing visibility for a schema: the schema itself is readable, or it
+ * contains at least one table the agent may read (deny-by-default policies
+ * with table scopes). Pure policy check — callers supply the resolved policy.
+ */
+export function sqlSchemaListingAllowed(policy: SqlPolicy, schema: string): boolean {
+  if (evalSqlOperation(policy, "read", { schema }).allowed && sqlObjectAllowed(policy, { schema })) return true;
+  return (policy.scopes ?? []).some(
+    (s) =>
+      s.scope === "table" &&
+      s.operations.read &&
+      (s.schema === undefined || s.schema === schema) &&
+      sqlObjectAllowed(policy, { schema, table: s.table }),
+  );
+}
+
+/** Listing visibility for a database: see `sqlSchemaListingAllowed`. */
+export function mongoDatabaseListingAllowed(policy: MongoPolicy, db: string): boolean {
+  if (evalMongoOperation(policy, "find", { db }).allowed && mongoObjectAllowed(policy, { db })) return true;
+  return (policy.scopes ?? []).some(
+    (s) =>
+      s.scope === "collection" &&
+      s.operations.find &&
+      (s.db === undefined || s.db === db) &&
+      mongoObjectAllowed(policy, { db, collection: s.collection }),
+  );
 }
 
 export function getEffectivePermissions(db: Db, agentId: string): EffectivePermissions | null {

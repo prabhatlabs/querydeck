@@ -67,6 +67,33 @@ describe("guardSql", () => {
     expect(limits.maxRows).toBe(10);
   });
 
+  test("listing checks skip operation denial so deny-by-default agents can list permitted tables", () => {
+    const deny = { read: false, insert: false, update: false, delete: false, ddl: false };
+    const policy = {
+      ...structuredClone(DEFAULT_SQL_POLICY),
+      operations: deny,
+      scopes: [
+        { scope: "workspace", operations: deny },
+        { scope: "table", schema: "public", table: "plans", operations: { ...deny, read: true } },
+      ],
+    } as never;
+    const { db, ws1, actor } = setup(["ws-1"], policy);
+    // Plain workspace read is denied...
+    expect(codeOf(() => guardSql(db, actor, ws1, [{ op: "read" }]))).toBe("POLICY_DENIED");
+    // ...but listing proceeds (per-row filters decide visibility).
+    expect(() => guardSql(db, actor, ws1, [{ op: "read", listing: true }])).not.toThrow();
+    expect(() => guardSql(db, actor, ws1, [{ op: "read", schema: "public", listing: true }])).not.toThrow();
+    // Direct access still follows the scopes.
+    expect(guardSql(db, actor, ws1, [{ op: "read", schema: "public", table: "plans" }]).maxRows).toBe(
+      DEFAULT_SQL_POLICY.limits.maxRows,
+    );
+    expect(codeOf(() => guardSql(db, actor, ws1, [{ op: "read", schema: "public", table: "users" }]))).toBe(
+      "POLICY_DENIED",
+    );
+    // Unbound workspaces are still rejected in listing mode.
+    expect(codeOf(() => guardSql(db, actor, "ws-404", [{ op: "read", listing: true }]))).toBe("WORKSPACE_NOT_BOUND");
+  });
+
   test("rate limit is enforced per agent", () => {
     const { db, ws1, actor } = setup(["ws-1"]);
     for (let i = 0; i < LIMITS.RATE_LIMIT_PER_MIN; i++) {

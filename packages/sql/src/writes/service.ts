@@ -37,10 +37,14 @@ function columnsOf(record: Record<string, unknown>, what: string): string[] {
   return cols;
 }
 
-function returningClause(columns: string[], mode: "none" | "filtered" | "all"): string {
+function returningClause(columns: string[], mode: "none" | "filtered" | "all", alias?: string): string {
   if (mode === "none") return "";
-  if (mode === "all") return " RETURNING *";
-  return ` RETURNING ${columns.map(quoteIdentifier).join(", ")}`;
+  // With a join/CTE target (update/delete via _qd_target), bare `RETURNING *`
+  // also expands the CTE's columns — leaking the internal `ctid`. Qualify with
+  // the target alias so only real table columns are returned.
+  if (mode === "all") return alias ? ` RETURNING ${quoteIdentifier(alias)}.*` : " RETURNING *";
+  const cols = alias ? columns.map((c) => `${quoteIdentifier(alias)}.${quoteIdentifier(c)}`) : columns.map(quoteIdentifier);
+  return ` RETURNING ${cols.join(", ")}`;
 }
 
 function extraPredicates(filters: string[]): string {
@@ -82,6 +86,8 @@ async function runWrite(
       const rows = await runSql(client, guard.limits.timeoutMs, built.sql, built.params, session);
       const duration_ms = Date.now() - started;
       const capped = rows.slice(0, guard.limits.maxRows);
+      // Defense in depth: never surface the internal row-version pointer.
+      for (const r of capped) delete (r as Record<string, unknown>).ctid;
       const pii = guard.policy.controls.rows.piiClasses[target.table];
       const visible =
         actor.type === "agent" ? maskRows(capped, guard.policy.controls.fields, target.table, "write", pii) : capped;
@@ -141,7 +147,7 @@ export async function updateRecord(
       const whereSql = whereCols.map((c, i) => `${q(c)} = $${setCols.length + i + 1}`).join(" AND ");
       const params = [...setCols.map((c) => req.set[c]), ...whereCols.map((c) => req.where[c])];
       const limit = guard.policy.sql.writes.maxAffectedRows;
-      const returning = returningClause([...setCols, ...whereCols], guard.policy.sql.writes.returning);
+      const returning = returningClause([...setCols, ...whereCols], guard.policy.sql.writes.returning, "t");
       // Cap the affected rows by selecting target ctids first. This keeps a policy
       // mistake from rewriting an unbounded number of rows.
       const sql =
@@ -173,7 +179,7 @@ export async function deleteRecord(
       const whereSql = whereCols.map((c, i) => `${q(c)} = $${i + 1}`).join(" AND ");
       const params = whereCols.map((c) => req.where[c]);
       const limit = guard.policy.sql.writes.maxAffectedRows;
-      const returning = returningClause(whereCols, guard.policy.sql.writes.returning);
+      const returning = returningClause(whereCols, guard.policy.sql.writes.returning, "t");
       const soft = guard.policy.sql.writes.softDeleteField;
       const filters = extraPredicates(rowFilters(guard.policy));
       if (soft) {

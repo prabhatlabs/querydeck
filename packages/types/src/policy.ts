@@ -34,6 +34,75 @@ export interface DangerousControls {
   crossCollection: boolean;
 }
 
+/**
+ * Unqualified references to these relations resolve to system catalogs: `pg_*`
+ * names are reserved by PostgreSQL for catalogs, and the information_schema
+ * views below are catalog metadata. Used to classify unqualified references
+ * (which otherwise bypass schema-scoped system protection) and for defense in
+ * depth in object allow/deny evaluation.
+ */
+export const INFORMATION_SCHEMA_TABLES: ReadonlySet<string> = new Set([
+  "applicable_roles",
+  "attributes",
+  "character_sets",
+  "check_constraints",
+  "column_domain_usage",
+  "column_privileges",
+  "column_udt_usage",
+  "columns",
+  "constraint_column_usage",
+  "constraint_table_usage",
+  "domains",
+  "element_types",
+  "enabled_roles",
+  "foreign_column_options",
+  "foreign_columns",
+  "foreign_data_table_usage",
+  "foreign_data_wrapper_options",
+  "foreign_data_wrappers",
+  "foreign_server_options",
+  "foreign_servers",
+  "foreign_table_options",
+  "foreign_tables",
+  "information_schema_catalog_name",
+  "key_column_usage",
+  "parameters",
+  "referential_constraints",
+  "role_column_grants",
+  "role_table_grants",
+  "role_usage_grants",
+  "role_udt_grants",
+  "routine_columns",
+  "routine_privileges",
+  "routines",
+  "schemata",
+  "sql_features",
+  "sql_implementation_info",
+  "sql_languages",
+  "sql_packages",
+  "sql_parts",
+  "sql_sizing",
+  "sql_special_characters",
+  "table_constraints",
+  "table_privileges",
+  "tables",
+  "triggers",
+  "udt_privileges",
+  "usage_privileges",
+  "user_defined_types",
+  "user_privileges",
+  "view_column_usage",
+  "view_routine_usage",
+  "view_table_usage",
+  "views",
+]);
+
+/** True when an unqualified table name denotes a PostgreSQL system catalog relation. */
+export function isSystemCatalogTable(name: string): boolean {
+  const n = name.toLowerCase();
+  return n.startsWith("pg_") || INFORMATION_SCHEMA_TABLES.has(n);
+}
+
 export interface ObjectControls {
   databasesAllow: string[];
   schemasAllow: string[];
