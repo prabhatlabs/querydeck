@@ -17,7 +17,7 @@ import {
   updateRecord,
   deleteRecord,
   addColumn,
-  renameColumn,
+  editColumn,
   describeSchemaGraph,
   resumeSqlResult,
 } from "@querydeck/sql";
@@ -30,7 +30,7 @@ import {
   SqlDescribeQuerySchema,
   SqlWriteSchema,
   SqlAddColumnSchema,
-  SqlRenameColumnSchema,
+  SqlEditColumnSchema,
   SqlSchemaGraphQuerySchema,
   SqlResumeSchema,
 } from "@querydeck/types/zod";
@@ -113,14 +113,17 @@ export async function addColumnHandler(c: Context) {
   );
 }
 
-export async function renameColumnHandler(c: Context) {
-  const body = await parseBody(c, SqlRenameColumnSchema);
+export async function editColumnHandler(c: Context) {
+  const body = await parseBody(c, SqlEditColumnSchema);
   return c.json(
-    await renameColumn(db, HUMAN_ACTOR, body.workspace, {
+    await editColumn(db, HUMAN_ACTOR, body.workspace, {
       schema: body.schema,
       table: body.table,
       from: body.from,
       to: body.to,
+      dataType: body.dataType,
+      nullable: body.nullable,
+      defaultValue: body.defaultValue,
     }),
   );
 }

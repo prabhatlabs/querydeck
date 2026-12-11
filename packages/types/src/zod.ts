@@ -130,27 +130,47 @@ export const SqlWriteSchema = z.object({
   where: z.record(z.unknown()).optional(),
 });
 
+const SqlColumnNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name");
+const SqlDataTypeSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type");
+const SqlDefaultValueSchema = z
+  .string()
+  .max(512)
+  .regex(/^(null|true|false|now\(\)|'(?:[^']|'')*'|[0-9.+-]+)$/i, "invalid default value")
+  .nullable();
+
 export const SqlAddColumnSchema = z.object({
   workspace: z.string().min(1),
   schema: z.string().min(1),
   table: z.string().min(1),
-  column: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name"),
-  dataType: z
-    .string()
-    .min(1)
-    .max(64)
-    .regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type"),
+  column: SqlColumnNameSchema,
+  dataType: SqlDataTypeSchema,
   nullable: z.boolean().optional(),
-  defaultValue: z.string().nullable().optional(),
+  defaultValue: SqlDefaultValueSchema.optional(),
 });
 
-export const SqlRenameColumnSchema = z.object({
-  workspace: z.string().min(1),
-  schema: z.string().min(1),
-  table: z.string().min(1),
-  from: z.string().min(1),
-  to: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name"),
-});
+export const SqlEditColumnSchema = z
+  .object({
+    workspace: z.string().min(1),
+    schema: z.string().min(1),
+    table: z.string().min(1),
+    from: z.string().min(1),
+    to: SqlColumnNameSchema.optional(),
+    dataType: SqlDataTypeSchema.optional(),
+    nullable: z.boolean().optional(),
+    defaultValue: SqlDefaultValueSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.to !== undefined ||
+      value.dataType !== undefined ||
+      value.nullable !== undefined ||
+      value.defaultValue !== undefined,
+    { message: "at least one column change is required" },
+  );
 export const TestWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),

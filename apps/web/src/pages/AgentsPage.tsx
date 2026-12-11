@@ -11,7 +11,7 @@ export default function AgentsPage() {
       <PageHeader
         className="p-2 border-b"
         title="Agents"
-        description="Named profiles bound to workspaces. Tokens are shown once. Revocation is immediate. Read-only by default; writes require an explicit grant. Policy is per workspace."
+        description="Profiles bound to workspaces. Tokens are shown once, and writes need an explicit grant."
         actions={<Button onClick={() => open("newAgent", undefined)}>+ New agent</Button>}
       />
       <div className="min-h-0 flex-1">

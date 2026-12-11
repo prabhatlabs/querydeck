@@ -12,7 +12,7 @@ export const DIALOGS = [
   "mongoWrite",
   "sqlWrite",
   "sqlAddColumn",
-  "sqlRenameColumn",
+  "sqlEditColumn",
   "schemaView",
 ] as const;
 
@@ -61,11 +61,14 @@ export type DialogPayloadMap = {
     table: string;
     onSuccess?: () => void;
   };
-  sqlRenameColumn: {
+  sqlEditColumn: {
     workspaceId: string;
     schema: string;
     table: string;
     from: string;
+    dataType: string;
+    nullable: boolean;
+    defaultValue: string | null;
     onSuccess?: () => void;
   };
   schemaView: {

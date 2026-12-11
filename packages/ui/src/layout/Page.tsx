@@ -2,7 +2,9 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-2 md:p-4 text-foreground">{children}</div>;
+  return (
+    <div className="theme-surface h-full overflow-x-hidden overflow-y-auto p-2 md:p-4 text-foreground">{children}</div>
+  );
 }
 
 export function PageHeader({
@@ -17,12 +19,12 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <div>
-        <h2 className="text-xl font-bold">{title}</h2>
-        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+    <div className={cn("flex flex-col gap-1", className)}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
       </div>
-      {actions && <div className="ml-auto flex gap-2">{actions}</div>}
+      {description && <p className="max-w-3xl text-xs text-muted-foreground">{description}</p>}
     </div>
   );
 }

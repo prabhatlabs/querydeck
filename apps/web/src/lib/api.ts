@@ -14,6 +14,7 @@ import type {
   SchemaRow,
   TableRow,
   DescribeTable,
+  EditColumnInput,
   PageQuery,
   PageResult,
   QueryResult,
@@ -191,8 +192,8 @@ export const api = {
     nullable?: boolean;
     defaultValue?: string | null;
   }) => req<WriteResult>("/api/sql/add-column", { method: "POST", body: JSON.stringify(b) }),
-  sqlRenameColumn: (b: { workspace: string; schema: string; table: string; from: string; to: string }) =>
-    req<WriteResult>("/api/sql/rename-column", { method: "POST", body: JSON.stringify(b) }),
+  sqlEditColumn: (b: EditColumnInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/edit-column", { method: "POST", body: JSON.stringify(b) }),
   sqlSchemaGraph: (w: string, schema: string) =>
     req<import("@querydeck/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
 

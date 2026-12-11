@@ -272,12 +272,20 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       },
     });
   }
-  function openRenameColumn(col: string) {
-    open("sqlRenameColumn", {
+  function openEditColumn(col: string) {
+    const column = describe.item?.columns.find((candidate) => candidate.column_name === col);
+    if (!column) {
+      toast.error("Column details are not loaded yet. Refresh and try again.");
+      return;
+    }
+    open("sqlEditColumn", {
       workspaceId,
       schema,
       table,
       from: col,
+      dataType: colType(col),
+      nullable: column.is_nullable === "YES",
+      defaultValue: column.column_default,
       onSuccess: () => {
         fetchDescribe(workspaceId, schema, table);
         fetchData(workspaceId, schema, table);
@@ -415,7 +423,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
             colType={colType}
             expandedIndex={expandedIndex}
             setExpandedIndex={setExpandedIndex}
-            openRenameColumn={openRenameColumn}
+            openEditColumn={openEditColumn}
             openAddColumn={openAddColumn}
             p={p}
             toggleSort={toggleSort}

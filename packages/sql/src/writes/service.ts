@@ -14,11 +14,11 @@ import {
   type Db,
   type ResolvedGuard,
 } from "@querydeck/core";
-import type { Actor, SqlOperation, SqlPolicy, WriteResult } from "@querydeck/types";
+import type { Actor, EditColumnInput, SqlOperation, SqlPolicy, WriteResult } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { isDdlAllowed } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
-import { runSql } from "../query/run.js";
+import { runSql, runSqlBatch } from "../query/run.js";
 import { sessionFromPolicy } from "../query/session.js";
 
 interface WriteTarget {
@@ -43,7 +43,9 @@ function returningClause(columns: string[], mode: "none" | "filtered" | "all", a
   // also expands the CTE's columns — leaking the internal `ctid`. Qualify with
   // the target alias so only real table columns are returned.
   if (mode === "all") return alias ? ` RETURNING ${quoteIdentifier(alias)}.*` : " RETURNING *";
-  const cols = alias ? columns.map((c) => `${quoteIdentifier(alias)}.${quoteIdentifier(c)}`) : columns.map(quoteIdentifier);
+  const cols = alias
+    ? columns.map((c) => `${quoteIdentifier(alias)}.${quoteIdentifier(c)}`)
+    : columns.map(quoteIdentifier);
   return ` RETURNING ${cols.join(", ")}`;
 }
 
@@ -61,7 +63,7 @@ async function runWrite(
   workspaceId: string,
   op: SqlOperation,
   target: WriteTarget,
-  build: (guard: ResolvedGuard<SqlPolicy>) => BuiltWrite,
+  build: (guard: ResolvedGuard<SqlPolicy>) => BuiltWrite | BuiltWrite[],
   verb: string,
   confirmPayload: unknown,
 ): Promise<WriteResult> {
@@ -72,18 +74,28 @@ async function runWrite(
     async () => {
       const guard = resolveSqlGuard(db, actor, workspaceId, [{ op, schema: target.schema, table: target.table }]);
       const built = build(guard);
+      const statements = Array.isArray(built) ? built : [built];
+      if (statements.length === 0) throw new QueryDeckError("No SQL statements to execute", "INVALID_WRITE", 400);
       if (actor.type === "agent") {
-        if (op === "ddl" && !isDdlAllowed(guard.policy, built.sql)) {
-          throw QueryDeckError.blocked("this DDL statement is not in the policy allowlist", "DDL_DENIED", 403);
+        if (op === "ddl") {
+          for (const statement of statements) {
+            if (!isDdlAllowed(guard.policy, statement.sql)) {
+              throw QueryDeckError.blocked("this DDL statement is not in the policy allowlist", "DDL_DENIED", 403);
+            }
+          }
+        } else {
+          assertWriteConfirmed(db, actor, workspaceId, guard.policy, confirmPayload);
         }
-        if (op !== "ddl") assertWriteConfirmed(db, actor, workspaceId, guard.policy, confirmPayload);
       }
       // Resolve (and decrypt) only AFTER binding+policy pass.
       const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const client = getClientForWorkspace(workspaceId, uri, ssl);
       const started = Date.now();
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
-      const rows = await runSql(client, guard.limits.timeoutMs, built.sql, built.params, session);
+      const rows =
+        statements.length === 1
+          ? await runSql(client, guard.limits.timeoutMs, statements[0].sql, statements[0].params, session)
+          : await runSqlBatch(client, guard.limits.timeoutMs, statements, session);
       const duration_ms = Date.now() - started;
       const capped = rows.slice(0, guard.limits.maxRows);
       // Defense in depth: never surface the internal row-version pointer.
@@ -231,11 +243,46 @@ export async function addColumn(
   );
 }
 
-export async function renameColumn(
+export function buildEditColumnStatements(req: EditColumnInput): BuiltWrite[] {
+  const qualifiedTable = `${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)}`;
+  const column = quoteIdentifier(req.from);
+  const actions: string[] = [];
+
+  if (req.dataType !== undefined) {
+    actions.push(`ALTER COLUMN ${column} TYPE ${req.dataType} USING ${column}::${req.dataType}`);
+  }
+  if (req.nullable !== undefined) {
+    actions.push(`ALTER COLUMN ${column} ${req.nullable ? "DROP NOT NULL" : "SET NOT NULL"}`);
+  }
+  if (req.defaultValue !== undefined) {
+    actions.push(
+      req.defaultValue === null
+        ? `ALTER COLUMN ${column} DROP DEFAULT`
+        : `ALTER COLUMN ${column} SET DEFAULT ${req.defaultValue}`,
+    );
+  }
+
+  const statements: BuiltWrite[] = [];
+  if (actions.length > 0) {
+    statements.push({ sql: `ALTER TABLE ${qualifiedTable} ${actions.join(", ")}`, params: [] });
+  }
+  if (req.to !== undefined && req.to !== req.from) {
+    statements.push({
+      sql: `ALTER TABLE ${qualifiedTable} RENAME COLUMN ${column} TO ${quoteIdentifier(req.to)}`,
+      params: [],
+    });
+  }
+  if (statements.length === 0) {
+    throw new QueryDeckError("At least one column change is required", "INVALID_WRITE", 400);
+  }
+  return statements;
+}
+
+export async function editColumn(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  req: { schema: string; table: string; from: string; to: string },
+  req: EditColumnInput,
 ): Promise<WriteResult> {
   return runWrite(
     db,
@@ -243,13 +290,8 @@ export async function renameColumn(
     workspaceId,
     "ddl",
     { schema: req.schema, table: req.table },
-    () => {
-      return {
-        sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} RENAME COLUMN ${quoteIdentifier(req.from)} TO ${quoteIdentifier(req.to)}`,
-        params: [],
-      };
-    },
-    "rename_column",
+    () => buildEditColumnStatements(req),
+    "edit_column",
     { op: "ddl", schema: req.schema, table: req.table },
   );
 }

@@ -8,6 +8,17 @@ import type { PgClient } from "../connection/client.js";
 import { hasSessionSettings, type SqlSessionSettings } from "./session.js";
 
 export type SqlRow = Record<string, unknown>;
+export interface SqlStatement {
+  sql: string;
+  params?: unknown[];
+}
+
+async function executeStatement(client: Pick<PgClient, "unsafe">, statement: SqlStatement): Promise<SqlRow[]> {
+  const rows = statement.params
+    ? await client.unsafe(statement.sql, statement.params as never[])
+    : await client.unsafe(statement.sql);
+  return rows as unknown as SqlRow[];
+}
 
 export async function runSql(
   client: PgClient,
@@ -18,24 +29,35 @@ export async function runSql(
 ): Promise<SqlRow[]> {
   const ms = Math.max(1, Math.floor(timeoutMs));
   if (ms < LIMITS.QUERY_TIMEOUT_MS || hasSessionSettings(session)) {
-    const rows = await client.begin(async (tx) => {
-      await tx`SELECT set_config('statement_timeout', ${String(ms)}, true)`;
-      if (session?.idleInTransactionMs !== undefined) {
-        await tx`SELECT set_config('idle_in_transaction_session_timeout', ${String(session.idleInTransactionMs)}, true)`;
-      }
-      if (session?.workMem) {
-        await tx`SELECT set_config('work_mem', ${session.workMem}, true)`;
-      }
-      if (session?.parallelWorkers !== undefined) {
-        await tx`SELECT set_config('max_parallel_workers_per_gather', ${String(session.parallelWorkers)}, true)`;
-      }
-      if (session?.searchPath) {
-        await tx`SELECT set_config('search_path', ${session.searchPath}, true)`;
-      }
-      return params ? tx.unsafe(sql, params as never[]) : tx.unsafe(sql);
-    });
-    return rows as unknown as SqlRow[];
+    return runSqlBatch(client, ms, [{ sql, params }], session);
   }
-  const rows = params ? await client.unsafe(sql, params as never[]) : await client.unsafe(sql);
-  return rows as unknown as SqlRow[];
+  return executeStatement(client, { sql, params });
+}
+
+/** Execute related statements in one transaction with the same server-side limits and session policy. */
+export async function runSqlBatch(
+  client: PgClient,
+  timeoutMs: number,
+  statements: SqlStatement[],
+  session?: SqlSessionSettings,
+): Promise<SqlRow[]> {
+  const ms = Math.max(1, Math.floor(timeoutMs));
+  return client.begin(async (tx) => {
+    await tx`SELECT set_config('statement_timeout', ${String(ms)}, true)`;
+    if (session?.idleInTransactionMs !== undefined) {
+      await tx`SELECT set_config('idle_in_transaction_session_timeout', ${String(session.idleInTransactionMs)}, true)`;
+    }
+    if (session?.workMem) {
+      await tx`SELECT set_config('work_mem', ${session.workMem}, true)`;
+    }
+    if (session?.parallelWorkers !== undefined) {
+      await tx`SELECT set_config('max_parallel_workers_per_gather', ${String(session.parallelWorkers)}, true)`;
+    }
+    if (session?.searchPath) {
+      await tx`SELECT set_config('search_path', ${session.searchPath}, true)`;
+    }
+    let rows: SqlRow[] = [];
+    for (const statement of statements) rows = await executeStatement(tx, statement);
+    return rows;
+  });
 }

@@ -192,7 +192,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   colType={() => "text"}
                   expandedIndex={expandedIndex}
                   setExpandedIndex={setExpandedIndex}
-                  openRenameColumn={() => {}}
+                  openEditColumn={() => {}}
                   openAddColumn={() => {}}
                   p={p}
                   toggleSort={toggleSort}

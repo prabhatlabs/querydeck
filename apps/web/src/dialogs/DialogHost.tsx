@@ -11,7 +11,7 @@ import { RoleScriptDialog } from "./RoleScriptDialog";
 import { MongoWriteDialog } from "./MongoWriteDialog";
 import { SqlWriteDialog } from "./SqlWriteDialog";
 import { AddColumnDialog } from "./AddColumnDialog";
-import { RenameColumnDialog } from "./RenameColumnDialog";
+import { EditColumnDialog } from "./EditColumnDialog";
 import type { OpenDialog } from "./types";
 
 // Each stack entry renders its OWN root so dialog kinds never share a container.
@@ -76,7 +76,7 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         {dialog.type === "mongoWrite" && <MongoWriteDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "sqlWrite" && <SqlWriteDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "sqlAddColumn" && <AddColumnDialog id={dialog.id} payload={dialog.payload} />}
-        {dialog.type === "sqlRenameColumn" && <RenameColumnDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlEditColumn" && <EditColumnDialog id={dialog.id} payload={dialog.payload} />}
       </DialogContent>
     </Dialog>
   );

@@ -14,19 +14,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../../components/EngineBadge";
 import ConnectionStatus from "../../components/common/ConnectionStatus";
+import { QueryDeckLogo } from "../../components/common/QueryDeckLogo";
 import { useDialogStore } from "../../store/dialog";
 import { useWorkspacesStore } from "../../store/workspaces";
-
-function HomeLink() {
-  return (
-    <Link to="/" className="flex items-center gap-1 font-semibold border border-primary">
-      <span className="bg-primary text-primary-foreground flex aspect-square h-6 items-center justify-center">
-        <span className="font-bold px-1">Query</span>
-      </span>
-      <span className="hidden sm:inline font-bold pr-1">Deck</span>
-    </Link>
-  );
-}
 
 function WorkspaceSelector() {
   const { items, status, fetch } = useWorkspacesStore(
@@ -94,7 +84,7 @@ export function TopNavbar() {
   return (
     <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background px-2">
       <div className="flex gap-2 items-center">
-        <HomeLink />
+        <QueryDeckLogo />
         <ConnectionStatus />
       </div>
 

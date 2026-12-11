@@ -51,11 +51,15 @@ export interface AddColumnInput {
   defaultValue?: string | null;
 }
 
-export interface RenameColumnInput {
+export interface EditColumnInput {
   schema: string;
   table: string;
   from: string;
-  to: string;
+  to?: string;
+  dataType?: string;
+  nullable?: boolean;
+  /** Undefined keeps the current default; null drops it; a string sets a new expression. */
+  defaultValue?: string | null;
 }
 
 export interface SqlSchemaColumn {

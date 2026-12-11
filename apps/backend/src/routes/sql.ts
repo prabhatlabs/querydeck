@@ -9,7 +9,7 @@ import {
   roleScriptHandler,
   sqlWriteHandler,
   addColumnHandler,
-  renameColumnHandler,
+  editColumnHandler,
   schemaGraphHandler,
   resumeQueryHandler,
 } from "../controllers/sql.controller.js";
@@ -24,7 +24,7 @@ sqlRoute.post("/sql/query", runQueryHandler);
 sqlRoute.post("/sql/resume", resumeQueryHandler);
 sqlRoute.post("/sql/write", sqlWriteHandler);
 sqlRoute.post("/sql/add-column", addColumnHandler);
-sqlRoute.post("/sql/rename-column", renameColumnHandler);
+sqlRoute.post("/sql/edit-column", editColumnHandler);
 sqlRoute.get("/sql/schema-graph", schemaGraphHandler);
 sqlRoute.get("/sql/export", exportDataHandler);
 sqlRoute.get("/sql/role-script", roleScriptHandler);

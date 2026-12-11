@@ -33,7 +33,7 @@ interface TableDataBodyProps {
   colType: (col: string) => string;
   expandedIndex: number | null;
   setExpandedIndex: (v: number | null) => void;
-  openRenameColumn: (col: string) => void;
+  openEditColumn: (col: string) => void;
   openAddColumn: () => void;
   p: PageQuery;
   toggleSort: (col: string) => void;
@@ -68,7 +68,7 @@ export default function TableDataBody({
   colType,
   expandedIndex,
   setExpandedIndex,
-  openRenameColumn,
+  openEditColumn,
   openAddColumn,
   p,
   toggleSort,
@@ -141,7 +141,7 @@ export default function TableDataBody({
                             className="cursor-text hover:underline"
                             onClick={(e) => {
                               e.stopPropagation();
-                              openRenameColumn(c);
+                              openEditColumn(c);
                             }}
                           >
                             {c}

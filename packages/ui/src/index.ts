@@ -13,6 +13,7 @@ export * from "./components/CheckboxList.js";
 export * from "./components/SelectorList.js";
 export * from "./components/DataDetailSplit.js";
 export * from "./components/DetailPanel.js";
+export * from "./components/DetailLayout.js";
 export * from "./components/FilterBuilder.js";
 export * from "./components/SortMenu.js";
 export { default as DetailPanel } from "./components/DetailPanel.js";
