@@ -1,0 +1,56 @@
+import type { ReactNode } from "react";
+import { Button } from "./ui/button";
+
+export function selectedItemClass(selected: boolean): string {
+  return selected ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground";
+}
+
+/** Sidebar chrome shared by the agent, view, and approval lists. */
+export function AsideFrame({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <aside className="flex h-full flex-col">
+      <div className="border-b p-2">
+        <h3 className="font-semibold">{title}</h3>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">{children}</div>
+    </aside>
+  );
+}
+
+/** One selectable row: title, optional subtitle, optional trailing badge. */
+export function SelectRow({
+  selected,
+  onClick,
+  title,
+  subtitle,
+  trailing,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  title: string;
+  subtitle?: string;
+  trailing?: ReactNode;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className={`h-auto w-full justify-between gap-2 py-1.5 whitespace-normal ${selectedItemClass(selected)}`}
+      onClick={onClick}
+    >
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate">{title}</span>
+        {subtitle && <span className="block truncate text-xs font-normal opacity-70">{subtitle}</span>}
+      </span>
+      {trailing}
+    </Button>
+  );
+}

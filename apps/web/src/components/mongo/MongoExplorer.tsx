@@ -2,23 +2,29 @@ import { useState, useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
-import { ExplorerSection } from "../common/ExplorerSection";
+import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
 
 export default function MongoExplorer({
   workspaceId,
+  searchQuery,
   selectedDb = null,
   selectedCollection = null,
   onSelect,
   onDeselect,
 }: {
   workspaceId: string;
+  searchQuery: string;
   selectedDb?: string | null;
   selectedCollection?: string | null;
   onSelect: (db: string, collection: string) => void;
   onDeselect?: () => void;
 }) {
-  const { databases, fetchDatabases } = useMongoBrowserStore(
-    useShallow((s) => ({ databases: s.databases, fetchDatabases: s.fetchDatabases })),
+  const { databases, collectionsByDb, fetchDatabases } = useMongoBrowserStore(
+    useShallow((s) => ({
+      databases: s.databases,
+      collectionsByDb: s.collectionsByDb,
+      fetchDatabases: s.fetchDatabases,
+    })),
   );
   const [openDb, setOpenDb] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
@@ -46,6 +52,16 @@ export default function MongoExplorer({
     if (selectedDb) setOpenDb(selectedDb);
   }, [selectedDb]);
 
+  const searchActive = searchQuery.trim().length > 0;
+  const visibleDatabases = databases.items.filter((database) => {
+    if (!searchActive || matchesExplorerQuery(database.name, searchQuery)) return true;
+    const entry = collectionsByDb[database.name];
+    if (!entry || entry.status === "idle" || entry.status === "loading") return true;
+    return (
+      entry.status === "success" && entry.items.some((collection) => matchesExplorerQuery(collection.name, searchQuery))
+    );
+  });
+
   if (databases.status === "loading" && !databases.items.length) return <SkeletonTree rows={6} className="p-3" />;
   if (databases.status === "error")
     return <StateMessage variant="error" boxed={false} title={databases.error} className="p-3" />;
@@ -54,12 +70,13 @@ export default function MongoExplorer({
 
   return (
     <div className="overflow-y-auto h-full">
-      {databases.items.map((d) => (
+      {visibleDatabases.map((d) => (
         <DbNode
           key={d.name}
           workspaceId={workspaceId}
           dbName={d.name}
-          open={openDb === d.name}
+          open={openDb === d.name || searchActive}
+          searchQuery={searchQuery}
           selectedDb={selectedDb}
           selectedCollection={selectedCollection}
           onToggle={() => setOpenDb(openDb === d.name ? null : d.name)}
@@ -67,6 +84,9 @@ export default function MongoExplorer({
           onDeselect={onDeselect}
         />
       ))}
+      {searchActive && visibleDatabases.length === 0 && (
+        <StateMessage variant="info" title="No matching databases or collections" className="p-3" />
+      )}
     </div>
   );
 }
@@ -75,6 +95,7 @@ function DbNode({
   workspaceId,
   dbName,
   open,
+  searchQuery,
   selectedDb,
   selectedCollection,
   onToggle,
@@ -84,6 +105,7 @@ function DbNode({
   workspaceId: string;
   dbName: string;
   open: boolean;
+  searchQuery: string;
   selectedDb?: string | null;
   selectedCollection?: string | null;
   onToggle: () => void;
@@ -112,6 +134,7 @@ function DbNode({
         }
       }
       selectedKey={isSelected ? (selectedCollection ?? null) : null}
+      searchQuery={searchQuery}
       onSelect={(key) => {
         if (isSelected && selectedCollection === key) onDeselect?.();
         else onSelect(dbName, key);

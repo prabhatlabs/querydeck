@@ -28,6 +28,39 @@ export function snapSizes(min: number, max: number): number[] {
 export const asideSnapSizes = snapSizes(ASIDE_MIN_WIDTH, ASIDE_MAX_WIDTH);
 export const detailSnapSizes = snapSizes(DETAIL_MIN_WIDTH, DETAIL_MAX_WIDTH);
 
+type AsideLayoutState = {
+  asideWidth: number;
+  setAsideWidth: (px: number) => void;
+};
+
+/** Persisted aside width. Each page passes its own storage key so the widths stay independent. */
+export function createAsideLayoutStore(storageKey: string) {
+  return create<AsideLayoutState>()(
+    persist(
+      (set) => ({
+        asideWidth: ASIDE_DEFAULT_WIDTH,
+        setAsideWidth: (px) =>
+          set({ asideWidth: clampWidth(px, ASIDE_MIN_WIDTH, ASIDE_MAX_WIDTH, ASIDE_DEFAULT_WIDTH) }),
+      }),
+      {
+        name: storageKey,
+        merge: (persisted, current) => {
+          const saved = persisted as Partial<AsideLayoutState> | undefined;
+          return {
+            ...current,
+            asideWidth: clampWidth(
+              saved?.asideWidth ?? ASIDE_DEFAULT_WIDTH,
+              ASIDE_MIN_WIDTH,
+              ASIDE_MAX_WIDTH,
+              ASIDE_DEFAULT_WIDTH,
+            ),
+          };
+        },
+      },
+    ),
+  );
+}
+
 type WorkspaceLayoutState = {
   asideWidth: number;
   detailWidth: number;

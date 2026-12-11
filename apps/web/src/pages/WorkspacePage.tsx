@@ -1,8 +1,8 @@
-import { Page, StateMessage } from "@querydeck/ui";
+import { AsideMain, AsideSplit, Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@querydeck/ui/components/ui/resizable";
+import { Input } from "@querydeck/ui/components/ui/input";
 import { Network } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
@@ -28,7 +28,7 @@ export default function WorkspacePage() {
   const { asideWidth, setAsideWidth } = useWorkspaceLayoutStore(
     useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
   );
-  const groupRef = useRef<HTMLDivElement | null>(null);
+  const [explorerSearch, setExplorerSearch] = useState("");
 
   const isEditor = currLocation.pathname.split("/").includes("editor");
   const isSchema = currLocation.pathname.split("/").includes("schema");
@@ -36,6 +36,10 @@ export default function WorkspacePage() {
   useEffect(() => {
     if (status === "idle") fetch();
   }, [status, fetch]);
+
+  useEffect(() => {
+    setExplorerSearch("");
+  }, [id]);
 
   const ws = workspaces.find((w) => w.id === id);
 
@@ -100,27 +104,14 @@ export default function WorkspacePage() {
   const schemaPath = `/workspaces/${ws.id}/schema`;
 
   return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      className="theme-surface h-full text-foreground"
-      elementRef={groupRef}
-      snapBehavior="on-release"
-      onLayoutChanged={(layout, meta) => {
-        const groupWidth = groupRef.current?.clientWidth;
-        const percent = layout["workspace-explorer"];
-        if (meta.isUserInteraction && groupWidth && percent !== undefined) {
-          setAsideWidth((percent / 100) * groupWidth);
-        }
-      }}
-    >
-      <ResizablePanel
-        id="workspace-explorer"
-        className="min-w-0"
-        defaultSize={asideWidth}
-        minSize={ASIDE_MIN_WIDTH}
-        maxSize={ASIDE_MAX_WIDTH}
-        snapSizes={asideSnapSizes}
-      >
+    <AsideSplit
+      id="workspace"
+      asideSize={asideWidth}
+      minSize={ASIDE_MIN_WIDTH}
+      maxSize={ASIDE_MAX_WIDTH}
+      snapSizes={asideSnapSizes}
+      onAsideSizeChange={setAsideWidth}
+      aside={
         <aside className="flex h-full flex-col">
           <div className="flex flex-col gap-1 border-b p-2">
             <div className="flex items-center gap-1 w-full">
@@ -152,12 +143,20 @@ export default function WorkspacePage() {
                 onDelete={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}
               />
             </div>
+            <Input
+              type="search"
+              value={explorerSearch}
+              onChange={(event) => setExplorerSearch(event.target.value)}
+              placeholder={isPg ? "Search schemas and tables" : "Search databases and collections"}
+              aria-label={isPg ? "Search schemas and tables" : "Search databases and collections"}
+            />
           </div>
 
           <div className="min-h-0 flex-1 overflow-hidden">
             {isPg ? (
               <SqlExplorer
                 workspaceId={ws.id}
+                searchQuery={explorerSearch}
                 selectedSchema={selectedSchema}
                 selectedTable={selectedTable}
                 onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
@@ -166,6 +165,7 @@ export default function WorkspacePage() {
             ) : (
               <MongoExplorer
                 workspaceId={ws.id}
+                searchQuery={explorerSearch}
                 selectedDb={selectedDb}
                 selectedCollection={selectedCollection}
                 onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}
@@ -174,17 +174,12 @@ export default function WorkspacePage() {
             )}
           </div>
         </aside>
-      </ResizablePanel>
-
-      <ResizableHandle withHandle />
-
-      <ResizablePanel id="workspace-main" className="min-w-0">
-        <main className="flex h-full min-w-0 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
-            <Outlet context={{ workspace: ws }} />
-          </div>
-        </main>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+      }
+      main={
+        <AsideMain>
+          <Outlet context={{ workspace: ws }} />
+        </AsideMain>
+      }
+    />
   );
 }

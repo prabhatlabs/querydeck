@@ -3,23 +3,25 @@ import { Eye, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { ExplorerSection } from "../common/ExplorerSection";
+import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
 
 export default function SqlExplorer({
   workspaceId,
+  searchQuery,
   selectedSchema = null,
   selectedTable = null,
   onSelect,
   onDeselect,
 }: {
   workspaceId: string;
+  searchQuery: string;
   selectedSchema?: string | null;
   selectedTable?: string | null;
   onSelect: (schema: string, table: string) => void;
   onDeselect?: () => void;
 }) {
-  const { schemas, fetchSchemas } = useSqlExplorerStore(
-    useShallow((s) => ({ schemas: s.schemas, fetchSchemas: s.fetchSchemas })),
+  const { schemas, tablesBySchema, fetchSchemas } = useSqlExplorerStore(
+    useShallow((s) => ({ schemas: s.schemas, tablesBySchema: s.tablesBySchema, fetchSchemas: s.fetchSchemas })),
   );
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
@@ -50,6 +52,16 @@ export default function SqlExplorer({
     if (selectedSchema) setOpenSchema(selectedSchema);
   }, [selectedSchema]);
 
+  const searchActive = searchQuery.trim().length > 0;
+  const visibleSchemas = schemas.items.filter((schema) => {
+    if (!searchActive || matchesExplorerQuery(schema.schema_name, searchQuery)) return true;
+    const entry = tablesBySchema[schema.schema_name];
+    if (!entry || entry.status === "idle" || entry.status === "loading") return true;
+    return (
+      entry.status === "success" && entry.items.some((table) => matchesExplorerQuery(table.table_name, searchQuery))
+    );
+  });
+
   if (schemas.status === "loading" && !schemas.items.length) return <SkeletonTree rows={6} className="p-3" />;
   if (schemas.status === "error")
     return <StateMessage variant="error" boxed={false} title={schemas.error} className="p-3" />;
@@ -58,12 +70,13 @@ export default function SqlExplorer({
 
   return (
     <div className="h-full overflow-y-auto">
-      {schemas.items.map((s) => (
+      {visibleSchemas.map((s) => (
         <SchemaNode
           key={s.schema_name}
           workspaceId={workspaceId}
           schema={s.schema_name}
-          open={openSchema === s.schema_name}
+          open={openSchema === s.schema_name || searchActive}
+          searchQuery={searchQuery}
           selectedSchema={selectedSchema}
           selectedTable={selectedTable}
           onToggle={() => setOpenSchema(openSchema === s.schema_name ? null : s.schema_name)}
@@ -71,6 +84,9 @@ export default function SqlExplorer({
           onDeselect={onDeselect}
         />
       ))}
+      {searchActive && visibleSchemas.length === 0 && (
+        <StateMessage variant="info" title="No matching schemas or tables" className="p-3" />
+      )}
     </div>
   );
 }
@@ -79,6 +95,7 @@ function SchemaNode({
   workspaceId,
   schema,
   open,
+  searchQuery,
   selectedSchema,
   selectedTable,
   onToggle,
@@ -88,6 +105,7 @@ function SchemaNode({
   workspaceId: string;
   schema: string;
   open: boolean;
+  searchQuery: string;
   selectedSchema?: string | null;
   selectedTable?: string | null;
   onToggle: () => void;
@@ -120,6 +138,7 @@ function SchemaNode({
         }
       }
       selectedKey={isSelected ? (selectedTable ?? null) : null}
+      searchQuery={searchQuery}
       onSelect={(key) => {
         if (isSelected && selectedTable === key) onDeselect?.();
         else onSelect(schema, key);

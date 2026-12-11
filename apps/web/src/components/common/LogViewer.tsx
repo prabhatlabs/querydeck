@@ -4,12 +4,8 @@ import { useLogsStore } from "../../store/logs";
 import { useAgentsStore } from "../../store/agents";
 import { useWorkspacesStore } from "../../store/workspaces";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
-import { PolicyBadge, StateMessage, StatusBadge } from "@querydeck/ui";
+import { PolicyBadge, StateMessage, StatusBadge, formatTimestamp } from "@querydeck/ui";
 import LogFilterBar from "./LogFilterBar";
-
-function formatLogTime(ts: string): string {
-  return new Date(ts).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
-}
 
 export default function LogViewer() {
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -86,7 +82,9 @@ export default function LogViewer() {
           <TableBody>
             {data?.rows.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatLogTime(r.ts)}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                  {formatTimestamp(r.ts)}
+                </TableCell>
                 <TableCell>
                   <StatusBadge status={r.status} />
                 </TableCell>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { AsyncStatus } from "@querydeck/types";
-import { SkeletonTree, StateMessage } from "@querydeck/ui";
+import { SkeletonTree, StateMessage, selectedItemClass } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 
 export interface ExplorerItem {
@@ -24,6 +24,11 @@ interface ExplorerSectionProps {
   selectedKey: string | null;
   onSelect: (key: string) => void;
   emptyLabel: string;
+  searchQuery?: string;
+}
+
+export function matchesExplorerQuery(label: string, searchQuery: string) {
+  return label.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase());
 }
 
 /** Collapsible explorer section shared by the SQL schema tree and the Mongo database tree. */
@@ -35,7 +40,15 @@ export function ExplorerSection({
   selectedKey,
   onSelect,
   emptyLabel,
+  searchQuery = "",
 }: ExplorerSectionProps) {
+  const hasSearch = searchQuery.trim().length > 0;
+  const sectionMatches = matchesExplorerQuery(label, searchQuery);
+  const visibleItems =
+    hasSearch && !sectionMatches
+      ? entry?.items.filter((item) => matchesExplorerQuery(item.label, searchQuery))
+      : entry?.items;
+
   return (
     <div>
       <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
@@ -46,22 +59,22 @@ export function ExplorerSection({
           {entry?.status === "error" && (
             <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />
           )}
-          {entry?.items.map((item) => (
+          {visibleItems?.map((item) => (
             <Button
               key={item.key}
               variant="ghost"
-              className={`w-full justify-start pl-2 ${
-                selectedKey === item.key
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+              className={`w-full justify-start pl-2 ${selectedItemClass(selectedKey === item.key)}`}
               onClick={() => onSelect(item.key)}
             >
               {item.icon} {item.label}
             </Button>
           ))}
-          {entry?.status === "success" && entry.items.length === 0 && (
-            <StateMessage variant="info" title={emptyLabel} className="px-2 py-1 text-xs" />
+          {entry?.status === "success" && visibleItems?.length === 0 && (
+            <StateMessage
+              variant="info"
+              title={entry.items.length === 0 ? emptyLabel : "No matches"}
+              className="px-2 py-1 text-xs"
+            />
           )}
           {(!entry || entry.status === "loading") && <SkeletonTree rows={3} nested />}
         </div>
