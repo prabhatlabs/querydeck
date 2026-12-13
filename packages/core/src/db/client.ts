@@ -35,6 +35,7 @@ export function openDb(): Db {
   ensureColumn("agent_workspaces", "approval_status", "approval_status TEXT NOT NULL DEFAULT 'approved'");
   ensureColumn("agent_workspaces", "created_at", "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
   ensureColumn("agent_policies", "updated_at", "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
+  ensureColumn("schema_layouts", "viewport_json", "viewport_json TEXT NOT NULL DEFAULT '{}'");
   for (const [column, ddl] of [
     ["target", "target TEXT"],
     ["filter_hash", "filter_hash TEXT"],

@@ -52,6 +52,9 @@ import type {
   SavedViewPublic,
   SavedViewDefinition,
   SavedViewParam,
+  SchemaLayout,
+  SchemaNodePositions,
+  SchemaViewport,
   SimulationInput,
   SimulationResult,
 } from "@querydeck/types";
@@ -208,6 +211,18 @@ export const api = {
     req<DescribeCollection>(`/api/mongo/describe?${qs({ workspace: w, db: dbName, collection })}`),
   mongoSchemaGraph: (w: string, dbName: string) =>
     req<import("@querydeck/types").MongoSchemaGraph>(`/api/mongo/schema-graph?${qs({ workspace: w, db: dbName })}`),
+  // schema canvas layout (remembered node positions)
+  schemaLayout: (w: string, engine: "postgres" | "mongodb", scope: string) =>
+    req<SchemaLayout | null>(`/api/schema-layout?${qs({ workspace: w, engine, scope })}`),
+  saveSchemaLayout: (b: {
+    workspace: string;
+    engine: "postgres" | "mongodb";
+    scope: string;
+    positions: SchemaNodePositions;
+    viewport?: SchemaViewport;
+  }) => req<SchemaLayout>("/api/schema-layout", { method: "PUT", body: JSON.stringify(b) }),
+  deleteSchemaLayout: (w: string, engine: "postgres" | "mongodb", scope: string) =>
+    req<{ deleted: boolean }>(`/api/schema-layout?${qs({ workspace: w, engine, scope })}`, { method: "DELETE" }),
   mongoFind: (b: FindInput & { workspace: string }, signal?: AbortSignal) =>
     req<FindResponse>("/api/mongo/find", { method: "POST", body: JSON.stringify(b), signal }),
   mongoCount: (b: { workspace: string; db: string; collection: string; filter?: Record<string, unknown> }) =>

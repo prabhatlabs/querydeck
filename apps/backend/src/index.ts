@@ -15,6 +15,7 @@ import { mongoRoute } from "./routes/mongo.js";
 import { agentsRoute } from "./routes/agents.js";
 import { approvalsRoute } from "./routes/approvals.js";
 import { viewsRoute } from "./routes/views.js";
+import { schemaLayoutRoute } from "./routes/schema-layout.js";
 import { policyRoute } from "./routes/policy.js";
 import { logRoute } from "./routes/log.js";
 import { mcpRoute } from "./routes/mcp.js";
@@ -82,6 +83,7 @@ app.route("/api", mongoRoute);
 app.route("/api", agentsRoute);
 app.route("/api", approvalsRoute);
 app.route("/api", viewsRoute);
+app.route("/api", schemaLayoutRoute);
 app.route("/api", policyRoute);
 app.route("/api", logRoute);
 app.route("/", mcpRoute); // /mcp + /mcp-health

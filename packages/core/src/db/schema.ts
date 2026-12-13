@@ -149,4 +149,13 @@ export const SCHEMA = `
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS schema_layouts (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    engine TEXT NOT NULL CHECK(engine IN ('postgres','mongodb')),
+    scope TEXT NOT NULL,
+    positions_json TEXT NOT NULL,
+    viewport_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (workspace_id, engine, scope)
+  );
 `;

@@ -255,6 +255,31 @@ export const SqlSchemaGraphQuerySchema = WorkspaceQuerySchema.extend({ schema: z
 export const MongoDbQuerySchema = WorkspaceQuerySchema.extend({ db: z.string().min(1) });
 export const MongoCollectionQuerySchema = MongoDbQuerySchema.extend({ collection: z.string().min(1) });
 export const MongoSchemaGraphQuerySchema = MongoDbQuerySchema;
+// Schema canvas layout — one stored layout per workspace + engine + scope
+// (Postgres schema name / Mongo database name).
+export const SchemaLayoutQuerySchema = WorkspaceQuerySchema.extend({
+  engine: EngineSchema,
+  scope: z.string().min(1).max(200),
+});
+export const SchemaViewportSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  zoom: z.number().finite().min(0.01).max(10),
+});
+export const SaveSchemaLayoutSchema = z.object({
+  workspace: z.string().min(1).max(200),
+  engine: EngineSchema,
+  scope: z.string().min(1).max(200),
+  positions: z
+    .record(
+      z.object({
+        x: z.number().finite(),
+        y: z.number().finite(),
+      }),
+    )
+    .refine((p) => Object.keys(p).length <= 2000, "too many nodes in one layout"),
+  viewport: SchemaViewportSchema.optional(),
+});
 export const SetBindingSchema = z.object({ workspaceIds: z.array(z.string()) });
 
 // --- Agent policies (validated server-side before storage; spec §9.2, default deny) ---

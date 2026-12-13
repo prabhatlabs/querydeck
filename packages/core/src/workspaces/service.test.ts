@@ -25,12 +25,16 @@ describe("deleteWorkspace", () => {
       db.prepare(
         `INSERT INTO saved_views (id, workspace_id, name, engine, definition_json) VALUES (?, ?, ?, 'postgres', '{}')`,
       ).run(`view-${id}`, id, `view-${id}`);
+      // schema_layouts is an FK to workspaces too (remembered canvas positions).
+      db.prepare(
+        `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json) VALUES (?, 'postgres', 'public', '{}')`,
+      ).run(id);
     }
 
     expect(deleteWorkspace(db, ws)).toBe(true);
 
     expect(db.prepare(`SELECT id FROM workspaces WHERE id = ?`).get(ws)).toBeUndefined();
-    for (const table of ["agent_workspaces", "agent_policies", "saved_views"]) {
+    for (const table of ["agent_workspaces", "agent_policies", "saved_views", "schema_layouts"]) {
       expect(referencingRows(db, table, ws)).toBe(0);
       expect(referencingRows(db, table, other)).toBe(1);
     }
