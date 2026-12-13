@@ -7,7 +7,7 @@ import { useDialogStore } from "../store/dialog";
 import { DialogProvider } from "../providers/dialog-provider";
 import { TopNavbar } from "./components/TopNavbar";
 
-export function AppWithSidebarLayout() {
+export function AppLayout() {
   const mustChange = useAuthStore((s) => s.mustChange);
   const open = useDialogStore((s) => s.open);
   const forcedDialogId = useRef<string | null>(null);

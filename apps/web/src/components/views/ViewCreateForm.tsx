@@ -4,15 +4,13 @@ import type { AgentPublic, SavedViewPublic, WorkspacePublic } from "@querydeck/t
 import { CreateSavedViewSchema } from "@querydeck/types/zod";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@querydeck/ui/components/ui/card";
-import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
-import JsonEditor from "../common/JsonEditor";
-import { Textarea } from "@querydeck/ui/components/ui/textarea";
 import { errorMessage } from "../../lib/valueUtils";
 import { useViewsStore } from "../../store/views";
 import { AgentCheckboxList } from "./AgentCheckboxList";
-import { defaultDefinition, defaultParams } from "./viewFormat";
+import { ViewFormFields, ViewFormIssues } from "./ViewFormFields";
+import { defaultDefinition, defaultParams, kindMatchesEngine, parseViewDraft } from "./viewFormat";
 
 export function ViewCreateForm({
   workspaces,
@@ -51,18 +49,9 @@ export function ViewCreateForm({
     const workspace = workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
 
-    let definition: unknown;
-    let params: unknown;
-    try {
-      definition = JSON.parse(definitionText);
-    } catch (err) {
-      setIssues([`Definition: ${errorMessage(err, "Invalid JSON")}`]);
-      return;
-    }
-    try {
-      params = paramsText.trim() ? JSON.parse(paramsText) : [];
-    } catch (err) {
-      setIssues([`Parameters: ${errorMessage(err, "Invalid JSON")}`]);
+    const draft = parseViewDraft(definitionText, paramsText);
+    if ("issues" in draft) {
+      setIssues(draft.issues);
       return;
     }
 
@@ -70,8 +59,8 @@ export function ViewCreateForm({
       workspaceId: workspace.id,
       name: name.trim(),
       description: description.trim() || undefined,
-      definition,
-      params,
+      definition: draft.definition,
+      params: draft.params,
       sharedAgentIds: shared,
     });
     if (!parsed.success) {
@@ -79,8 +68,7 @@ export function ViewCreateForm({
       return;
     }
     const kind = parsed.data.definition.kind;
-    const kindOk = workspace.engine === "postgres" ? kind === "sql-table" : kind.startsWith("mongo-");
-    if (!kindOk) {
+    if (!kindMatchesEngine(workspace.engine, kind)) {
       setIssues([`Kind "${kind}" does not match this ${workspace.engine} workspace.`]);
       return;
     }
@@ -126,55 +114,22 @@ export function ViewCreateForm({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="view-name">Name</Label>
-            <Input
-              id="view-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Support: user by id"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="view-description">Description</Label>
-            <Input
-              id="view-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Optional note for people reviewing this template"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="view-definition">Definition</Label>
-            <JsonEditor id="view-definition" value={definitionText} onChange={setDefinitionText} rows={12} />
-            <p className="text-xs text-muted-foreground">
-              Postgres uses sql-table. MongoDB uses mongo-find or mongo-aggregate. Reference a parameter as
-              &quot;:name&quot;.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="view-params">Parameters</Label>
-            <Textarea
-              id="view-params"
-              className="min-h-28 font-mono"
-              value={paramsText}
-              onChange={(event) => setParamsText(event.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              JSON array of name, type (string, number, boolean), and required.
-            </p>
-          </div>
+          <ViewFormFields
+            idPrefix="view"
+            name={name}
+            onNameChange={setName}
+            description={description}
+            onDescriptionChange={setDescription}
+            definitionText={definitionText}
+            onDefinitionTextChange={setDefinitionText}
+            paramsText={paramsText}
+            onParamsTextChange={setParamsText}
+          />
           <div className="space-y-1">
             <Label>Share with agents</Label>
             <AgentCheckboxList agents={agents} selected={shared} onChange={setShared} idPrefix="create-view-agent" />
           </div>
-          {issues && issues.length > 0 && (
-            <ul className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-              {issues.map((issue) => (
-                <li key={issue}>{issue}</li>
-              ))}
-            </ul>
-          )}
+          <ViewFormIssues issues={issues} />
           <div className="flex gap-2">
             <Button type="submit" disabled={submitting || !name.trim() || !workspaceId}>
               {submitting ? "Creating..." : "Create"}

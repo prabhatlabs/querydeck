@@ -104,7 +104,7 @@ export default function ViewsPanel({
               />
             )
           ) : selectedView ? (
-            <ViewDetail key={selectedView.id} view={selectedView} workspaceName={workspaceName} agents={agents} />
+            <ViewDetail key={selectedView.id} view={selectedView} workspaceName={workspaceName} />
           ) : (
             <StateMessage
               variant="empty"

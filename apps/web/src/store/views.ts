@@ -50,7 +50,11 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
 
   update: async (id, patch) => {
     const view = await api.updateView(id, patch);
-    set({ items: get().items.map((item) => (item.id === id ? view : item)) });
+    set({
+      items: get()
+        .items.map((item) => (item.id === id ? view : item))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    });
     return view;
   },
 

@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { PageHeader } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
+import { useState } from "react";
 import ViewsPanel from "../components/views/ViewsPanel";
 
 export default function ViewsPage() {

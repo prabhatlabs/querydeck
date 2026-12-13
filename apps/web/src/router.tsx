@@ -1,6 +1,6 @@
 import { createBrowserRouter } from "react-router-dom";
 import RequireAuth from "./providers/require-auth";
-import { AppWithSidebarLayout } from "./layouts/AppLayout";
+import { AppLayout } from "./layouts/AppLayout";
 import Login from "./pages/LoginPage";
 import Home from "./pages/HomePage";
 import SettingsPage from "./pages/SettingsPage";
@@ -23,7 +23,7 @@ const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       {
-        element: <AppWithSidebarLayout />,
+        element: <AppLayout />,
         children: [
           { index: true, element: <Home /> },
           { path: "agents", element: <AgentsPage /> },

@@ -67,7 +67,9 @@ export function AsideSplit({
 export function AsideMain({ children }: { children: ReactNode }) {
   return (
     <main className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">{children}</div>
+      {/* `relative` makes this scroll area the containing block for absolutely positioned
+          descendants (Radix hidden inputs, editor internals) so they cannot extend the page. */}
+      <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">{children}</div>
     </main>
   );
 }

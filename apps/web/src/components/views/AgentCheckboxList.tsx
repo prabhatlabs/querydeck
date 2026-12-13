@@ -8,11 +8,14 @@ export function AgentCheckboxList({
   selected,
   onChange,
   idPrefix,
+  columns = 1,
 }: {
   agents: AgentPublic[];
   selected: string[];
   onChange: (agentIds: string[]) => void;
   idPrefix: string;
+  /** 2 lays agents out in two columns (for dialogs, where the dialog scrolls); names truncate instead of overflowing horizontally. */
+  columns?: 1 | 2;
 }) {
   const ordered = [...agents].sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.name.localeCompare(b.name));
 
@@ -22,12 +25,16 @@ export function AgentCheckboxList({
       selected={selected}
       onChange={onChange}
       emptyLabel="No agents yet."
-      className="max-h-48 flex-col gap-2 overflow-auto"
+      className={
+        columns === 2 ? "grid grid-cols-2 gap-x-4 gap-y-2 overflow-x-hidden" : "max-h-48 flex-col gap-2 overflow-auto"
+      }
       items={ordered.map((agent) => ({
         id: agent.id,
         label: (
           <>
-            {agent.name}
+            <span className="min-w-0 truncate" title={agent.name}>
+              {agent.name}
+            </span>
             {agent.revoked && <Badge variant="destructive">revoked</Badge>}
           </>
         ),

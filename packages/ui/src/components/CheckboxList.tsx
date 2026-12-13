@@ -29,7 +29,9 @@ export function CheckboxList({
   return (
     <div className={cn("flex flex-wrap gap-x-4 gap-y-2", className)}>
       {items.map((item) => (
-        <div key={item.id} className="flex items-center gap-2 text-sm">
+        // `relative` keeps Radix's hidden checkbox input (position: absolute, rendered as a
+        // sibling) inside this row, so it can never escape the scroll area it lives in.
+        <div key={item.id} className="relative flex min-w-0 items-center gap-2 text-sm">
           <Checkbox
             id={`${idPrefix}-${item.id}`}
             checked={selected.includes(item.id)}
@@ -37,7 +39,7 @@ export function CheckboxList({
               onChange(checked === true ? [...selected, item.id] : selected.filter((id) => id !== item.id))
             }
           />
-          <Label htmlFor={`${idPrefix}-${item.id}`} className="flex items-center gap-2">
+          <Label htmlFor={`${idPrefix}-${item.id}`} className="flex min-w-0 items-center gap-2">
             {item.label}
           </Label>
         </div>
