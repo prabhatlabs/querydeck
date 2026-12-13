@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from "@querydeck/ui/components/ui/dialog";
 import { Label } from "@querydeck/ui/components/ui/label";
+import { Input } from "@querydeck/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import { Textarea } from "@querydeck/ui/components/ui/textarea";
 import { StateMessage } from "@querydeck/ui";
@@ -108,16 +109,11 @@ export function PolicySimulator({
             {kind !== "sql" && (
               <>
                 <Label htmlFor="sim-db">db</Label>
-                <input
-                  id="sim-db"
-                  className="h-8 w-28 rounded-md border bg-background px-2 text-sm"
-                  value={db}
-                  onChange={(e) => setDb(e.target.value)}
-                />
+                <Input id="sim-db" className="w-28" value={db} onChange={(e) => setDb(e.target.value)} />
                 <Label htmlFor="sim-col">collection</Label>
-                <input
+                <Input
                   id="sim-col"
-                  className="h-8 w-32 rounded-md border bg-background px-2 text-sm"
+                  className="w-32"
                   value={collection}
                   onChange={(e) => setCollection(e.target.value)}
                 />
@@ -143,7 +139,7 @@ export function PolicySimulator({
                 <span className="text-sm">{result.reason}</span>
               </div>
               {result.warnings.length > 0 && (
-                <ul className="rounded-md bg-muted p-2 text-xs">
+                <ul className="bg-muted p-2 text-xs">
                   {result.warnings.map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}

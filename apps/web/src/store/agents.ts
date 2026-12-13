@@ -19,6 +19,8 @@ type AgentsState = {
   fetch: () => Promise<void>;
   create: (name: string, workspaceIds: string[]) => Promise<CreateAgentResponse>;
   revoke: (id: string) => Promise<void>;
+  reactivate: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
   setBinding: (id: string, workspaceIds: string[]) => Promise<void>;
   loadPermissions: (id: string) => Promise<void>;
   setPolicy: (id: string, workspaceId: string, policy: AgentPolicy) => Promise<void>;
@@ -55,6 +57,22 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     await api.revokeAgent(id);
     // Keep revoked profiles in the list so their status remains visible (access is denied server-side).
     set({ items: get().items.map((a) => (a.id === id ? { ...a, revoked: true } : a)) });
+  },
+
+  reactivate: async (id) => {
+    await api.reactivateAgent(id);
+    set({ items: get().items.map((a) => (a.id === id ? { ...a, revoked: false } : a)) });
+  },
+
+  remove: async (id) => {
+    await api.deleteAgent(id);
+    const permissions = { ...get().permissions };
+    delete permissions[id];
+    set({
+      items: get().items.filter((a) => a.id !== id),
+      selected: get().selected === id ? null : get().selected,
+      permissions,
+    });
   },
 
   setBinding: async (id, workspaceIds) => {

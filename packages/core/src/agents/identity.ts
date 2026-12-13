@@ -140,6 +140,40 @@ export function revokeAgent(db: Db, id: string): boolean {
   return r.changes > 0;
 }
 
+/**
+ * Undo a revocation: the profile and its existing token work again.
+ * Only the revocation flag is cleared — bindings and policies are untouched.
+ */
+export function reactivateAgent(db: Db, id: string): boolean {
+  const r = db.prepare(`UPDATE agents SET revoked_at = NULL WHERE id = ? AND revoked_at IS NOT NULL`).run(id);
+  return r.changes > 0;
+}
+
+/**
+ * Remove an agent profile for good. The token stops working immediately.
+ * Rows with an FK to agents (agent_workspaces, agent_policies) are cleaned
+ * first — with foreign_keys=ON a bare DELETE would fail. Approval requests and
+ * elevation grants are functional rows for a profile that no longer exists, so
+ * they go too; the audit log (query_log) keeps its rows.
+ */
+export function deleteAgent(db: Db, id: string): boolean {
+  db.exec("BEGIN");
+  let changes = 0;
+  try {
+    db.prepare(`DELETE FROM policy_versions WHERE agent_id = ?`).run(id);
+    db.prepare(`DELETE FROM agent_policies WHERE agent_id = ?`).run(id);
+    db.prepare(`DELETE FROM agent_workspaces WHERE agent_id = ?`).run(id);
+    db.prepare(`DELETE FROM elevation_grants WHERE agent_id = ?`).run(id);
+    db.prepare(`DELETE FROM approval_requests WHERE agent_id = ?`).run(id);
+    changes = Number(db.prepare(`DELETE FROM agents WHERE id = ?`).run(id).changes);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return changes > 0;
+}
+
 export function resolveAgent(db: Db, token: string | null | undefined): AgentPublic | null {
   if (!token) return null;
   const a = db.prepare(`SELECT * FROM agents WHERE token_hash = ?`).get(hashToken(token)) as AgentRow | undefined;

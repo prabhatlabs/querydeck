@@ -243,6 +243,11 @@ export const api = {
     req<CreateAgentResponse>("/api/agents", { method: "POST", body: JSON.stringify(b) }),
   revokeAgent: (id: string) =>
     req<{ revoked: boolean }>(`/api/agents/${encodeURIComponent(id)}/revoke`, { method: "POST" }),
+  reactivateAgent: (id: string) =>
+    req<{ revoked: boolean; reactivated: boolean }>(`/api/agents/${encodeURIComponent(id)}/reactivate`, {
+      method: "POST",
+    }),
+  deleteAgent: (id: string) => req<{ deleted: boolean }>(`/api/agents/${encodeURIComponent(id)}`, { method: "DELETE" }),
   setAgentBinding: (id: string, workspaceIds: string[]) =>
     req<AgentPublic>(`/api/agents/${encodeURIComponent(id)}/binding`, {
       method: "PUT",

@@ -10,6 +10,8 @@ import {
   listAgents,
   getAgentPublic,
   revokeAgent,
+  reactivateAgent,
+  deleteAgent,
   requireWorkspace,
   setWorkspaceBinding,
   setPolicy,
@@ -54,6 +56,38 @@ export async function revokeAgentHandler(c: Context) {
     summary: "revoked (immediate)",
   });
   return c.json({ revoked: true });
+}
+
+export async function reactivateAgentHandler(c: Context) {
+  const id = c.req.param("id")!;
+  const ok = reactivateAgent(db, id);
+  if (!ok) throw new QueryDeckError("agent not found or not revoked", "NOT_FOUND_OR_ACTIVE", 404);
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: null,
+    operation: `reactivate_agent:${id}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: "revocation cleared",
+  });
+  return c.json({ revoked: false, reactivated: true });
+}
+
+export async function deleteAgentHandler(c: Context) {
+  const id = c.req.param("id")!;
+  const ok = deleteAgent(db, id);
+  if (!ok) throw new QueryDeckError("agent not found", "AGENT_NOT_FOUND", 404);
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: null,
+    operation: `delete_agent:${id}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: "profile deleted",
+  });
+  return c.json({ deleted: true });
 }
 
 export async function setBindingHandler(c: Context) {

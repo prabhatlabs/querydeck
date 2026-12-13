@@ -3,9 +3,11 @@ import { QueryDeckError } from "../errors.js";
 import { memoryDb, seedWorkspace } from "../testing/db.js";
 import {
   createAgent,
+  deleteAgent,
   getAgentPublic,
   getAgentWorkspaces,
   hashToken,
+  reactivateAgent,
   resolveAgent,
   revokeAgent,
   setWorkspaceBinding,
@@ -67,5 +69,32 @@ describe("agent identity", () => {
     setWorkspaceBinding(db, agent.id, ["ws-2"]);
     expect(getAgentPublic(db, agent.id)?.workspaceIds).toEqual(["ws-2"]);
     expect(db.prepare(`SELECT COUNT(*) AS c FROM agent_policies WHERE agent_id = ?`).get(agent.id)).toEqual({ c: 2 });
+  });
+
+  test("reactivation clears the revocation and the token works again", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    const { agent, token } = createAgent(db, "reactivate-me", ["ws-1"]);
+    revokeAgent(db, agent.id);
+    expect(resolveAgent(db, token)).toBeNull();
+
+    expect(reactivateAgent(db, agent.id)).toBe(true);
+    expect(getAgentPublic(db, agent.id)?.revoked).toBe(false);
+    expect(resolveAgent(db, token)?.id).toBe(agent.id);
+    // Already active — nothing to undo.
+    expect(reactivateAgent(db, agent.id)).toBe(false);
+  });
+
+  test("deletion removes the profile, its bindings and its policies", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    const { agent, token } = createAgent(db, "delete-me", ["ws-1"]);
+
+    expect(deleteAgent(db, agent.id)).toBe(true);
+    expect(getAgentPublic(db, agent.id)).toBeNull();
+    expect(resolveAgent(db, token)).toBeNull();
+    expect(db.prepare(`SELECT COUNT(*) AS c FROM agent_workspaces WHERE agent_id = ?`).get(agent.id)).toEqual({ c: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS c FROM agent_policies WHERE agent_id = ?`).get(agent.id)).toEqual({ c: 0 });
+    expect(deleteAgent(db, agent.id)).toBe(false);
   });
 });
