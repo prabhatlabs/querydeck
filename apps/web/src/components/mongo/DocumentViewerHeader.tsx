@@ -1,5 +1,5 @@
 import type { MongoWriteOp, ViewMode } from "@querydeck/types";
-import { ExportMenu, ViewModeToggle } from "@querydeck/ui";
+import { ExportMenu, SelectionBadge, ViewModeToggle } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { WriteMenu } from "../common/WriteMenu";
@@ -10,6 +10,7 @@ interface DocumentViewerHeaderProps {
   dbName: string;
   collection: string;
   total: number;
+  selectedCount: number;
   indexCount: number;
   mode: ViewMode;
   onModeChange: (mode: ViewMode) => void;
@@ -22,6 +23,7 @@ export default function DocumentViewerHeader({
   dbName,
   collection,
   total,
+  selectedCount,
   indexCount,
   mode,
   onModeChange,
@@ -39,6 +41,7 @@ export default function DocumentViewerHeader({
         {dbName}.{collection}
       </h2>
       <Badge variant="secondary">{total} docs</Badge>
+      <SelectionBadge count={selectedCount} noun="docs" />
       {indexCount > 0 && <Badge variant="outline">{indexCount} indexes</Badge>}
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <WriteMenu

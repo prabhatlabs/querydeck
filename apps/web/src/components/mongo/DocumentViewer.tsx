@@ -252,6 +252,7 @@ export default function DocumentViewer({
           dbName={dbName}
           collection={collection}
           total={total}
+          selectedCount={selected.size}
           indexCount={described?.indexes.length ?? 0}
           mode={mode}
           onModeChange={setMode}

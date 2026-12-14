@@ -369,6 +369,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
           schema={schema}
           table={table}
           rowCount={page?.total ?? 0}
+          selectedCount={selected.size}
           view={view}
           openWrite={openWrite}
           openAddColumn={openAddColumn}

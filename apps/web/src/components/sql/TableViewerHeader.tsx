@@ -1,4 +1,4 @@
-import { ExportMenu } from "@querydeck/ui";
+import { ExportMenu, SelectionBadge } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
@@ -11,6 +11,7 @@ interface TableViewerHeaderProps {
   schema: string;
   table: string;
   rowCount: number;
+  selectedCount: number;
   view: TableViewerView;
   openWrite: (op: "insert" | "update" | "delete") => void;
   openAddColumn: () => void;
@@ -22,6 +23,7 @@ export default function TableViewerHeader({
   schema,
   table,
   rowCount,
+  selectedCount,
   view,
   openWrite,
   openAddColumn,
@@ -38,6 +40,7 @@ export default function TableViewerHeader({
         {schema}.{table}
       </h2>
       <Badge variant="secondary">{rowCount} rows</Badge>
+      <SelectionBadge count={selectedCount} noun="rows" />
       <div className="ml-auto flex gap-2">
         {view === "data" && (
           <WriteMenu

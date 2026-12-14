@@ -88,6 +88,9 @@ export default function TableDataBody({
     useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })),
   );
 
+  // Every row of the current page is selected — the header column toggles it.
+  const allSelected = rows.length > 0 && selected.size === rows.length;
+
   if (data.status === "loading" && (mode !== "grid" || cols.length === 0)) {
     return (
       <div className="mt-2 min-h-0 min-w-0 flex-1 overflow-auto">
@@ -129,8 +132,9 @@ export default function TableDataBody({
                 <TableRow>
                   <TableHead className="min-w-7.5">
                     <Checkbox
-                      checked={rows.length > 0 && selected.size === rows.length}
+                      checked={allSelected}
                       onCheckedChange={(c) => toggleAll(c === true)}
+                      aria-label={allSelected ? "Deselect all rows" : "Select all rows"}
                     />
                   </TableHead>
                   {cols.map((c) => (

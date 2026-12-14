@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AsyncStatus, ViewMode } from "@querydeck/types";
 import { useShallow } from "zustand/react/shallow";
-import { DataDetailSplit, StateMessage } from "@querydeck/ui";
+import { DataDetailSplit, SelectAllToggle, StateMessage } from "@querydeck/ui";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import {
@@ -77,12 +77,7 @@ export default function DocumentDataBody({
         />
       )}
       <div className="mt-2 flex shrink-0 items-center gap-2">
-        <Checkbox
-          checked={allSelected}
-          onCheckedChange={(c) => onToggleAll(c === true)}
-          aria-label="Select all documents"
-        />
-        <span className="text-xs text-muted-foreground">Select all</span>
+        <SelectAllToggle allSelected={allSelected} onToggle={onToggleAll} />
       </div>
       <DataDetailSplit
         open={detailIndex !== null}
