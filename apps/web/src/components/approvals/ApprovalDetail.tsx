@@ -114,7 +114,7 @@ export function ApprovalDetail({
         )}
       </CardContent>
       <CardFooter className="justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => void decide(false)}>
+        <Button variant="destructive" disabled={busy} onClick={() => void decide(false)}>
           Deny
         </Button>
         <Button disabled={busy} onClick={() => void decide(true)}>

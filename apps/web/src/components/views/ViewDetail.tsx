@@ -227,7 +227,7 @@ export function ViewDetail({
               <Button variant="outline" size="sm" onClick={() => shareView(view.id)}>
                 Agent access
               </Button>
-              <Button variant="outline" size="sm" onClick={remove}>
+              <Button variant="destructive" size="sm" onClick={remove}>
                 Delete
               </Button>
             </div>

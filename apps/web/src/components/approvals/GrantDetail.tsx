@@ -51,7 +51,7 @@ export function GrantDetail({
         <CardTitle>{agentName}</CardTitle>
         <CardDescription>{workspaceName}</CardDescription>
         <CardAction>
-          <Button variant="outline" size="sm" onClick={revoke}>
+          <Button variant="destructive" size="sm" onClick={revoke}>
             Revoke
           </Button>
         </CardAction>

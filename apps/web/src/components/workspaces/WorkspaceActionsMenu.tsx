@@ -45,7 +45,7 @@ export function WorkspaceActionsMenu({
         {onRoleScript && <DropdownMenuItem onClick={onRoleScript}>DB role script</DropdownMenuItem>}
         <DropdownMenuItem onClick={onTest}>Test connection</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive" onClick={onDelete}>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -26,7 +26,7 @@ function RevokeButton({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   return (
     <Button
-      variant="outline"
+      variant="destructive"
       size="sm"
       disabled={pending}
       onClick={async () => {

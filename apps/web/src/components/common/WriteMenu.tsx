@@ -26,7 +26,7 @@ export function WriteMenu({ items }: { items: WriteMenuItem[] }) {
         {items.map((item) => (
           <DropdownMenuItem
             key={item.label}
-            className={item.destructive ? "text-destructive" : undefined}
+            variant={item.destructive ? "destructive" : "default"}
             onClick={item.onClick}
           >
             {item.label}
