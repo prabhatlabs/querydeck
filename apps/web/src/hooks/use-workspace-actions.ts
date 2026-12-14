@@ -3,12 +3,12 @@
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useWorkspacesStore } from "../store/workspaces";
-import { useDialogStore } from "../store/dialog";
+import { useConfirmDelete } from "./use-confirm-delete";
 
 export function useWorkspaceActions() {
   const test = useWorkspacesStore((s) => s.test);
   const remove = useWorkspacesStore((s) => s.remove);
-  const open = useDialogStore((s) => s.open);
+  const confirmDelete = useConfirmDelete();
 
   const testWorkspace = useCallback(
     async (id: string) => {
@@ -29,17 +29,16 @@ export function useWorkspaceActions() {
 
   const deleteWorkspace = useCallback(
     (id: string, name: string, onDeleted?: () => void) => {
-      open("confirm", {
+      confirmDelete({
         title: `Delete workspace "${name}"?`,
         description: "This removes the saved connection. The underlying database is untouched.",
-        destructive: true,
         onConfirm: async () => {
           await remove(id);
           onDeleted?.();
         },
       });
     },
-    [remove, open],
+    [remove, confirmDelete],
   );
 
   return { testWorkspace, deleteWorkspace };

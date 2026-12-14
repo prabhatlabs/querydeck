@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
-import { Braces, Copy, PanelRight, PenLine, RefreshCw, Trash } from "lucide-react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { api, exportMongoUrl } from "../../lib/api";
-import { copyToClipboard } from "../../lib/clipboard";
 import { deepEqual, getAtPath } from "../../lib/valueUtils";
+import { mongoDocMenuItems } from "../../menus/rowMenu";
 import { useHoverExpand } from "@querydeck/ui";
-import type { ContextMenuEntry } from "@querydeck/ui";
 import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import type { MongoWriteOp } from "@querydeck/types";
 import DocumentDataBody from "./DocumentDataBody";
@@ -244,28 +242,18 @@ export default function DocumentViewer({
 
   function docMenu(ctx: { doc: Record<string, unknown>; index: number }) {
     const { doc, index } = ctx;
-    const items: ContextMenuEntry[] = [
-      { label: "View details", icon: PanelRight, onSelect: () => setDetailIndex(index) },
-      {
-        label: "Copy JSON",
-        icon: Braces,
-        onSelect: () => void copyToClipboard(JSON.stringify(doc, null, 2), "Document copied as JSON"),
-      },
-      {
-        label: "Update document…",
-        icon: PenLine,
-        separatorBefore: true,
-        onSelect: () => openDocWrite("update", doc),
-      },
-      {
-        label: "Delete document…",
-        icon: Trash,
-        variant: "destructive",
-        onSelect: () => openDocWrite("delete", doc),
-      },
-      { label: "Refresh", icon: RefreshCw, separatorBefore: true, onSelect: () => refresh() },
-    ];
-    return { label: `${dbName}.${collection}`, items };
+    return {
+      label: `${dbName}.${collection}`,
+      items: mongoDocMenuItems(
+        { row: doc, index, column: null },
+        {
+          onViewDetails: () => setDetailIndex(index),
+          onUpdateDoc: () => openDocWrite("update", doc),
+          onDeleteDoc: () => openDocWrite("delete", doc),
+          onRefresh: () => refresh(),
+        },
+      ),
+    };
   }
 
   function updateFilter(index: number, patch: Partial<MongoFilterRow>) {

@@ -1,18 +1,11 @@
-import { Fragment, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { LucideIcon } from "lucide-react";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuTrigger,
-} from "./ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuLabel, ContextMenuTrigger } from "./ui/context-menu";
+import { ContextMenuEntries } from "./MenuEntries";
 
-/** One entry of a right-click menu. */
+/** One entry of a canonical menu. */
 export type ContextMenuEntry = {
-  /** Stable React key; falls back to the label. */
+  /** Stable entry id — also used as the React key. */
   key?: string;
   label: string;
   icon?: LucideIcon;
@@ -46,16 +39,7 @@ export function ItemContextMenu({ label, items, children }: ItemContextMenuProps
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
         {label ? <ContextMenuLabel>{label}</ContextMenuLabel> : null}
-        {items.map((item) => (
-          <Fragment key={item.key ?? item.label}>
-            {item.separatorBefore ? <ContextMenuSeparator /> : null}
-            <ContextMenuItem variant={item.variant} disabled={item.disabled} onSelect={item.onSelect}>
-              {item.icon ? <item.icon /> : null}
-              {item.label}
-              {item.shortcut ? <ContextMenuShortcut>{item.shortcut}</ContextMenuShortcut> : null}
-            </ContextMenuItem>
-          </Fragment>
-        ))}
+        <ContextMenuEntries items={items} />
       </ContextMenuContent>
     </ContextMenu>
   );

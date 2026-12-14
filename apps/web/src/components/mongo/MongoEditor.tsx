@@ -1,12 +1,12 @@
 import { useRef, useState, useEffect } from "react";
-import { ArrowUpDown, Braces, ChevronDown, ChevronUp, Copy, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { clipboardValue, copyToClipboard } from "../../lib/clipboard";
-import { cellText, SkeletonRows, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import { mongoDocMenuItems } from "../../menus/rowMenu";
+import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
@@ -161,33 +161,13 @@ export default function MongoEditor({
   });
 
   // Result rows are read-only: the menu only copies, sorts, or re-runs.
-  const resultMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => {
-    const { row, column } = ctx;
-    const items: ContextMenuEntry[] = [];
-    if (column) {
-      items.push(
-        {
-          label: `Copy "${column}"`,
-          icon: Copy,
-          onSelect: () => void copyToClipboard(clipboardValue(row[column]), "Cell copied"),
-        },
-        {
-          label: `Sort by "${column}"`,
-          icon: ArrowUpDown,
-          onSelect: () => toggleSort(column),
-        },
-      );
-    }
-    items.push(
-      {
-        label: "Copy document as JSON",
-        icon: Braces,
-        onSelect: () => void copyToClipboard(JSON.stringify(row, null, 2), "Document copied as JSON"),
-      },
-      { label: "Run again", icon: RefreshCw, separatorBefore: true, onSelect: () => run() },
-    );
-    return { label: "Query result", items };
-  };
+  const resultMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => ({
+    label: "Query result",
+    items: mongoDocMenuItems(ctx, {
+      onSortBy: (column) => toggleSort(column),
+      onRunAgain: () => run(),
+    }),
+  });
 
   return (
     <div>

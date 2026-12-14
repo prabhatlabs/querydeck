@@ -1,54 +1,21 @@
-import { ItemContextMenu, Page, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import { ItemContextMenu, Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import type { WorkspacePublic } from "@querydeck/types";
-import { Copy, Database, FolderOpen, PenLine, PlugZap, Plus, Trash } from "lucide-react";
+import { Database, Plus } from "lucide-react";
 import { useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../components/EngineBadge";
-import { QueryDeckLogo } from "../components/common/QueryDeckLogo";
 import { WorkspaceActionsMenu } from "../components/workspaces/WorkspaceActionsMenu";
-import { useWorkspaceActions } from "../hooks/use-workspace-actions";
-import { copyToClipboard } from "../lib/clipboard";
+import { useWorkspaceMenuItems } from "../menus/workspaceMenu";
 import { useDialogStore } from "../store/dialog";
 import { useWorkspacesStore } from "../store/workspaces";
 
-function WorkspaceRow({
-  workspace,
-  onEdit,
-  onTest,
-  onDelete,
-}: {
-  workspace: WorkspacePublic;
-  onEdit: () => void;
-  onTest: () => void;
-  onDelete: () => void;
-}) {
-  const navigate = useNavigate();
-  const menuItems: ContextMenuEntry[] = [
-    {
-      label: "Open",
-      icon: FolderOpen,
-      onSelect: () => navigate(`/workspaces/${workspace.id}`),
-    },
-    { label: "Edit…", icon: PenLine, onSelect: onEdit },
-    { label: "Test connection", icon: PlugZap, onSelect: onTest },
-    {
-      label: "Copy ID",
-      icon: Copy,
-      onSelect: () => void copyToClipboard(workspace.id, "Workspace ID copied"),
-    },
-    {
-      label: "Delete",
-      icon: Trash,
-      variant: "destructive",
-      separatorBefore: true,
-      onSelect: onDelete,
-    },
-  ];
+function WorkspaceRow({ workspace }: { workspace: WorkspacePublic }) {
+  const items = useWorkspaceMenuItems(workspace);
 
   return (
-    <ItemContextMenu label={workspace.name} items={menuItems}>
+    <ItemContextMenu label={workspace.name} items={items}>
       <div className="group flex items-center hover:bg-accent focus-within:bg-accent">
         <Link
           to={`/workspaces/${workspace.id}`}
@@ -59,9 +26,7 @@ function WorkspaceRow({
           <EngineBadge engine={workspace.engine} className="ml-auto" />
         </Link>
         <WorkspaceActionsMenu
-          onEdit={onEdit}
-          onTest={onTest}
-          onDelete={onDelete}
+          workspace={workspace}
           triggerSize="icon-sm"
           triggerClassName="mr-1 shrink-0 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
         />
@@ -75,7 +40,6 @@ export default function HomePage() {
     useShallow((s) => ({ workspaces: s.items, status: s.status, fetch: s.fetch })),
   );
   const open = useDialogStore((s) => s.open);
-  const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
 
   useEffect(() => {
     if (status === "idle") fetch();
@@ -127,15 +91,7 @@ export default function HomePage() {
                 className="mt-2 px-2 text-left"
               />
             ) : (
-              workspaces.map((workspace) => (
-                <WorkspaceRow
-                  key={workspace.id}
-                  workspace={workspace}
-                  onEdit={() => open("editWorkspace", { workspaceId: workspace.id })}
-                  onTest={() => testWorkspace(workspace.id)}
-                  onDelete={() => deleteWorkspace(workspace.id, workspace.name)}
-                />
-              ))
+              workspaces.map((workspace) => <WorkspaceRow key={workspace.id} workspace={workspace} />)
             )}
           </div>
         </section>

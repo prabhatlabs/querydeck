@@ -1,33 +1,34 @@
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@querydeck/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@querydeck/ui/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@querydeck/ui/components/ui/dropdown-menu";
+import { DropdownMenuEntries } from "@querydeck/ui";
+import type { WorkspacePublic } from "@querydeck/types";
+import { useWorkspaceMenuItems, WORKSPACE_MENU, type WorkspaceMenuOptions } from "../../menus/workspaceMenu";
 
 interface WorkspaceActionsMenuProps {
-  onEdit: () => void;
-  onTest: () => void;
-  onDelete: () => void;
-  onRoleScript?: () => void;
+  workspace: WorkspacePublic;
   triggerVariant?: "ghost" | "outline";
   triggerSize?: "icon" | "icon-sm";
   triggerClassName?: string;
+  options?: WorkspaceMenuOptions;
 }
 
-/** Shared Edit / role-script / test / delete menu for workspace cards and the workspace page. */
+/**
+ * Shared workspace action menu for the workspace cards and the workspace page.
+ *
+ * Renders the canonical workspace menu, so the dropdown and the right-click
+ * menu on the same workspace always offer the same actions.
+ */
 export function WorkspaceActionsMenu({
-  onEdit,
-  onTest,
-  onDelete,
-  onRoleScript,
+  workspace,
   triggerVariant = "ghost",
   triggerSize = "icon",
   triggerClassName,
+  options,
 }: WorkspaceActionsMenuProps) {
+  // The row itself is the link to the workspace, so "Open" is redundant here.
+  const items = useWorkspaceMenuItems(workspace, { exclude: [WORKSPACE_MENU.open], ...options });
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -41,13 +42,7 @@ export function WorkspaceActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
-        {onRoleScript && <DropdownMenuItem onClick={onRoleScript}>DB role script</DropdownMenuItem>}
-        <DropdownMenuItem onClick={onTest}>Test connection</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          Delete
-        </DropdownMenuItem>
+        <DropdownMenuEntries items={items} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

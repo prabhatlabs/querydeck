@@ -9,8 +9,6 @@ import { EngineBadge } from "../components/EngineBadge";
 import MongoExplorer from "../components/mongo/MongoExplorer";
 import SqlExplorer from "../components/sql/SqlExplorer";
 import { WorkspaceActionsMenu } from "../components/workspaces/WorkspaceActionsMenu";
-import { useWorkspaceActions } from "../hooks/use-workspace-actions";
-import { useDialogStore } from "../store/dialog";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useWorkspaceLayoutStore, ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, asideSnapSizes } from "../store/workspaceLayout";
 import { useWorkspacesStore } from "../store/workspaces";
@@ -19,12 +17,10 @@ export default function WorkspacePage() {
   const { id } = useParams<{ id: string }>();
   const currLocation = useLocation();
   const nav = useNavigate();
-  const open = useDialogStore((s) => s.open);
   const { workspaces, status, error, fetch } = useWorkspacesStore(
     useShallow((s) => ({ workspaces: s.items, status: s.status, error: s.error, fetch: s.fetch })),
   );
   const mongoSel = useMongoBrowserStore(useShallow((s) => ({ db: s.currentDb, collection: s.currentCollection })));
-  const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
   const { asideWidth, setAsideWidth } = useWorkspaceLayoutStore(
     useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
   );
@@ -135,12 +131,10 @@ export default function WorkspacePage() {
                 {isPg ? "SQL Editor" : "JSON Editor"}
               </Button>
               <WorkspaceActionsMenu
+                workspace={ws}
                 triggerVariant="outline"
                 triggerSize="icon-sm"
-                onEdit={() => open("editWorkspace", { workspaceId: ws.id })}
-                onRoleScript={() => open("roleScript", { workspaceId: ws.id })}
-                onTest={() => testWorkspace(ws.id)}
-                onDelete={() => deleteWorkspace(ws.id, ws.name, () => nav("/", { replace: true }))}
+                options={{ onDeleted: () => nav("/", { replace: true }) }}
               />
             </div>
             <Input

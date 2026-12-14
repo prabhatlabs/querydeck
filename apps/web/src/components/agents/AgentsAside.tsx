@@ -1,36 +1,52 @@
 import type { AgentPublic } from "@querydeck/types";
-import { AsideFrame, ItemContextMenu, SelectRow, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import { AsideFrame, ItemContextMenu, SelectRow, StateMessage } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
+import { useAgentMenuItems } from "../../menus/agentMenu";
+
+/** One agent profile row, with its right-click menu. */
+function AgentRow({
+  agent,
+  selected,
+  onSelect,
+}: {
+  agent: AgentPublic;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const items = useAgentMenuItems(agent, { onView: () => onSelect(agent.id) });
+
+  return (
+    <ItemContextMenu label={agent.name} items={items}>
+      <SelectRow
+        selected={selected}
+        onClick={() => onSelect(agent.id)}
+        title={agent.name}
+        trailing={
+          <Badge variant={agent.revoked ? "destructive" : "secondary"} className="shrink-0">
+            {agent.revoked ? "revoked" : "active"}
+          </Badge>
+        }
+      />
+    </ItemContextMenu>
+  );
+}
 
 /** Selector list for agent profiles — name and status only. */
 export function AgentsAside({
   agents,
   selected,
   onSelect,
-  menuItemsFor,
 }: {
   agents: AgentPublic[];
   selected: string | null;
   onSelect: (id: string) => void;
-  menuItemsFor: (agent: AgentPublic) => ContextMenuEntry[];
 }) {
   return (
     <AsideFrame title="Profiles" description="Select an agent to view permissions.">
       <div className="space-y-1">
         {agents.length === 0 && <StateMessage variant="empty" title="No agents yet." />}
         {agents.map((agent) => (
-          <ItemContextMenu key={agent.id} label={agent.name} items={menuItemsFor(agent)}>
-            <SelectRow
-              selected={selected === agent.id}
-              onClick={() => onSelect(agent.id)}
-              title={agent.name}
-              trailing={
-                <Badge variant={agent.revoked ? "destructive" : "secondary"} className="shrink-0">
-                  {agent.revoked ? "revoked" : "active"}
-                </Badge>
-              }
-            />
-          </ItemContextMenu>
+          <AgentRow key={agent.id} agent={agent} selected={selected === agent.id} onSelect={onSelect} />
         ))}
       </div>
     </AsideFrame>

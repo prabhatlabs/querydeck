@@ -1,11 +1,7 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AsideMain, AsideSplit, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import { AsideMain, AsideSplit, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Braces, Copy, FolderOpen, PenLine, Trash, Users } from "lucide-react";
-import type { SavedViewPublic } from "@querydeck/types";
-import { useViewActions } from "../../hooks/use-view-actions";
-import { copyToClipboard } from "../../lib/clipboard";
 import { useAgentsStore } from "../../store/agents";
 import { useViewsStore } from "../../store/views";
 import { ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, useViewsLayoutStore, viewsAsideSnapSizes } from "../../store/viewsLayout";
@@ -13,45 +9,6 @@ import { useWorkspacesStore } from "../../store/workspaces";
 import { ViewCreateForm } from "./ViewCreateForm";
 import { ViewDetail } from "./ViewDetail";
 import { ViewsAside } from "./ViewsAside";
-
-type ViewMenuActions = {
-  onSelect: (id: string | null) => void;
-  onEditingChange: (id: string, editing: boolean) => void;
-  deleteView: (id: string, name: string) => void;
-  shareView: (id: string) => void;
-};
-
-/** Right-click menu for one saved view row. */
-function viewMenuItems(view: SavedViewPublic, actions: ViewMenuActions): ContextMenuEntry[] {
-  return [
-    { label: "Open", icon: FolderOpen, onSelect: () => actions.onSelect(view.id) },
-    { label: "Edit", icon: PenLine, onSelect: () => actions.onEditingChange(view.id, true) },
-    { label: "Agent access", icon: Users, onSelect: () => actions.shareView(view.id) },
-    {
-      label: "Copy ID",
-      icon: Copy,
-      separatorBefore: true,
-      onSelect: () => void copyToClipboard(view.id, "View ID copied"),
-    },
-    {
-      label: "Copy name",
-      icon: Copy,
-      onSelect: () => void copyToClipboard(view.name, "View name copied"),
-    },
-    {
-      label: "Copy definition JSON",
-      icon: Braces,
-      onSelect: () => void copyToClipboard(JSON.stringify(view.definition, null, 2), "View definition copied"),
-    },
-    {
-      label: "Delete",
-      icon: Trash,
-      variant: "destructive",
-      separatorBefore: true,
-      onSelect: () => actions.deleteView(view.id, view.name),
-    },
-  ];
-}
 
 export default function ViewsPanel({
   viewId,
@@ -83,7 +40,6 @@ export default function ViewsPanel({
   const { asideWidth, setAsideWidth } = useViewsLayoutStore(
     useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
   );
-  const { deleteView, shareView } = useViewActions();
 
   useEffect(() => {
     if (status === "idle") fetch();
@@ -119,15 +75,6 @@ export default function ViewsPanel({
     ? (workspaces.find((workspace) => workspace.id === selectedView.workspaceId)?.name ?? "Unknown workspace")
     : "";
 
-  const menuActions: ViewMenuActions = {
-    onSelect,
-    onEditingChange,
-    // Deleting the view that is open leaves the page; deleting another one
-    // must not kick the user out of what they were reading.
-    deleteView: (id, name) => deleteView(id, name, () => (id === viewId ? onSelect(null) : undefined)),
-    shareView,
-  };
-
   return (
     <AsideSplit
       id="views"
@@ -137,7 +84,12 @@ export default function ViewsPanel({
           workspaces={workspaces}
           selected={creating ? null : viewId}
           onSelect={(id) => onSelect(id)}
-          menuItemsFor={(view) => viewMenuItems(view, menuActions)}
+          onEdit={(id) => onEditingChange(id, true)}
+          // Deleting the view that is open leaves the page; deleting another
+          // one must not kick the user out of what they were reading.
+          onDeleted={(id) => {
+            if (id === viewId) onSelect(null);
+          }}
         />
       }
       asideSize={asideWidth}

@@ -1,13 +1,13 @@
 import { useRef, useState, useEffect } from "react";
-import { ArrowUpDown, Braces, Copy, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { clipboardValue, copyToClipboard } from "../../lib/clipboard";
 import { sortRows } from "../../lib/valueUtils";
-import { cellText, SkeletonRows, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import { sqlRowMenuItems } from "../../menus/rowMenu";
+import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
@@ -75,30 +75,12 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   };
 
   // Result rows are read-only: the menu only copies or re-sorts.
-  const rowMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => {
-    const { row, column } = ctx;
-    const items: ContextMenuEntry[] = [];
-    if (column) {
-      items.push(
-        {
-          label: `Copy "${column}"`,
-          icon: Copy,
-          onSelect: () => void copyToClipboard(clipboardValue(row[column]), "Cell copied"),
-        },
-        {
-          label: `Sort by "${column}"`,
-          icon: ArrowUpDown,
-          onSelect: () => toggleSort(column),
-        },
-      );
-    }
-    items.push({
-      label: "Copy row as JSON",
-      icon: Braces,
-      onSelect: () => void copyToClipboard(JSON.stringify(row, null, 2), "Row copied as JSON"),
-    });
-    return { label: "Query result", items };
-  };
+  const rowMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => ({
+    label: "Query result",
+    items: sqlRowMenuItems(ctx, {
+      onSortBy: (column) => toggleSort(column),
+    }),
+  });
 
   useEffect(() => {
     if (expandedIndex === null || expandedIndex < 0) return;

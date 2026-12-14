@@ -3,14 +3,14 @@
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useAgentsStore } from "../store/agents";
-import { useDialogStore } from "../store/dialog";
 import { errorMessage } from "../lib/valueUtils";
+import { useConfirmDelete } from "./use-confirm-delete";
 
 export function useAgentActions() {
   const revoke = useAgentsStore((s) => s.revoke);
   const reactivate = useAgentsStore((s) => s.reactivate);
   const remove = useAgentsStore((s) => s.remove);
-  const open = useDialogStore((s) => s.open);
+  const confirmDelete = useConfirmDelete();
 
   const revokeAgent = useCallback(
     async (id: string) => {
@@ -40,18 +40,16 @@ export function useAgentActions() {
   // shared confirm dialog.
   const deleteAgent = useCallback(
     (id: string, name: string) => {
-      open("confirm", {
+      confirmDelete({
         title: `Delete agent "${name}"?`,
         description: "The profile is removed for good — its token stops working and its policies are lost.",
-        confirmLabel: "Delete",
-        destructive: true,
         onConfirm: async () => {
           await remove(id);
           toast.success("Agent deleted");
         },
       });
     },
-    [remove, open],
+    [remove, confirmDelete],
   );
 
   return { revokeAgent, reactivateAgent, deleteAgent };
