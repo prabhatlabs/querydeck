@@ -15,6 +15,7 @@ import { useShallow } from "zustand/react/shallow";
 import { EngineBadge } from "../../components/EngineBadge";
 import ConnectionStatus from "../../components/common/ConnectionStatus";
 import { QueryDeckLogo } from "../../components/common/QueryDeckLogo";
+import { workspaceSwitchPath } from "../../lib/routes";
 import { useDialogStore } from "../../store/dialog";
 import { useWorkspacesStore } from "../../store/workspaces";
 
@@ -35,7 +36,9 @@ function WorkspaceSelector() {
   const current = items.find((w) => w.id === currentId) ?? null;
 
   const handleSelect = (id: string) => {
-    navigate(`/workspaces/${id}/data`);
+    // Re-picking the current workspace keeps the view as it is.
+    if (id === currentId) return;
+    navigate(workspaceSwitchPath(location.pathname, id));
   };
 
   if (status === "loading" && items.length === 0) {
