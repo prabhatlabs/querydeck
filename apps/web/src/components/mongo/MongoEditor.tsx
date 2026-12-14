@@ -6,7 +6,7 @@ import type * as monaco from "monaco-editor";
 import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { mongoDocMenuItems } from "../../menus/rowMenu";
-import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
@@ -264,9 +264,7 @@ export default function MongoEditor({
                 </Table>
               </TabsContent>
               <TabsContent value="json">
-                <pre className="max-h-96 overflow-auto border bg-muted p-3 font-mono text-xs">
-                  {JSON.stringify(result.documents, null, 2)}
-                </pre>
+                <JsonViewer value={result.documents} bordered />
               </TabsContent>
             </Tabs>
           )}

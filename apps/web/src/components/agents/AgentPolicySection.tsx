@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import { StateMessage } from "@querydeck/ui";
+import { JsonViewer, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -383,9 +383,7 @@ export function AgentPolicySection({
               <summary className="cursor-pointer">
                 #{version.id} · {version.created_at} · {version.author}
               </summary>
-              <pre className="mt-1 max-h-40 overflow-auto bg-muted p-2 font-mono">
-                {JSON.stringify(version.policy, null, 2)}
-              </pre>
+              <JsonViewer value={version.policy} maxHeight="max-h-40" className="mt-1" />
             </details>
           ))}
         </div>

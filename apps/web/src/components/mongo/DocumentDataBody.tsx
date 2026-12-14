@@ -1,7 +1,14 @@
 import type { ReactNode } from "react";
 import type { AsyncStatus, ViewMode } from "@querydeck/types";
 import { useShallow } from "zustand/react/shallow";
-import { DataDetailSplit, ItemContextMenu, SelectAllToggle, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
+import {
+  DataDetailSplit,
+  ItemContextMenu,
+  JsonViewer,
+  SelectAllToggle,
+  StateMessage,
+  type ContextMenuEntry,
+} from "@querydeck/ui";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import {
@@ -123,9 +130,7 @@ export default function DocumentDataBody({
                             checked={selected.has(i)}
                             onCheckedChange={(c) => onToggle(i, c === true)}
                           />
-                          <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
-                            {JSON.stringify(d, null, 2)}
-                          </pre>
+                          <JsonViewer value={d} bordered maxHeight="max-h-64" className="flex-1" />
                         </div>
                       </ItemContextMenu>
                     );

@@ -7,7 +7,7 @@ import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/ty
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { sortRows } from "../../lib/valueUtils";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
-import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
@@ -159,9 +159,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       {explainResult && (
         <div className="mt-4">
           {explainResult.warning && <p className="text-sm text-destructive">{explainResult.warning}</p>}
-          <pre className="mt-2 max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-            {JSON.stringify(explainResult.rows, null, 2)}
-          </pre>
+          <JsonViewer value={explainResult.rows} bordered className="mt-2" />
         </div>
       )}
 
@@ -218,18 +216,14 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   containerClassName="mt-2 min-h-96"
                 />
               ) : (
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-                  {JSON.stringify(queryResult.rows, null, 2)}
-                </pre>
+                <JsonViewer value={queryResult.rows} bordered />
               )}
             </TabsContent>
             <TabsContent value="json">
               {queryResult.rows.length === 0 ? (
                 <StateMessage variant="empty" bordered title="No rows" />
               ) : (
-                <pre className="max-h-96 overflow-auto border bg-muted p-3 font-mono text-xs">
-                  {JSON.stringify(queryResult.rows, null, 2)}
-                </pre>
+                <JsonViewer value={queryResult.rows} bordered />
               )}
             </TabsContent>
           </Tabs>

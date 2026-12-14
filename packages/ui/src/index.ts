@@ -18,6 +18,8 @@ export * from "./components/DetailLayout.js";
 export * from "./components/FilterBuilder.js";
 export * from "./components/SortMenu.js";
 export * from "./components/ItemContextMenu.js";
+export * from "./components/JsonViewer.js";
+export * from "./lib/json.js";
 export * from "./components/MenuEntries.js";
 export { default as DetailPanel } from "./components/DetailPanel.js";
 export { default as FilterBuilder } from "./components/FilterBuilder.js";

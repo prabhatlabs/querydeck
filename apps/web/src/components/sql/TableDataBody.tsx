@@ -4,6 +4,7 @@ import {
   DataDetailSplit,
   DetailPanel,
   ItemContextMenu,
+  JsonViewer,
   SkeletonTable,
   StateMessage,
   useHoverExpand,
@@ -135,9 +136,7 @@ export default function TableDataBody({
             <ItemContextMenu key={i} label={menu?.label} items={menu?.items ?? []}>
               <div className="flex items-start gap-2">
                 <Checkbox className="mt-2" checked={selected.has(i)} onCheckedChange={() => toggleRow(i)} />
-                <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
-                  {JSON.stringify(row, null, 2)}
-                </pre>
+                <JsonViewer value={row} bordered maxHeight="max-h-64" className="flex-1" />
               </div>
             </ItemContextMenu>
           );

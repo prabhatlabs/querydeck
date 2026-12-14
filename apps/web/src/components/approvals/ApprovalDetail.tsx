@@ -11,7 +11,7 @@ import {
   CardTitle,
 } from "@querydeck/ui/components/ui/card";
 import { Label } from "@querydeck/ui/components/ui/label";
-import { formatTimestamp } from "@querydeck/ui";
+import { formatTimestamp, JsonViewer } from "@querydeck/ui";
 import { errorMessage } from "../../lib/valueUtils";
 import { useApprovalsStore } from "../../store/approvals";
 import {
@@ -100,16 +100,12 @@ export function ApprovalDetail({
             <p className="text-xs text-muted-foreground">
               Approve only when this payload is the write you expect. The confirmation is single-use.
             </p>
-            <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">
-              {JSON.stringify(approval.payload, null, 2)}
-            </pre>
+            <JsonViewer value={approval.payload} />
           </div>
         ) : (
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">Raw JSON</summary>
-            <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">
-              {JSON.stringify(approval.payload, null, 2)}
-            </pre>
+            <JsonViewer value={approval.payload} maxHeight="max-h-64" className="mt-1" />
           </details>
         )}
       </CardContent>

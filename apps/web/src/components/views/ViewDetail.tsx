@@ -1,6 +1,6 @@
 import type { SavedViewParam, SavedViewPublic } from "@querydeck/types";
 import { UpdateSavedViewSchema } from "@querydeck/types/zod";
-import { StateMessage, formatTimestamp } from "@querydeck/ui";
+import { JsonViewer, StateMessage, formatTimestamp } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import {
@@ -90,7 +90,7 @@ export function ViewDetail({
   const { deleteView, shareView } = useViewActions();
   const [values, setValues] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<unknown>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [name, setName] = useState(view.name);
@@ -170,7 +170,7 @@ export function ViewDetail({
     setRunError(null);
     try {
       const response = await api.runView(view.id, built.params);
-      setResult(JSON.stringify(response, null, 2));
+      setResult(response);
       setSummary(resultSummary(response));
     } catch (err) {
       setResult(null);
@@ -323,9 +323,7 @@ export function ViewDetail({
 
                 <div className="flex min-h-0 flex-1 flex-col gap-1 border-t pt-3">
                   <Label>Definition</Label>
-                  <pre className="min-h-0 flex-1 overflow-auto bg-muted p-3 font-mono text-xs">
-                    {JSON.stringify(view.definition, null, 2)}
-                  </pre>
+                  <JsonViewer value={view.definition} fill maxHeight="max-h-none" className="min-h-0 flex-1" />
                 </div>
               </>
             )}
@@ -340,8 +338,8 @@ export function ViewDetail({
               <div className="min-h-0 flex-1 overflow-auto">
                 <StateMessage variant="error" title={runError} />
               </div>
-            ) : result ? (
-              <pre className="min-h-0 flex-1 overflow-auto bg-muted p-3 font-mono text-xs">{result}</pre>
+            ) : result !== null && result !== undefined ? (
+              <JsonViewer value={result} fill maxHeight="max-h-none" className="min-h-0 flex-1" />
             ) : (
               <div className="min-h-0 flex-1 overflow-auto bg-muted p-3 text-xs text-muted-foreground">
                 {running

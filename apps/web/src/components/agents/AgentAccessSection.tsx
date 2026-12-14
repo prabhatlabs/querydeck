@@ -1,6 +1,6 @@
 // Effective access for an agent: what each bound workspace actually allows.
 // Read-only view — the policy editor lives in AgentPolicySection.
-import { StateMessage } from "@querydeck/ui";
+import { JsonViewer, StateMessage } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { EngineBadge } from "../EngineBadge";
 import type { AgentPolicy, EffectivePermissions } from "@querydeck/types";
@@ -55,9 +55,7 @@ export function AgentAccessSection({ perms, loadError }: { perms?: EffectivePerm
       {perms && (
         <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">Raw JSON</summary>
-          <pre className="mt-1 max-h-64 overflow-auto bg-muted p-3 font-mono text-xs text-foreground">
-            {JSON.stringify(perms, null, 2)}
-          </pre>
+          <JsonViewer value={perms} maxHeight="max-h-64" className="mt-1" />
         </details>
       )}
     </section>
