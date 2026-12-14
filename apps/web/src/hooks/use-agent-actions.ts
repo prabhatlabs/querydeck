@@ -39,13 +39,14 @@ export function useAgentActions() {
   // Removing a profile is never a one-click action — it goes through the
   // shared confirm dialog.
   const deleteAgent = useCallback(
-    (id: string, name: string) => {
+    (id: string, name: string, onDeleted?: () => void) => {
       confirmDelete({
         title: `Delete agent "${name}"?`,
         description: "The profile is removed for good — its token stops working and its policies are lost.",
         onConfirm: async () => {
           await remove(id);
           toast.success("Agent deleted");
+          onDeleted?.();
         },
       });
     },

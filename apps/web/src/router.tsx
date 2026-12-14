@@ -5,8 +5,10 @@ import Login from "./pages/LoginPage";
 import Home from "./pages/HomePage";
 import SettingsPage from "./pages/SettingsPage";
 import AgentsPage from "./pages/AgentsPage";
+import { AgentsIndexPage, AgentCreatePage, AgentDetailPage } from "./pages/AgentPages";
 import ElevationPage from "./pages/ElevationPage";
 import ViewsPage from "./pages/ViewsPage";
+import { ViewsIndexPage, ViewCreatePage, ViewDetailPage, ViewEditPage } from "./pages/ViewPages";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
 import { SqlDataPage, MongoDataPage, EditorPage, WorkspaceDefault } from "./pages/WorkspacePages";
@@ -26,14 +28,28 @@ const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <Home /> },
-          { path: "agents", element: <AgentsPage /> },
+          // Agent profiles: the layout owns the list, every route is its own element.
+          {
+            path: "agents",
+            element: <AgentsPage />,
+            children: [
+              { index: true, element: <AgentsIndexPage /> },
+              { path: "new", element: <AgentCreatePage /> },
+              { path: ":agentId", element: <AgentDetailPage /> },
+            ],
+          },
           { path: "elevation", element: <ElevationPage /> },
-          // Saved views: the selected id and the mode live in the URL, so a view
-          // can be linked, reloaded, and opened straight in edit mode.
-          { path: "views", element: <ViewsPage /> },
-          { path: "views/new", element: <ViewsPage /> },
-          { path: "views/:viewId", element: <ViewsPage /> },
-          { path: "views/:viewId/:mode", element: <ViewsPage /> },
+          // Saved views: the layout owns the list, every route is its own element.
+          {
+            path: "views",
+            element: <ViewsPage />,
+            children: [
+              { index: true, element: <ViewsIndexPage /> },
+              { path: "new", element: <ViewCreatePage /> },
+              { path: ":viewId", element: <ViewDetailPage /> },
+              { path: ":viewId/edit", element: <ViewEditPage /> },
+            ],
+          },
           { path: "log", element: <LogPage /> },
           { path: "settings", element: <SettingsPage /> },
           {

@@ -3,14 +3,23 @@ import type { AsyncStatus, SavedViewPublic } from "@querydeck/types";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/valueUtils";
 
+/** The outcome of the last run of a view, kept per view so it survives navigation. */
+export type ViewRunResult = {
+  result: unknown;
+  summary: string | null;
+};
+
 type ViewsState = {
   items: SavedViewPublic[];
   status: AsyncStatus;
   error: string | null;
+  /** Last run per view id — the run result outlives the route that produced it. */
+  results: Record<string, ViewRunResult>;
   fetch: () => Promise<void>;
   create: (input: Parameters<typeof api.createView>[0]) => Promise<SavedViewPublic>;
   update: (id: string, patch: Parameters<typeof api.updateView>[1]) => Promise<SavedViewPublic>;
   remove: (id: string) => Promise<void>;
+  setResult: (id: string, result: unknown, summary: string | null) => void;
   clear: () => void;
 };
 
@@ -20,6 +29,7 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
   items: [],
   status: "idle",
   error: null,
+  results: {},
 
   fetch: async () => {
     const id = ++requestId;
@@ -52,11 +62,15 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
 
   remove: async (id) => {
     await api.deleteView(id);
-    set({ items: get().items.filter((item) => item.id !== id) });
+    const results = { ...get().results };
+    delete results[id];
+    set({ items: get().items.filter((item) => item.id !== id), results });
   },
+
+  setResult: (id, result, summary) => set({ results: { ...get().results, [id]: { result, summary } } }),
 
   clear: () => {
     requestId += 1;
-    set({ items: [], status: "idle", error: null });
+    set({ items: [], status: "idle", error: null, results: {} });
   },
 }));

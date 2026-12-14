@@ -20,6 +20,8 @@ export const AGENT_MENU = {
 export type AgentMenuOptions = MenuOptions & {
   /** Show the profile in the detail pane. */
   onView?: () => void;
+  /** Called after the profile was deleted. */
+  onDeleted?: () => void;
 };
 
 /** The actions an agent profile menu offers. */
@@ -83,7 +85,7 @@ export function useAgentMenuItems(agent: AgentPublic, options?: AgentMenuOptions
     onView: options?.onView,
     onRevoke: () => void revokeAgent(agent.id),
     onReactivate: () => void reactivateAgent(agent.id),
-    onDelete: () => deleteAgent(agent.id, agent.name),
+    onDelete: () => deleteAgent(agent.id, agent.name, options?.onDeleted),
   };
 
   return agentMenuItems(agent, actions, options);

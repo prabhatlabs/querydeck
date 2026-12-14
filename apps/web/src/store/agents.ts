@@ -13,7 +13,6 @@ type AgentsState = {
   items: AgentPublic[];
   status: AsyncStatus;
   error: string | null;
-  selected: string | null;
   permissions: Record<string, EffectivePermissions>;
   loadingPermissions: Record<string, boolean>;
   fetch: () => Promise<void>;
@@ -24,7 +23,6 @@ type AgentsState = {
   setBinding: (id: string, workspaceIds: string[]) => Promise<void>;
   loadPermissions: (id: string) => Promise<void>;
   setPolicy: (id: string, workspaceId: string, policy: AgentPolicy) => Promise<void>;
-  setSelected: (id: string | null) => void;
   clear: () => void;
 };
 
@@ -32,7 +30,6 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
   items: [],
   status: "idle",
   error: null,
-  selected: null,
   permissions: {},
   loadingPermissions: {},
 
@@ -70,7 +67,6 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     delete permissions[id];
     set({
       items: get().items.filter((a) => a.id !== id),
-      selected: get().selected === id ? null : get().selected,
       permissions,
     });
   },
@@ -100,14 +96,11 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     await get().loadPermissions(id);
   },
 
-  setSelected: (id) => set({ selected: id }),
-
   clear: () =>
     set({
       items: [],
       status: "idle",
       error: null,
-      selected: null,
       permissions: {},
       loadingPermissions: {},
     }),

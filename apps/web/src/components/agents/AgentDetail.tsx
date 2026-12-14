@@ -18,7 +18,16 @@ import { AgentPolicySection } from "./AgentPolicySection";
 import type { AgentPublic, WorkspacePublic } from "@querydeck/types";
 
 /** Effective permissions plus the workspace binding and per-workspace policy editors. */
-export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspaces: WorkspacePublic[] }) {
+export function AgentDetail({
+  agent,
+  workspaces,
+  onDeleted,
+}: {
+  agent: AgentPublic;
+  workspaces: WorkspacePublic[];
+  /** Called after the profile was deleted. */
+  onDeleted?: () => void;
+}) {
   const agentId = agent.id;
   const { perms, loadError, loadPermissions } = useAgentsStore(
     useShallow((s) => ({
@@ -48,7 +57,7 @@ export function AgentDetail({ agent, workspaces }: { agent: AgentPublic; workspa
           {agent.revoked ? `${boundLabel} · tokens for this profile no longer work.` : boundLabel}
         </CardDescription>
         <CardAction>
-          <AgentActions agent={agent} />
+          <AgentActions agent={agent} onDeleted={onDeleted} />
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">

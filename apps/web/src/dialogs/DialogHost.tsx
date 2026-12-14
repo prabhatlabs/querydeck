@@ -5,7 +5,6 @@ import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RotateEncryptionDialog } from "./RotateEncryptionDialog";
 import { WorkspaceDialog } from "./WorkspaceDialog";
-import { NewAgentDialog } from "./NewAgentDialog";
 import { AlertInfo } from "./AlertDialog";
 import { RoleScriptDialog } from "./RoleScriptDialog";
 import { MongoWriteDialog } from "./MongoWriteDialog";
@@ -71,7 +70,6 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         }
       >
         {dialog.type === "newWorkspace" && <WorkspaceDialog id={dialog.id} payload={undefined} />}
-        {dialog.type === "newAgent" && <NewAgentDialog id={dialog.id} />}
         {dialog.type === "editWorkspace" && <WorkspaceDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "confirm" && <ConfirmDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "rotateEncryption" && <RotateEncryptionDialog id={dialog.id} />}

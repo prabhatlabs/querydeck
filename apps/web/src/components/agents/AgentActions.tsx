@@ -1,6 +1,6 @@
-// Header chrome for an agent profile: the status badge and the lifecycle buttons
-// (revoke / reactivate / delete). Delete is destructive and always goes through the
-// shared confirm dialog, so removing a profile is never a one-click action.
+/** Header chrome for an agent profile: the status badge and the lifecycle buttons
+ * (revoke / reactivate / delete). Delete is destructive and always goes through the
+ * shared confirm dialog, so removing a profile is never a one-click action. */
 import { useState } from "react";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
@@ -12,11 +12,11 @@ export function AgentStatusBadge({ agent }: { agent: AgentPublic }) {
   return <Badge variant={agent.revoked ? "destructive" : "secondary"}>{agent.revoked ? "revoked" : "active"}</Badge>;
 }
 
-export function AgentActions({ agent }: { agent: AgentPublic }) {
+export function AgentActions({ agent, onDeleted }: { agent: AgentPublic; onDeleted?: () => void }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {agent.revoked ? <ReactivateButton id={agent.id} /> : <RevokeButton id={agent.id} />}
-      <DeleteAgentButton id={agent.id} name={agent.name} />
+      <DeleteAgentButton id={agent.id} name={agent.name} onDeleted={onDeleted} />
     </div>
   );
 }
@@ -65,10 +65,10 @@ function ReactivateButton({ id }: { id: string }) {
   );
 }
 
-function DeleteAgentButton({ id, name }: { id: string; name: string }) {
+function DeleteAgentButton({ id, name, onDeleted }: { id: string; name: string; onDeleted?: () => void }) {
   const { deleteAgent } = useAgentActions();
   return (
-    <Button variant="destructive" size="sm" onClick={() => deleteAgent(id, name)}>
+    <Button variant="destructive" size="sm" onClick={() => deleteAgent(id, name, onDeleted)}>
       Delete
     </Button>
   );
