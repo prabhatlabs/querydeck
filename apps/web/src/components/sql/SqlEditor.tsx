@@ -1,12 +1,13 @@
 import { useRef, useState, useEffect } from "react";
-import { TriangleAlert } from "lucide-react";
+import { ArrowUpDown, Braces, Copy, TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { clipboardValue, copyToClipboard } from "../../lib/clipboard";
 import { sortRows } from "../../lib/valueUtils";
-import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { cellText, SkeletonRows, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
@@ -71,6 +72,32 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const toggleAll = (checked: boolean) => {
     if (checked) setSelected(new Set(rows.map((_, i) => i)));
     else setSelected(new Set());
+  };
+
+  // Result rows are read-only: the menu only copies or re-sorts.
+  const rowMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => {
+    const { row, column } = ctx;
+    const items: ContextMenuEntry[] = [];
+    if (column) {
+      items.push(
+        {
+          label: `Copy "${column}"`,
+          icon: Copy,
+          onSelect: () => void copyToClipboard(clipboardValue(row[column]), "Cell copied"),
+        },
+        {
+          label: `Sort by "${column}"`,
+          icon: ArrowUpDown,
+          onSelect: () => toggleSort(column),
+        },
+      );
+    }
+    items.push({
+      label: "Copy row as JSON",
+      icon: Braces,
+      onSelect: () => void copyToClipboard(JSON.stringify(row, null, 2), "Row copied as JSON"),
+    });
+    return { label: "Query result", items };
   };
 
   useEffect(() => {
@@ -205,6 +232,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   detailPending={detailPending}
                   saveDetailJson={async () => {}}
                   saveDetailForm={async () => {}}
+                  rowMenu={rowMenu}
                   containerClassName="mt-2 min-h-96"
                 />
               ) : (
@@ -217,7 +245,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
               {queryResult.rows.length === 0 ? (
                 <StateMessage variant="empty" bordered title="No rows" />
               ) : (
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                <pre className="max-h-96 overflow-auto border bg-muted p-3 font-mono text-xs">
                   {JSON.stringify(queryResult.rows, null, 2)}
                 </pre>
               )}

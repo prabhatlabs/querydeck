@@ -1,15 +1,17 @@
 import { useRef, useState, useEffect } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowUpDown, Braces, ChevronDown, ChevronUp, Copy, RefreshCw } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import type { FindResponse, AggregateResponse } from "@querydeck/types";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
-import { cellText, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { clipboardValue, copyToClipboard } from "../../lib/clipboard";
+import { cellText, SkeletonRows, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { ItemContextMenu } from "@querydeck/ui";
 
 // Explicit guard: FindResponse is a structural subtype of AggregateResponse, so
 // an inferred union would subtype-reduce and `in`-narrowing would lose `total`.
@@ -44,6 +46,8 @@ export default function MongoEditor({
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [inputError, setInputError] = useState<string | null>(null);
+  // The value cell the pointer was over when the menu opened.
+  const [contextColumn, setContextColumn] = useState<string | null>(null);
   const { find, aggregate, setFindParam, runFind, runAggregate } = useMongoBrowserStore(
     useShallow((s) => ({
       find: s.find,
@@ -156,6 +160,35 @@ export default function MongoEditor({
     return sortDir === "desc" ? -cmp : cmp;
   });
 
+  // Result rows are read-only: the menu only copies, sorts, or re-runs.
+  const resultMenu = (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => {
+    const { row, column } = ctx;
+    const items: ContextMenuEntry[] = [];
+    if (column) {
+      items.push(
+        {
+          label: `Copy "${column}"`,
+          icon: Copy,
+          onSelect: () => void copyToClipboard(clipboardValue(row[column]), "Cell copied"),
+        },
+        {
+          label: `Sort by "${column}"`,
+          icon: ArrowUpDown,
+          onSelect: () => toggleSort(column),
+        },
+      );
+    }
+    items.push(
+      {
+        label: "Copy document as JSON",
+        icon: Braces,
+        onSelect: () => void copyToClipboard(JSON.stringify(row, null, 2), "Document copied as JSON"),
+      },
+      { label: "Run again", icon: RefreshCw, separatorBefore: true, onSelect: () => run() },
+    );
+    return { label: "Query result", items };
+  };
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +214,7 @@ export default function MongoEditor({
         </span>
       </div>
 
-      <div ref={mountRef} className="mt-3 h-[260px] overflow-hidden rounded-md border" />
+      <div ref={mountRef} className="mt-3 h-[260px] overflow-hidden border" />
 
       {inputError && <StateMessage variant="error" title={inputError} className="mt-3" />}
       {op.status === "error" && <StateMessage variant="error" title={op.error} className="mt-3" />}
@@ -228,18 +261,30 @@ export default function MongoEditor({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {sortedRows.map((row, i) => (
-                      <TableRow key={i}>
-                        {columns.map((col) => (
-                          <TableCell key={col}>{text(row[col])}</TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
+                    {sortedRows.map((row, i) => {
+                      const menu = resultMenu({ row, index: i, column: contextColumn });
+                      return (
+                        <ItemContextMenu key={i} label={menu.label} items={menu.items}>
+                          <TableRow
+                            onContextMenu={(e) => {
+                              // A right-click outside a value cell clears the remembered column.
+                              if (!(e.target as HTMLElement).closest("td[data-col]")) setContextColumn(null);
+                            }}
+                          >
+                            {columns.map((col) => (
+                              <TableCell key={col} data-col={col} onContextMenu={() => setContextColumn(col)}>
+                                {text(row[col])}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        </ItemContextMenu>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </TabsContent>
               <TabsContent value="json">
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                <pre className="max-h-96 overflow-auto border bg-muted p-3 font-mono text-xs">
                   {JSON.stringify(result.documents, null, 2)}
                 </pre>
               </TabsContent>

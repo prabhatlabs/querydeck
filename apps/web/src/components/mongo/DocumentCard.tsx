@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Check, X } from "lucide-react";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
+import { ItemContextMenu, type ContextMenuEntry } from "@querydeck/ui";
 
 const KEY = "text-doc-key";
 const STRING = "text-doc-string";
@@ -148,6 +149,8 @@ export function DocumentCard({
   onUpdateField,
   onHover,
   onHoverEnd,
+  menuLabel,
+  menuItems,
 }: {
   doc: Record<string, unknown>;
   index: number;
@@ -157,44 +160,48 @@ export function DocumentCard({
   onUpdateField?: (path: string, value: unknown) => void;
   onHover?: (element: HTMLElement) => void;
   onHoverEnd?: () => void;
+  menuLabel?: string;
+  menuItems?: ContextMenuEntry[];
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div
-      className={`border ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : "border-b-0"}`}
-      onMouseEnter={(e) => onHover?.(e.currentTarget)}
-      onMouseLeave={onHoverEnd}
-    >
+    <ItemContextMenu label={menuLabel} items={menuItems ?? []}>
       <div
-        className={`flex items-center gap-2 border-b ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : ""} bg-muted/40 px-2 py-1`}
+        className={`border ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : "border-b-0"}`}
+        onMouseEnter={(e) => onHover?.(e.currentTarget)}
+        onMouseLeave={onHoverEnd}
       >
-        {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen(!open)}
-          className="h-auto gap-1 p-0 font-mono text-xs text-muted-foreground hover:text-foreground"
+        <div
+          className={`flex items-center gap-2 border-b ${highlighted ? "border-primary bg-primary/10 dark:bg-primary/10" : ""} bg-muted/40 px-2 py-1`}
         >
-          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} #{index}
-        </Button>
-        <span className="text-xs text-muted-foreground">{Object.keys(doc).length} fields</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto h-6 px-2 text-xs"
-          onClick={() => navigator.clipboard.writeText(JSON.stringify(doc, null, 2))}
-        >
-          Copy JSON
-        </Button>
-      </div>
-      {open && (
-        <div className="space-y-0.5 p-2 border-b">
-          {Object.entries(doc).map(([k, v]) => (
-            <FieldNode key={k} name={k} value={v} path={k} onUpdate={onUpdateField} />
-          ))}
+          {onSelect && <Checkbox checked={selected} onCheckedChange={(c) => onSelect(c === true)} />}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setOpen(!open)}
+            className="h-auto gap-1 p-0 font-mono text-xs text-muted-foreground hover:text-foreground"
+          >
+            {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} #{index}
+          </Button>
+          <span className="text-xs text-muted-foreground">{Object.keys(doc).length} fields</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-6 px-2 text-xs"
+            onClick={() => navigator.clipboard.writeText(JSON.stringify(doc, null, 2))}
+          >
+            Copy JSON
+          </Button>
         </div>
-      )}
-    </div>
+        {open && (
+          <div className="space-y-0.5 p-2 border-b">
+            {Object.entries(doc).map(([k, v]) => (
+              <FieldNode key={k} name={k} value={v} path={k} onUpdate={onUpdateField} />
+            ))}
+          </div>
+        )}
+      </div>
+    </ItemContextMenu>
   );
 }
 
@@ -206,6 +213,7 @@ export default function DocumentCards({
   onUpdateField,
   onHover,
   onHoverEnd,
+  docMenu,
 }: {
   docs: Record<string, unknown>[];
   selected?: Set<number>;
@@ -214,22 +222,28 @@ export default function DocumentCards({
   onUpdateField?: (index: number, path: string, value: unknown) => void;
   onHover?: (index: number, element: HTMLElement) => void;
   onHoverEnd?: () => void;
+  docMenu?: (ctx: { doc: Record<string, unknown>; index: number }) => { label?: string; items: ContextMenuEntry[] };
 }) {
   return (
     <div className="space-y-2">
-      {docs.map((d, i) => (
-        <DocumentCard
-          key={i}
-          doc={d}
-          index={i}
-          selected={selected?.has(i)}
-          highlighted={highlightedIndex === i}
-          onSelect={onToggle ? (c) => onToggle(i, c) : undefined}
-          onUpdateField={onUpdateField ? (path, value) => onUpdateField(i, path, value) : undefined}
-          onHover={onHover ? (element) => onHover(i, element) : undefined}
-          onHoverEnd={onHoverEnd}
-        />
-      ))}
+      {docs.map((d, i) => {
+        const menu = docMenu?.({ doc: d, index: i });
+        return (
+          <DocumentCard
+            key={i}
+            doc={d}
+            index={i}
+            selected={selected?.has(i)}
+            highlighted={highlightedIndex === i}
+            onSelect={onToggle ? (c) => onToggle(i, c) : undefined}
+            onUpdateField={onUpdateField ? (path, value) => onUpdateField(i, path, value) : undefined}
+            onHover={onHover ? (element) => onHover(i, element) : undefined}
+            onHoverEnd={onHoverEnd}
+            menuLabel={menu?.label}
+            menuItems={menu?.items}
+          />
+        );
+      })}
     </div>
   );
 }

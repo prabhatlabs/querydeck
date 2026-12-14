@@ -1,4 +1,14 @@
-import { cellText, DataDetailSplit, DetailPanel, SkeletonTable, StateMessage, useHoverExpand } from "@querydeck/ui";
+import { useState } from "react";
+import {
+  cellText,
+  DataDetailSplit,
+  DetailPanel,
+  ItemContextMenu,
+  SkeletonTable,
+  StateMessage,
+  useHoverExpand,
+} from "@querydeck/ui";
+import type { ContextMenuEntry } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Input } from "@querydeck/ui/components/ui/input";
@@ -46,6 +56,14 @@ interface TableDataBodyProps {
   detailPending: boolean;
   saveDetailJson: () => Promise<void>;
   saveDetailForm: () => Promise<void>;
+  /**
+   * Right-click menu for a data row. `column` is the value cell the pointer
+   * was over, or null when the row was hit outside a cell.
+   */
+  rowMenu?: (ctx: { row: Record<string, unknown>; index: number; column: string | null }) => {
+    label?: string;
+    items: ContextMenuEntry[];
+  };
   /** Lets the editor bound the result area height while the data page stretches to fill. */
   containerClassName?: string;
 }
@@ -81,12 +99,15 @@ export default function TableDataBody({
   detailPending,
   saveDetailJson,
   saveDetailForm,
+  rowMenu,
   containerClassName = "mt-2 min-h-0 min-w-0 flex-1",
 }: TableDataBodyProps) {
   const { startHover, endHover, expandButton } = useHoverExpand(setExpandedIndex);
   const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(
     useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })),
   );
+  // The value cell the pointer was over when the menu opened.
+  const [contextColumn, setContextColumn] = useState<string | null>(null);
 
   // Every row of the current page is selected — the header column toggles it.
   const allSelected = rows.length > 0 && selected.size === rows.length;
@@ -108,14 +129,19 @@ export default function TableDataBody({
   if (mode === "list") {
     return (
       <div className="mt-2 min-h-0 min-w-0 flex-1 space-y-2 overflow-auto">
-        {rows.map((row, i) => (
-          <div key={i} className="flex items-start gap-2">
-            <Checkbox className="mt-2" checked={selected.has(i)} onCheckedChange={() => toggleRow(i)} />
-            <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
-              {JSON.stringify(row, null, 2)}
-            </pre>
-          </div>
-        ))}
+        {rows.map((row, i) => {
+          const menu = rowMenu?.({ row, index: i, column: contextColumn });
+          return (
+            <ItemContextMenu key={i} label={menu?.label} items={menu?.items ?? []}>
+              <div className="flex items-start gap-2">
+                <Checkbox className="mt-2" checked={selected.has(i)} onCheckedChange={() => toggleRow(i)} />
+                <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
+                  {JSON.stringify(row, null, 2)}
+                </pre>
+              </div>
+            </ItemContextMenu>
+          );
+        })}
       </div>
     );
   }
@@ -205,85 +231,98 @@ export default function TableDataBody({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayRows.map(({ row, index: originalIndex }) => (
-                    <TableRow
-                      key={originalIndex}
-                      className={
-                        expandedIndex === originalIndex
-                          ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary"
-                          : ""
-                      }
-                      onMouseEnter={(e) => startHover(originalIndex, e.currentTarget)}
-                      onMouseLeave={endHover}
-                    >
-                      <TableCell className="w-8">
-                        <Checkbox
-                          checked={selected.has(originalIndex)}
-                          onCheckedChange={() => toggleRow(originalIndex)}
-                        />
-                      </TableCell>
-                      {cols.map((c) => {
-                        const v = row[c];
-                        const isEditing = editing?.rowIndex === originalIndex && editing?.col === c;
-                        return (
-                          <TableCell key={c} className="w-50 min-w-50 max-w-50 truncate text-xs font-normal">
-                            {isEditing ? (
-                              <div className="flex items-center gap-1">
-                                <Input
-                                  className="h-7 text-xs"
-                                  value={editValue}
-                                  autoFocus
-                                  onChange={(e) => setEditValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") saveCell(originalIndex, c);
-                                    if (e.key === "Escape") setEditing(null);
-                                  }}
-                                />
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="h-6 w-6 p-0"
-                                  onClick={() => saveCell(originalIndex, c)}
-                                >
-                                  <Check className="size-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="h-6 w-6 p-0"
-                                  onClick={() => setEditing(null)}
-                                >
-                                  <X className="size-3.5" />
-                                </Button>
-                              </div>
-                            ) : (
-                              <span
-                                className="cursor-text"
-                                onClick={() =>
-                                  onBeginEdit(
-                                    originalIndex,
-                                    c,
-                                    v === null || v === undefined
-                                      ? ""
-                                      : typeof v === "object"
-                                        ? JSON.stringify(v)
-                                        : String(v),
-                                  )
-                                }
-                              >
-                                {v === null || v === undefined ? (
-                                  <span className="text-muted-foreground">NULL</span>
-                                ) : (
-                                  cellText(v).slice(0, 200)
-                                )}
-                              </span>
-                            )}
+                  displayRows.map(({ row, index: originalIndex }) => {
+                    const menu = rowMenu?.({ row, index: originalIndex, column: contextColumn });
+                    return (
+                      <ItemContextMenu key={originalIndex} label={menu?.label} items={menu?.items ?? []}>
+                        <TableRow
+                          className={
+                            expandedIndex === originalIndex
+                              ? "bg-primary/10 dark:bg-primary/20 border-2 border-primary"
+                              : ""
+                          }
+                          onMouseEnter={(e) => startHover(originalIndex, e.currentTarget)}
+                          onMouseLeave={endHover}
+                          onContextMenu={(e) => {
+                            // A right-click outside a value cell clears the remembered column.
+                            if (!(e.target as HTMLElement).closest("td[data-col]")) setContextColumn(null);
+                          }}
+                        >
+                          <TableCell className="w-8">
+                            <Checkbox
+                              checked={selected.has(originalIndex)}
+                              onCheckedChange={() => toggleRow(originalIndex)}
+                            />
                           </TableCell>
-                        );
-                      })}
-                      <TableCell className="" />
-                    </TableRow>
-                  ))
+                          {cols.map((c) => {
+                            const v = row[c];
+                            const isEditing = editing?.rowIndex === originalIndex && editing?.col === c;
+                            return (
+                              <TableCell
+                                key={c}
+                                data-col={c}
+                                onContextMenu={() => setContextColumn(c)}
+                                className="w-50 min-w-50 max-w-50 truncate text-xs font-normal"
+                              >
+                                {isEditing ? (
+                                  <div className="flex items-center gap-1">
+                                    <Input
+                                      className="h-7 text-xs"
+                                      value={editValue}
+                                      autoFocus
+                                      onChange={(e) => setEditValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") saveCell(originalIndex, c);
+                                        if (e.key === "Escape") setEditing(null);
+                                      }}
+                                    />
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="h-6 w-6 p-0"
+                                      onClick={() => saveCell(originalIndex, c)}
+                                    >
+                                      <Check className="size-3.5" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="h-6 w-6 p-0"
+                                      onClick={() => setEditing(null)}
+                                    >
+                                      <X className="size-3.5" />
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <span
+                                    className="cursor-text"
+                                    onClick={() =>
+                                      onBeginEdit(
+                                        originalIndex,
+                                        c,
+                                        v === null || v === undefined
+                                          ? ""
+                                          : typeof v === "object"
+                                            ? JSON.stringify(v)
+                                            : String(v),
+                                      )
+                                    }
+                                  >
+                                    {v === null || v === undefined ? (
+                                      <span className="text-muted-foreground">NULL</span>
+                                    ) : (
+                                      cellText(v).slice(0, 200)
+                                    )}
+                                  </span>
+                                )}
+                              </TableCell>
+                            );
+                          })}
+                          <TableCell className="" />
+                        </TableRow>
+                      </ItemContextMenu>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>

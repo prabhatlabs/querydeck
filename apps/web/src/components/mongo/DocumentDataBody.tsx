@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AsyncStatus, ViewMode } from "@querydeck/types";
 import { useShallow } from "zustand/react/shallow";
-import { DataDetailSplit, SelectAllToggle, StateMessage } from "@querydeck/ui";
+import { DataDetailSplit, ItemContextMenu, SelectAllToggle, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { Skeleton } from "@querydeck/ui/components/ui/skeleton";
 import {
@@ -36,6 +36,8 @@ interface DocumentDataBodyProps {
   onHoverEnd: () => void;
   onCloseDetail: () => void;
   onSaveDetail: (update: MongoDocumentUpdate) => Promise<void>;
+  /** Right-click menu for one document. */
+  docMenu?: (ctx: { doc: Record<string, unknown>; index: number }) => { label?: string; items: ContextMenuEntry[] };
 }
 
 export default function DocumentDataBody({
@@ -56,6 +58,7 @@ export default function DocumentDataBody({
   onHoverEnd,
   onCloseDetail,
   onSaveDetail,
+  docMenu,
 }: DocumentDataBodyProps) {
   const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(
     useShallow((s) => ({ detailWidth: s.detailWidth, setDetailWidth: s.setDetailWidth })),
@@ -102,26 +105,31 @@ export default function DocumentDataBody({
                   onUpdateField={onUpdateField}
                   onHover={onHover}
                   onHoverEnd={onHoverEnd}
+                  docMenu={docMenu}
                 />
               ) : (
                 <div className="space-y-2">
-                  {docs.map((d, i) => (
-                    <div
-                      key={i}
-                      className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`}
-                      onMouseEnter={(e) => onHover(i, e.currentTarget)}
-                      onMouseLeave={onHoverEnd}
-                    >
-                      <Checkbox
-                        className="mt-3"
-                        checked={selected.has(i)}
-                        onCheckedChange={(c) => onToggle(i, c === true)}
-                      />
-                      <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
-                        {JSON.stringify(d, null, 2)}
-                      </pre>
-                    </div>
-                  ))}
+                  {docs.map((d, i) => {
+                    const menu = docMenu?.({ doc: d, index: i });
+                    return (
+                      <ItemContextMenu key={i} label={menu?.label} items={menu?.items ?? []}>
+                        <div
+                          className={`flex items-start gap-2 border-2 border-transparent ${detailIndex === i ? "border-primary bg-primary/10 dark:bg-primary/20" : ""}`}
+                          onMouseEnter={(e) => onHover(i, e.currentTarget)}
+                          onMouseLeave={onHoverEnd}
+                        >
+                          <Checkbox
+                            className="mt-3"
+                            checked={selected.has(i)}
+                            onCheckedChange={(c) => onToggle(i, c === true)}
+                          />
+                          <pre className="max-h-64 flex-1 overflow-auto border bg-muted p-3 font-mono text-xs">
+                            {JSON.stringify(d, null, 2)}
+                          </pre>
+                        </div>
+                      </ItemContextMenu>
+                    );
+                  })}
                 </div>
               ))
             )}

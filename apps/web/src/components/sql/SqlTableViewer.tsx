@@ -2,12 +2,14 @@
 // constraints, indexes). State and data fetching live here; each visual section
 // is a focused component in this folder.
 import type { TableFilter } from "@querydeck/types";
-import { StateMessage } from "@querydeck/ui";
+import { StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
+import { Braces, Copy, PanelRight, PenLine, RefreshCw, Trash } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../lib/api";
+import { clipboardValue, copyToClipboard } from "../../lib/clipboard";
 import { clampDetailIndex } from "../../lib/detail";
 import { coerceSqlValue, deepEqual, sortRows } from "../../lib/valueUtils";
 import { useDialogStore } from "../../store/dialog";
@@ -272,6 +274,61 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       },
     });
   }
+  function openRowWrite(op: "update" | "delete", row: Record<string, unknown>) {
+    // Target exactly one row: primary key when known, every column otherwise.
+    const whereCols = pkCols.length ? pkCols : Object.keys(row);
+    const where = Object.fromEntries(whereCols.map((c) => [c, row[c]]));
+    open("sqlWrite", {
+      workspaceId,
+      schema,
+      table,
+      op,
+      initialWhere: where,
+      onSuccess: () => {
+        setSelected(new Set());
+        fetchData(workspaceId, schema, table);
+      },
+    });
+  }
+  function rowMenu(ctx: { row: Record<string, unknown>; index: number; column: string | null }) {
+    const { row, index, column } = ctx;
+    const items: ContextMenuEntry[] = [
+      { label: "View row details", icon: PanelRight, onSelect: () => setExpandedIndex(index) },
+    ];
+    if (column) {
+      items.push({
+        label: `Copy "${column}"`,
+        icon: Copy,
+        onSelect: () => void copyToClipboard(clipboardValue(row[column]), "Cell copied"),
+      });
+    }
+    items.push(
+      {
+        label: "Copy row as JSON",
+        icon: Braces,
+        onSelect: () => void copyToClipboard(JSON.stringify(row, null, 2), "Row copied as JSON"),
+      },
+      {
+        label: "Edit row…",
+        icon: PenLine,
+        separatorBefore: true,
+        onSelect: () => openRowWrite("update", row),
+      },
+      {
+        label: "Delete row…",
+        icon: Trash,
+        variant: "destructive",
+        onSelect: () => openRowWrite("delete", row),
+      },
+      {
+        label: "Refresh",
+        icon: RefreshCw,
+        separatorBefore: true,
+        onSelect: () => fetchData(workspaceId, schema, table),
+      },
+    );
+    return { label: `${schema}.${table}`, items };
+  }
   function openEditColumn(col: string) {
     const column = describe.item?.columns.find((candidate) => candidate.column_name === col);
     if (!column) {
@@ -437,6 +494,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
             detailPending={detailPending}
             saveDetailJson={saveDetailJson}
             saveDetailForm={saveDetailForm}
+            rowMenu={rowMenu}
           />
         )}
       </TabsContent>

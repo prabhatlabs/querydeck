@@ -2,12 +2,9 @@
 // (revoke / reactivate / delete). Delete is destructive and always goes through the
 // shared confirm dialog, so removing a profile is never a one-click action.
 import { useState } from "react";
-import { toast } from "sonner";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { useAgentsStore } from "../../store/agents";
-import { useDialogStore } from "../../store/dialog";
-import { errorMessage } from "../../lib/valueUtils";
+import { useAgentActions } from "../../hooks/use-agent-actions";
 import type { AgentPublic } from "@querydeck/types";
 
 /** Mirrors the status badge in the profile list so both views read the same. */
@@ -25,7 +22,7 @@ export function AgentActions({ agent }: { agent: AgentPublic }) {
 }
 
 function RevokeButton({ id }: { id: string }) {
-  const revoke = useAgentsStore((s) => s.revoke);
+  const { revokeAgent } = useAgentActions();
   const [pending, setPending] = useState(false);
   return (
     <Button
@@ -35,10 +32,7 @@ function RevokeButton({ id }: { id: string }) {
       onClick={async () => {
         setPending(true);
         try {
-          await revoke(id);
-          toast.success("Agent revoked");
-        } catch (err) {
-          toast.error(errorMessage(err, "Failed to revoke agent"));
+          await revokeAgent(id);
         } finally {
           setPending(false);
         }
@@ -50,7 +44,7 @@ function RevokeButton({ id }: { id: string }) {
 }
 
 function ReactivateButton({ id }: { id: string }) {
-  const reactivate = useAgentsStore((s) => s.reactivate);
+  const { reactivateAgent } = useAgentActions();
   const [pending, setPending] = useState(false);
   return (
     <Button
@@ -60,10 +54,7 @@ function ReactivateButton({ id }: { id: string }) {
       onClick={async () => {
         setPending(true);
         try {
-          await reactivate(id);
-          toast.success("Agent reactivated");
-        } catch (err) {
-          toast.error(errorMessage(err, "Failed to reactivate agent"));
+          await reactivateAgent(id);
         } finally {
           setPending(false);
         }
@@ -75,25 +66,9 @@ function ReactivateButton({ id }: { id: string }) {
 }
 
 function DeleteAgentButton({ id, name }: { id: string; name: string }) {
-  const remove = useAgentsStore((s) => s.remove);
-  const open = useDialogStore((s) => s.open);
+  const { deleteAgent } = useAgentActions();
   return (
-    <Button
-      variant="destructive"
-      size="sm"
-      onClick={() =>
-        open("confirm", {
-          title: `Delete agent "${name}"?`,
-          description: "The profile is removed for good — its token stops working and its policies are lost.",
-          confirmLabel: "Delete",
-          destructive: true,
-          onConfirm: async () => {
-            await remove(id);
-            toast.success("Agent deleted");
-          },
-        })
-      }
-    >
+    <Button variant="destructive" size="sm" onClick={() => deleteAgent(id, name)}>
       Delete
     </Button>
   );

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "cn";
 import { Button } from "./ui/button";
 
 export function selectedItemClass(selected: boolean): string {
@@ -26,25 +27,31 @@ export function AsideFrame({
   );
 }
 
-/** One selectable row: title, optional subtitle, optional trailing badge. */
-export function SelectRow({
-  selected,
-  onClick,
-  title,
-  subtitle,
-  trailing,
-}: {
+export type SelectRowProps = {
   selected: boolean;
   onClick: () => void;
   title: string;
   subtitle?: string;
   trailing?: ReactNode;
-}) {
+} & Omit<ComponentProps<"button">, "onClick" | "title">;
+
+/**
+ * One selectable row: title, optional subtitle, optional trailing badge.
+ *
+ * Extra button props are forwarded so the row can host a right-click menu
+ * (the trigger handlers land on the underlying <button>).
+ */
+export function SelectRow({ selected, onClick, title, subtitle, trailing, className, ...rest }: SelectRowProps) {
   return (
     <Button
       variant="ghost"
-      className={`h-auto w-full justify-between gap-2 py-1.5 whitespace-normal ${selectedItemClass(selected)}`}
+      className={cn(
+        "h-auto w-full justify-between gap-2 py-1.5 whitespace-normal",
+        selectedItemClass(selected),
+        className,
+      )}
       onClick={onClick}
+      {...rest}
     >
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate">{title}</span>

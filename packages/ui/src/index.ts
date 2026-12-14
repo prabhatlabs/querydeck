@@ -17,6 +17,7 @@ export * from "./components/DetailPanel.js";
 export * from "./components/DetailLayout.js";
 export * from "./components/FilterBuilder.js";
 export * from "./components/SortMenu.js";
+export * from "./components/ItemContextMenu.js";
 export { default as DetailPanel } from "./components/DetailPanel.js";
 export { default as FilterBuilder } from "./components/FilterBuilder.js";
 export { default as SortMenu } from "./components/SortMenu.js";
