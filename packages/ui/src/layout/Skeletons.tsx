@@ -54,7 +54,7 @@ export function SkeletonTree({
   return (
     <div className={cn("space-y-0.5", className)}>
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className={cn("flex h-9 w-full items-center gap-2 rounded-md", nested ? "pl-2 pr-4" : "px-4")}>
+        <div key={i} className={cn("flex h-9 w-full items-center gap-2", nested ? "pl-2 pr-4" : "px-4")}>
           <Skeleton className={cn("shrink-0", nested ? "size-3.5" : "size-4")} />
           <Skeleton className={cn("h-4", BAR_WIDTHS[i % BAR_WIDTHS.length])} />
         </div>

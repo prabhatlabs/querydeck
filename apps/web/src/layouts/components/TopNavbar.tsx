@@ -39,7 +39,7 @@ function WorkspaceSelector() {
   };
 
   if (status === "loading" && items.length === 0) {
-    return <div className="h-8 w-40 animate-pulse rounded-md bg-muted" />;
+    return <div className="h-8 w-40 animate-pulse bg-muted" />;
   }
 
   return (
@@ -57,7 +57,7 @@ function WorkspaceSelector() {
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {items.map((w) => (
             <DropdownMenuItem key={w.id} onClick={() => handleSelect(w.id)}>
-              <div className="bg-accent text-accent-foreground flex aspect-square size-6 items-center justify-center rounded-md">
+              <div className="bg-accent text-accent-foreground flex aspect-square size-6 items-center justify-center">
                 <Database className="size-3" />
               </div>
               <div className="flex flex-col">

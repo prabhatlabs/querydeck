@@ -194,7 +194,7 @@ export function SqlWriteDialog({ id, payload }: { id: string; payload: DialogPay
           </Select>
         </div>
         {op !== "insert" && (
-          <p className="flex items-start gap-1.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+          <p className="flex items-start gap-1.5 bg-destructive/10 p-2 text-xs text-destructive">
             <TriangleAlert className="size-3.5 shrink-0" />
             All rows matching WHERE are affected.
           </p>

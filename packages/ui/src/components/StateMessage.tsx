@@ -32,7 +32,7 @@ export function StateMessage({
   if (variant === "error") {
     const message = title ?? description;
     return boxed ? (
-      <p className={cn("rounded-md bg-destructive/10 p-3 text-sm text-destructive", className)}>{message}</p>
+      <p className={cn("bg-destructive/10 p-3 text-sm text-destructive", className)}>{message}</p>
     ) : (
       <p className={cn("text-sm text-destructive", className)}>{message}</p>
     );

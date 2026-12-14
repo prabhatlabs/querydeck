@@ -66,7 +66,7 @@ export function ViewFormFields({
 export function ViewFormIssues({ issues }: { issues: string[] | null }) {
   if (!issues || issues.length === 0) return null;
   return (
-    <ul className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+    <ul className="space-y-0.5 bg-destructive/10 p-2 text-xs text-destructive">
       {issues.map((issue) => (
         <li key={issue}>{issue}</li>
       ))}
