@@ -7,12 +7,10 @@ type ViewsState = {
   items: SavedViewPublic[];
   status: AsyncStatus;
   error: string | null;
-  selected: string | null;
   fetch: () => Promise<void>;
   create: (input: Parameters<typeof api.createView>[0]) => Promise<SavedViewPublic>;
   update: (id: string, patch: Parameters<typeof api.updateView>[1]) => Promise<SavedViewPublic>;
   remove: (id: string) => Promise<void>;
-  setSelected: (id: string | null) => void;
   clear: () => void;
 };
 
@@ -22,7 +20,6 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
   items: [],
   status: "idle",
   error: null,
-  selected: null,
 
   fetch: async () => {
     const id = ++requestId;
@@ -30,12 +27,7 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
     try {
       const items = (await api.views()) ?? [];
       if (id !== requestId) return;
-      const selected = get().selected;
-      set({
-        items,
-        status: "success",
-        selected: selected && items.some((view) => view.id === selected) ? selected : null,
-      });
+      set({ items, status: "success" });
     } catch (err) {
       if (id !== requestId) return;
       set({ status: "error", error: errorMessage(err, "Failed to load saved views") });
@@ -60,16 +52,11 @@ export const useViewsStore = create<ViewsState>((set, get) => ({
 
   remove: async (id) => {
     await api.deleteView(id);
-    set({
-      items: get().items.filter((item) => item.id !== id),
-      selected: get().selected === id ? null : get().selected,
-    });
+    set({ items: get().items.filter((item) => item.id !== id) });
   },
-
-  setSelected: (id) => set({ selected: id }),
 
   clear: () => {
     requestId += 1;
-    set({ items: [], status: "idle", error: null, selected: null });
+    set({ items: [], status: "idle", error: null });
   },
 }));

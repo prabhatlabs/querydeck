@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../lib/api";
 import { errorMessage } from "../../lib/valueUtils";
-import { useDialogStore } from "../../store/dialog";
+import { useViewActions } from "../../hooks/use-view-actions";
 import { useViewsStore } from "../../store/views";
 import { EngineBadge } from "../EngineBadge";
 import JsonEditor from "../common/JsonEditor";
@@ -70,16 +70,29 @@ function buildParams(
   return { params };
 }
 
-export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; workspaceName: string }) {
-  const open = useDialogStore((s) => s.open);
-  const removeView = useViewsStore((s) => s.remove);
+export function ViewDetail({
+  view,
+  workspaceName,
+  editing,
+  onEditingChange,
+  onDeleted,
+}: {
+  view: SavedViewPublic;
+  workspaceName: string;
+  /** Edit mode — owned by the route, not by this component. */
+  editing: boolean;
+  /** Switch this view between view mode and edit mode. */
+  onEditingChange: (id: string, editing: boolean) => void;
+  /** Called after the view was deleted. */
+  onDeleted: () => void;
+}) {
   const updateView = useViewsStore((s) => s.update);
+  const { deleteView, shareView } = useViewActions();
   const [values, setValues] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(view.name);
   const [description, setDescription] = useState(view.description ?? "");
   const [definitionText, setDefinitionText] = useState(() => JSON.stringify(view.definition, null, 2));
@@ -92,7 +105,6 @@ export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; wor
     setResult(null);
     setSummary(null);
     setRunError(null);
-    setEditing(false);
     setIssues(null);
   }, [view.id]);
 
@@ -102,12 +114,12 @@ export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; wor
     setDefinitionText(JSON.stringify(view.definition, null, 2));
     setParamsText(JSON.stringify(view.params, null, 2));
     setIssues(null);
-    setEditing(true);
+    onEditingChange(view.id, true);
   }
 
   function cancelEdit() {
-    setEditing(false);
     setIssues(null);
+    onEditingChange(view.id, false);
   }
 
   async function saveEdit() {
@@ -136,7 +148,7 @@ export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; wor
     try {
       await updateView(view.id, parsed.data);
       toast.success("Saved view updated");
-      setEditing(false);
+      onEditingChange(view.id, false);
     } catch (err) {
       const message = errorMessage(err, "Failed to update view");
       setIssues([message]);
@@ -170,16 +182,7 @@ export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; wor
   }
 
   function remove() {
-    open("confirm", {
-      title: `Delete "${view.name}"?`,
-      description: "Agents shared on this view will no longer be able to run it.",
-      confirmLabel: "Delete",
-      destructive: true,
-      onConfirm: async () => {
-        await removeView(view.id);
-        toast.success("Deleted");
-      },
-    });
+    deleteView(view.id, view.name, onDeleted);
   }
 
   return (
@@ -221,7 +224,7 @@ export function ViewDetail({ view, workspaceName }: { view: SavedViewPublic; wor
               <Button variant="outline" size="sm" onClick={startEdit}>
                 Edit
               </Button>
-              <Button variant="outline" size="sm" onClick={() => open("shareView", { viewId: view.id })}>
+              <Button variant="outline" size="sm" onClick={() => shareView(view.id)}>
                 Agent access
               </Button>
               <Button variant="outline" size="sm" onClick={remove}>

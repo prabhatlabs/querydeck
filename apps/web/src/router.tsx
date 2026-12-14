@@ -28,7 +28,12 @@ const router = createBrowserRouter([
           { index: true, element: <Home /> },
           { path: "agents", element: <AgentsPage /> },
           { path: "approvals", element: <ApprovalsPage /> },
+          // Saved views: the selected id and the mode live in the URL, so a view
+          // can be linked, reloaded, and opened straight in edit mode.
           { path: "views", element: <ViewsPage /> },
+          { path: "views/new", element: <ViewsPage /> },
+          { path: "views/:viewId", element: <ViewsPage /> },
+          { path: "views/:viewId/:mode", element: <ViewsPage /> },
           { path: "log", element: <LogPage /> },
           { path: "settings", element: <SettingsPage /> },
           {

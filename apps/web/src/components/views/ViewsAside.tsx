@@ -1,5 +1,5 @@
 import type { SavedViewPublic, WorkspacePublic } from "@querydeck/types";
-import { AsideFrame, SelectRow, StateMessage } from "@querydeck/ui";
+import { AsideFrame, ItemContextMenu, SelectRow, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { EngineBadge } from "../EngineBadge";
 import { viewTarget } from "./viewFormat";
 
@@ -9,11 +9,13 @@ export function ViewsAside({
   workspaces,
   selected,
   onSelect,
+  menuItemsFor,
 }: {
   views: SavedViewPublic[];
   workspaces: WorkspacePublic[];
   selected: string | null;
   onSelect: (id: string) => void;
+  menuItemsFor: (view: SavedViewPublic) => ContextMenuEntry[];
 }) {
   const workspaceName = new Map(workspaces.map((workspace) => [workspace.id, workspace.name]));
 
@@ -24,14 +26,15 @@ export function ViewsAside({
         {views.map((view) => {
           const workspace = workspaceName.get(view.workspaceId) ?? "Unknown workspace";
           return (
-            <SelectRow
-              key={view.id}
-              selected={selected === view.id}
-              onClick={() => onSelect(view.id)}
-              title={view.name}
-              subtitle={`${workspace} · ${viewTarget(view.definition)}`}
-              trailing={<EngineBadge engine={view.engine} className="shrink-0" />}
-            />
+            <ItemContextMenu key={view.id} label={view.name} items={menuItemsFor(view)}>
+              <SelectRow
+                selected={selected === view.id}
+                onClick={() => onSelect(view.id)}
+                title={view.name}
+                subtitle={`${workspace} · ${viewTarget(view.definition)}`}
+                trailing={<EngineBadge engine={view.engine} className="shrink-0" />}
+              />
+            </ItemContextMenu>
           );
         })}
       </div>

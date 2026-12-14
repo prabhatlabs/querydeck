@@ -1,7 +1,11 @@
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AsideMain, AsideSplit, StateMessage } from "@querydeck/ui";
+import { AsideMain, AsideSplit, StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
+import { Braces, Copy, FolderOpen, PenLine, Trash, Users } from "lucide-react";
+import type { SavedViewPublic } from "@querydeck/types";
+import { useViewActions } from "../../hooks/use-view-actions";
+import { copyToClipboard } from "../../lib/clipboard";
 import { useAgentsStore } from "../../store/agents";
 import { useViewsStore } from "../../store/views";
 import { ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, useViewsLayoutStore, viewsAsideSnapSizes } from "../../store/viewsLayout";
@@ -10,22 +14,65 @@ import { ViewCreateForm } from "./ViewCreateForm";
 import { ViewDetail } from "./ViewDetail";
 import { ViewsAside } from "./ViewsAside";
 
+type ViewMenuActions = {
+  onSelect: (id: string | null) => void;
+  onEditingChange: (id: string, editing: boolean) => void;
+  deleteView: (id: string, name: string) => void;
+  shareView: (id: string) => void;
+};
+
+/** Right-click menu for one saved view row. */
+function viewMenuItems(view: SavedViewPublic, actions: ViewMenuActions): ContextMenuEntry[] {
+  return [
+    { label: "Open", icon: FolderOpen, onSelect: () => actions.onSelect(view.id) },
+    { label: "Edit", icon: PenLine, onSelect: () => actions.onEditingChange(view.id, true) },
+    { label: "Agent access", icon: Users, onSelect: () => actions.shareView(view.id) },
+    {
+      label: "Copy ID",
+      icon: Copy,
+      separatorBefore: true,
+      onSelect: () => void copyToClipboard(view.id, "View ID copied"),
+    },
+    {
+      label: "Copy name",
+      icon: Copy,
+      onSelect: () => void copyToClipboard(view.name, "View name copied"),
+    },
+    {
+      label: "Copy definition JSON",
+      icon: Braces,
+      onSelect: () => void copyToClipboard(JSON.stringify(view.definition, null, 2), "View definition copied"),
+    },
+    {
+      label: "Delete",
+      icon: Trash,
+      variant: "destructive",
+      separatorBefore: true,
+      onSelect: () => actions.deleteView(view.id, view.name),
+    },
+  ];
+}
+
 export default function ViewsPanel({
+  viewId,
+  editing,
   creating,
+  onSelect,
+  onEditingChange,
   onCreatingChange,
 }: {
+  /** Selected view id — comes from the URL. */
+  viewId: string | null;
+  /** Edit mode for the selected view — comes from the URL. */
+  editing: boolean;
+  /** The create form is open — comes from the URL. */
   creating: boolean;
+  onSelect: (id: string | null) => void;
+  onEditingChange: (id: string, editing: boolean) => void;
   onCreatingChange: (creating: boolean) => void;
 }) {
-  const { views, status, error, fetch, selected, setSelected } = useViewsStore(
-    useShallow((s) => ({
-      views: s.items,
-      status: s.status,
-      error: s.error,
-      fetch: s.fetch,
-      selected: s.selected,
-      setSelected: s.setSelected,
-    })),
+  const { views, status, error, fetch } = useViewsStore(
+    useShallow((s) => ({ views: s.items, status: s.status, error: s.error, fetch: s.fetch })),
   );
   const { agents, agentsStatus, fetchAgents } = useAgentsStore(
     useShallow((s) => ({ agents: s.items, agentsStatus: s.status, fetchAgents: s.fetch })),
@@ -36,6 +83,7 @@ export default function ViewsPanel({
   const { asideWidth, setAsideWidth } = useViewsLayoutStore(
     useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
   );
+  const { deleteView, shareView } = useViewActions();
 
   useEffect(() => {
     if (status === "idle") fetch();
@@ -46,6 +94,13 @@ export default function ViewsPanel({
   useEffect(() => {
     if (wsStatus === "idle") fetchWorkspaces();
   }, [wsStatus, fetchWorkspaces]);
+
+  // A view that vanished (deleted elsewhere, or a stale link) must not leave
+  // the page pointing at nothing.
+  useEffect(() => {
+    if (status !== "success" || !viewId) return;
+    if (!views.some((view) => view.id === viewId)) onSelect(null);
+  }, [status, viewId, views, onSelect]);
 
   if ((status === "idle" || status === "loading") && !views.length) return <StateMessage variant="loading" />;
   if (status === "error") {
@@ -59,10 +114,19 @@ export default function ViewsPanel({
     );
   }
 
-  const selectedView = views.find((view) => view.id === selected) ?? null;
+  const selectedView = viewId ? (views.find((view) => view.id === viewId) ?? null) : null;
   const workspaceName = selectedView
     ? (workspaces.find((workspace) => workspace.id === selectedView.workspaceId)?.name ?? "Unknown workspace")
     : "";
+
+  const menuActions: ViewMenuActions = {
+    onSelect,
+    onEditingChange,
+    // Deleting the view that is open leaves the page; deleting another one
+    // must not kick the user out of what they were reading.
+    deleteView: (id, name) => deleteView(id, name, () => (id === viewId ? onSelect(null) : undefined)),
+    shareView,
+  };
 
   return (
     <AsideSplit
@@ -71,11 +135,9 @@ export default function ViewsPanel({
         <ViewsAside
           views={views}
           workspaces={workspaces}
-          selected={creating ? null : selected}
-          onSelect={(id) => {
-            setSelected(id);
-            onCreatingChange(false);
-          }}
+          selected={creating ? null : viewId}
+          onSelect={(id) => onSelect(id)}
+          menuItemsFor={(view) => viewMenuItems(view, menuActions)}
         />
       }
       asideSize={asideWidth}
@@ -97,14 +159,18 @@ export default function ViewsPanel({
                 workspaces={workspaces}
                 agents={agents}
                 onCancel={() => onCreatingChange(false)}
-                onCreated={(view) => {
-                  setSelected(view.id);
-                  onCreatingChange(false);
-                }}
+                onCreated={(view) => onSelect(view.id)}
               />
             )
           ) : selectedView ? (
-            <ViewDetail key={selectedView.id} view={selectedView} workspaceName={workspaceName} />
+            <ViewDetail
+              key={selectedView.id}
+              view={selectedView}
+              workspaceName={workspaceName}
+              editing={editing}
+              onEditingChange={onEditingChange}
+              onDeleted={() => onSelect(null)}
+            />
           ) : (
             <StateMessage
               variant="empty"
