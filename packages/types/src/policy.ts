@@ -172,8 +172,6 @@ export interface PolicyControls {
   results: ResultControls;
   rate: RateControls;
   audit: AuditControls;
-  /** Writes require a two-step preview/confirm token. */
-  requireConfirm: boolean;
 }
 
 // --- Engine-specific controls -------------------------------------------------------
@@ -258,13 +256,19 @@ export interface ElevatedScope {
 }
 
 export interface ElevatedControls {
+  /**
+   * Self-service elevation envelope. When enabled, an agent may request the
+   * operations listed in `ops` — bounded by `scopes` and expiring after
+   * `ttlSeconds` — WITHOUT a human decision. The policy is the only gate;
+   * there is no approval queue.
+   */
   enabled: boolean;
+  /** Maximum lifetime of a self-granted elevation. */
   ttlSeconds: number;
-  requiresApproval: boolean;
+  /** Operations the agent may elevate to (e.g. "insert", "delete", "export"). */
   ops: string[];
+  /** Objects the elevation is limited to. Empty = whole workspace. */
   scopes: ElevatedScope[];
-  /** Prod bindings/writes require explicit human approval. */
-  prodRequiresApproval: boolean;
 }
 
 export interface SqlScope {
@@ -404,7 +408,6 @@ export const DEFAULT_CONTROLS: PolicyControls = {
   results: DEFAULT_RESULTS,
   rate: DEFAULT_RATE,
   audit: DEFAULT_AUDIT,
-  requireConfirm: false,
 };
 
 export const DEFAULT_SQL_CONTROLS: SqlControls = {
@@ -492,10 +495,8 @@ export const DEFAULT_MONGO_CONTROLS: MongoControls = {
 export const DEFAULT_ELEVATED: ElevatedControls = {
   enabled: false,
   ttlSeconds: 900,
-  requiresApproval: true,
   ops: [],
   scopes: [],
-  prodRequiresApproval: true,
 };
 
 export const DEFAULT_SQL_POLICY: SqlPolicy = {
@@ -534,15 +535,107 @@ export const DEFAULT_MONGO_POLICY: MongoPolicy = {
 
 export type PolicyPresetName = Exclude<PolicyPreset, "custom">;
 
-/** Safe starting points surfaced in the UI; applied by seedPresetPolicy in @querydeck/core. */
+/** Safe starting points surfaced in the UI; applied by applyPolicyPreset. */
 export const POLICY_PRESET_NAMES: PolicyPresetName[] = ["read-analytics", "support-lookup", "ops-write", "prod-read"];
 
 export const POLICY_PRESET_LABELS: Record<PolicyPresetName, string> = {
   "read-analytics": "Read analytics (read only, bounded)",
   "support-lookup": "Support lookup (read only, 90-day window)",
   "ops-write": "Ops write (insert/update, no delete/DDL)",
-  "prod-read": "Prod read (read only, approval-aware)",
+  "prod-read": "Prod read (read only, tight limits)",
 };
+
+const READ_ONLY_SQL: SqlPolicy["operations"] = {
+  read: true,
+  insert: false,
+  update: false,
+  delete: false,
+  ddl: false,
+};
+
+const READ_ONLY_MONGO: MongoPolicy["operations"] = {
+  find: true,
+  aggregate: true,
+  count: true,
+  estimatedCount: true,
+  distinct: true,
+  describe: true,
+  insert: false,
+  update: false,
+  delete: false,
+};
+
+/**
+ * THE preset definition. The server seeds policies with it and the UI applies it,
+ * so what the user clicks is exactly what gets stored and enforced.
+ */
+export function applyPolicyPreset(
+  base: AgentPolicy,
+  preset: PolicyPresetName,
+  environment: PolicyEnvironment = base.environment,
+): AgentPolicy {
+  const next = structuredClone(base);
+  next.preset = preset;
+  next.environment = environment;
+
+  if (isSqlPolicy(next)) {
+    applySqlPreset(next, preset);
+    return next;
+  }
+  applyMongoPreset(next, preset);
+  return next;
+}
+
+function applySqlPreset(policy: SqlPolicy, preset: PolicyPresetName): void {
+  const readOnly = READ_ONLY_SQL;
+  if (preset === "read-analytics") {
+    policy.operations = readOnly;
+    return;
+  }
+  if (preset === "support-lookup") {
+    policy.controls.rows.maxAgeDays = 90;
+    policy.controls.fields.mode = "partial";
+    policy.operations = readOnly;
+    return;
+  }
+  if (preset === "ops-write") {
+    policy.operations = { ...readOnly, insert: true, update: true };
+    policy.sql.writes.maxAffectedRows = 25;
+    return;
+  }
+  // prod-read: read only, tighter limits, slower rate, no export.
+  policy.environment = "prod";
+  policy.limits = { ...policy.limits, maxRows: 500, maxPageSize: 100, timeoutMs: 15_000 };
+  policy.controls.rate.perMinute = 60;
+  policy.controls.dangerous.export = false;
+  policy.operations = readOnly;
+}
+
+function applyMongoPreset(policy: MongoPolicy, preset: PolicyPresetName): void {
+  const readOnly = READ_ONLY_MONGO;
+  if (preset === "read-analytics") {
+    policy.operations = readOnly;
+    return;
+  }
+  if (preset === "support-lookup") {
+    policy.controls.rows.maxAgeDays = 90;
+    policy.controls.fields.mode = "partial";
+    policy.operations = readOnly;
+    return;
+  }
+  if (preset === "ops-write") {
+    policy.operations = { ...readOnly, aggregate: false, insert: true, update: true };
+    policy.mongo.writes.maxMatched = 25;
+    policy.mongo.writes.maxModified = 25;
+    return;
+  }
+  // prod-read: read only, tighter limits, slower rate, no export.
+  policy.environment = "prod";
+  policy.limits = { ...policy.limits, maxDocs: 500, maxPageSize: 100, timeoutMs: 15_000 };
+  policy.controls.rate.perMinute = 60;
+  policy.controls.dangerous.export = false;
+  policy.operations = readOnly;
+}
 
 /** Convenience: is this policy a SQL policy? (Discriminates by engine-specific section.) */
 export function isSqlPolicy(policy: AgentPolicy): policy is SqlPolicy {

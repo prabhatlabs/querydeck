@@ -151,7 +151,7 @@ export default function TableDataBody({
         open={expandedIndex !== null}
         className={containerClassName}
         viewer={
-          <div className="h-full w-full min-h-0 min-w-0 border overflow-auto [&_[data-slot=table-container]]:overflow-visible">
+          <div className="h-full w-full min-h-0 min-w-0 border overflow-auto **:data-[slot=table-container]:overflow-visible">
             <Table className="w-fit border-b">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>

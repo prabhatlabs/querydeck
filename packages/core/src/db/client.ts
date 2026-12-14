@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { SCHEMA } from "./schema.js";
+import { migrateToPolicyOnlyGate } from "./migrations.js";
 
 export const DEFAULT_DB_PATH = join(homedir(), ".querydeck", "querydeck.db");
 const dbPath = process.env.QUERYDECK_DB_PATH ?? DEFAULT_DB_PATH;
@@ -14,6 +15,11 @@ export type Db = DatabaseSync;
 
 let instance: Db | null = null;
 
+/**
+ * Remove policy keys that no longer exist from stored policy JSON.
+ * The policy schemas are .strict(), so a leftover key makes validation fail and
+ * the agent silently falls back to the read-only default — a lockout, not a fix.
+ */
 export function openDb(): Db {
   if (instance) return instance;
   mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
@@ -36,6 +42,9 @@ export function openDb(): Db {
   ensureColumn("agent_workspaces", "created_at", "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
   ensureColumn("agent_policies", "updated_at", "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP");
   ensureColumn("schema_layouts", "viewport_json", "viewport_json TEXT NOT NULL DEFAULT '{}'");
+
+  // v3: the approval gate is gone; the policy is the only gate.
+  migrateToPolicyOnlyGate(db);
   for (const [column, ddl] of [
     ["target", "target TEXT"],
     ["filter_hash", "filter_hash TEXT"],

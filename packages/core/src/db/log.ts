@@ -10,6 +10,7 @@ import { sha256Hex } from "../crypto/hash.js";
 import { LIMITS, effectiveConcurrency } from "../limits/service.js";
 import { withActorSlot } from "../limits/concurrency.js";
 import { getSqlPolicy, getMongoPolicy } from "../agents/policy.js";
+import { runWithAuditContext, createAuditContext } from "./audit-context.js";
 
 export interface LogWriteRow {
   ts?: string;
@@ -106,8 +107,17 @@ export interface LogEntry {
   filterHash?: string;
   queryId?: string;
   rows?: number;
-  breakGlass?: boolean;
+  /**
+   * Break-glass tag: the operation was authorised by an elevation grant rather
+   * than the base policy. A function is resolved when the entry is written, so
+   * the policy guard (which runs inside the operation) can report it.
+   */
+  breakGlass?: boolean | (() => boolean);
   costEstimate?: number;
+}
+
+function breakGlassFlag(entry: LogEntry): boolean {
+  return typeof entry.breakGlass === "function" ? entry.breakGlass() : (entry.breakGlass ?? false);
 }
 
 function workspaceEngine(db: Db, workspaceId: string | null): "postgres" | "mongodb" | null {
@@ -163,8 +173,12 @@ export async function withQueryLog<T>(
     entry.actor.type === "agent"
       ? () => withActorSlot(entry.actor.id, concurrencyLimit(db, entry.actor, entry.workspaceId), fn)
       : fn;
+  // The guard runs inside `fn`, so it marks the shared context; the log entry
+  // is written afterwards and reads the mark back.
+  const ctx = createAuditContext();
+  const elevated = () => breakGlassFlag(entry) || ctx.elevated;
   try {
-    const result = await run();
+    const result = await runWithAuditContext(ctx, run);
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
@@ -177,7 +191,7 @@ export async function withQueryLog<T>(
       target: entry.target ?? null,
       filter_hash: entry.filterHash ?? null,
       rows: entry.rows ?? null,
-      break_glass: entry.breakGlass ?? false,
+      break_glass: elevated(),
       query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
@@ -200,7 +214,7 @@ export async function withQueryLog<T>(
       rows: entry.rows ?? null,
       deny_reason: blocked ? message.slice(0, 500) : null,
       rule: err instanceof QueryDeckError ? err.code : null,
-      break_glass: entry.breakGlass ?? false,
+      break_glass: elevated(),
       query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
@@ -291,9 +305,6 @@ export function pruneLog(db: Db, opts: { maxAgeDays?: number; maxRows?: number }
   );
   // Housekeeping for v2 tables.
   db.prepare(`DELETE FROM result_pages WHERE expires_at < ?`).run(new Date().toISOString());
-  db.prepare(
-    `UPDATE approval_requests SET status = 'expired' WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < ?`,
-  ).run(new Date().toISOString());
   db.prepare(`DELETE FROM policy_alerts WHERE acknowledged = 1 AND ts < datetime('now', ?)`).run("-30 days");
 }
 

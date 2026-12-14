@@ -1,11 +1,10 @@
-// Structured SQL writes (v2) through the shared pipeline: policy gate, write
-// confirmation (soft mode), mandatory/default row filters, capped affected rows,
-// RETURNING policy, soft-delete rewrite, masking, ONE audit log entry.
-// REST never exposes these; MCP tools call them with the agent actor — same code path.
+// Structured SQL writes (v2) through the shared pipeline: policy gate, mandatory/default
+// row filters, capped affected rows, RETURNING policy, soft-delete rewrite, masking, ONE
+// audit log entry. REST never exposes these; MCP tools call them with the agent actor —
+// same code path.
 import {
   QueryDeckError,
   assertResultBytes,
-  assertWriteConfirmed,
   maskRows,
   resolveSqlGuard,
   resolveWorkspaceForEngine,
@@ -65,7 +64,6 @@ async function runWrite(
   target: WriteTarget,
   build: (guard: ResolvedGuard<SqlPolicy>) => BuiltWrite | BuiltWrite[],
   verb: string,
-  confirmPayload: unknown,
 ): Promise<WriteResult> {
   const label = `sql:${verb} ${target.schema}.${target.table}`;
   return withQueryLog(
@@ -76,15 +74,11 @@ async function runWrite(
       const built = build(guard);
       const statements = Array.isArray(built) ? built : [built];
       if (statements.length === 0) throw new QueryDeckError("No SQL statements to execute", "INVALID_WRITE", 400);
-      if (actor.type === "agent") {
-        if (op === "ddl") {
-          for (const statement of statements) {
-            if (!isDdlAllowed(guard.policy, statement.sql)) {
-              throw QueryDeckError.blocked("this DDL statement is not in the policy allowlist", "DDL_DENIED", 403);
-            }
+      if (actor.type === "agent" && op === "ddl") {
+        for (const statement of statements) {
+          if (!isDdlAllowed(guard.policy, statement.sql)) {
+            throw QueryDeckError.blocked("this DDL statement is not in the policy allowlist", "DDL_DENIED", 403);
           }
-        } else {
-          assertWriteConfirmed(db, actor, workspaceId, guard.policy, confirmPayload);
         }
       }
       // Resolve (and decrypt) only AFTER binding+policy pass.
@@ -134,7 +128,6 @@ export async function insertRecord(
       };
     },
     "insert",
-    { op: "insert", schema: req.schema, table: req.table, record: req.record },
   );
 }
 
@@ -168,7 +161,6 @@ export async function updateRecord(
       return { sql, params };
     },
     "update",
-    { op: "update", schema: req.schema, table: req.table, set: req.set, where: req.where },
   );
 }
 
@@ -207,7 +199,6 @@ export async function deleteRecord(
       return { sql, params };
     },
     "delete",
-    { op: "delete", schema: req.schema, table: req.table, where: req.where },
   );
 }
 
@@ -239,7 +230,6 @@ export async function addColumn(
       };
     },
     "add_column",
-    { op: "ddl", schema: req.schema, table: req.table },
   );
 }
 
@@ -292,6 +282,5 @@ export async function editColumn(
     { schema: req.schema, table: req.table },
     () => buildEditColumnStatements(req),
     "edit_column",
-    { op: "ddl", schema: req.schema, table: req.table },
   );
 }

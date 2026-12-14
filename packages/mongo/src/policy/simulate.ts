@@ -7,6 +7,7 @@ import {
   getAgentBinding,
   getMongoPolicy,
   grantCovers,
+  envelopeAllows,
 } from "@querydeck/core";
 import type { MongoPolicy, SimulationResult, SimulatedDecision } from "@querydeck/types";
 import { validateFilter, validatePipeline, validateProjection, validateSort } from "../validation/pipeline.js";
@@ -23,7 +24,15 @@ export function simulateMongoFind(
   grants: Grants = [],
 ): SimulationResult {
   const ev = evalMongoOperation(policy, "find", { db, collection });
-  const covered = !ev.allowed && grantCovers(grants, "find", { db, collection });
+  const scopeArg = { db, collection };
+  const covered =
+    !ev.allowed && grantCovers(grants, "find", scopeArg) && envelopeAllows(policy.elevated, "find", scopeArg);
+  const elevatable = !ev.allowed && !covered && envelopeAllows(policy.elevated, "find", scopeArg);
+  const warnings = elevatable
+    ? [
+        `find at ${db}.${collection} is outside the base policy but inside the elevated envelope — the agent can request it (request_elevation).`,
+      ]
+    : [];
   const decisions: SimulatedDecision[] = [
     {
       operation: "find",
@@ -33,7 +42,7 @@ export function simulateMongoFind(
     },
   ];
   if (!ev.allowed && !covered) {
-    return { allowed: false, reason: `find denied by rule ${ev.rule}`, rule: ev.rule, warnings: [], decisions };
+    return { allowed: false, reason: `find denied by rule ${ev.rule}`, rule: ev.rule, warnings, decisions };
   }
   try {
     validateFilter(filter, policy, { requireNonEmpty: true });
@@ -48,7 +57,7 @@ export function simulateMongoFind(
       decisions,
     };
   }
-  return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings: [], decisions };
+  return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings, decisions };
 }
 
 export function simulateMongoAggregate(
@@ -59,7 +68,15 @@ export function simulateMongoAggregate(
   grants: Grants = [],
 ): SimulationResult {
   const ev = evalMongoOperation(policy, "aggregate", { db, collection });
-  const covered = !ev.allowed && grantCovers(grants, "aggregate", { db, collection });
+  const scopeArg = { db, collection };
+  const covered =
+    !ev.allowed && grantCovers(grants, "aggregate", scopeArg) && envelopeAllows(policy.elevated, "aggregate", scopeArg);
+  const elevatable = !ev.allowed && !covered && envelopeAllows(policy.elevated, "aggregate", scopeArg);
+  const warnings = elevatable
+    ? [
+        `aggregate at ${db}.${collection} is outside the base policy but inside the elevated envelope — the agent can request it (request_elevation).`,
+      ]
+    : [];
   const decisions: SimulatedDecision[] = [
     {
       operation: "aggregate",
@@ -69,7 +86,7 @@ export function simulateMongoAggregate(
     },
   ];
   if (!ev.allowed && !covered) {
-    return { allowed: false, reason: `aggregate denied by rule ${ev.rule}`, rule: ev.rule, warnings: [], decisions };
+    return { allowed: false, reason: `aggregate denied by rule ${ev.rule}`, rule: ev.rule, warnings, decisions };
   }
   try {
     validatePipeline(pipeline, policy);
@@ -82,7 +99,7 @@ export function simulateMongoAggregate(
       decisions,
     };
   }
-  return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings: [], decisions };
+  return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings, decisions };
 }
 
 export function simulateMongoForAgent(
@@ -101,10 +118,10 @@ export function simulateMongoForAgent(
     | { kind: "mongo-aggregate"; db: string; collection: string; pipeline: Record<string, unknown>[] },
 ): SimulationResult {
   const binding = getAgentBinding(db, agentId, workspaceId);
-  if (!binding || binding.approval_status !== "approved") {
+  if (!binding) {
     return {
       allowed: false,
-      reason: "agent is not bound to this workspace (or approval is pending)",
+      reason: "agent is not bound to this workspace",
       rule: "WORKSPACE_NOT_BOUND",
       warnings: [],
       decisions: [],

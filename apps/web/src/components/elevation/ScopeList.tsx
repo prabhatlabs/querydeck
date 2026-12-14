@@ -1,5 +1,5 @@
 import { Badge } from "@querydeck/ui/components/ui/badge";
-import { scopeLines } from "./approvalFormat";
+import { scopeLines } from "./elevationFormat";
 
 export function OpsBadges({ ops }: { ops: string[] }) {
   return (

@@ -97,4 +97,58 @@ describe("agent identity", () => {
     expect(db.prepare(`SELECT COUNT(*) AS c FROM agent_policies WHERE agent_id = ?`).get(agent.id)).toEqual({ c: 0 });
     expect(deleteAgent(db, agent.id)).toBe(false);
   });
+
+  test("a binding is effective immediately — there is no approval step", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "ws-prod");
+    db.prepare(`UPDATE workspaces SET environment = 'prod' WHERE id = ?`).run(ws);
+    const { agent } = createAgent(db, "prod-agent", [ws]);
+
+    const binding = db
+      .prepare(`SELECT approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agent.id, ws) as { approval_status: string };
+    expect(binding.approval_status).toBe("approved");
+    // And the workspace shows up for the agent right away.
+    expect(getAgentWorkspaces(db, agent.id).map((w) => w.id)).toEqual([ws]);
+  });
+
+  test("a prod workspace is seeded with a read-only prod policy", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "ws-prod");
+    db.prepare(`UPDATE workspaces SET environment = 'prod' WHERE id = ?`).run(ws);
+    const { agent } = createAgent(db, "prod-agent", [ws]);
+
+    const row = db
+      .prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agent.id, ws) as { policy_json: string };
+    const policy = JSON.parse(row.policy_json) as {
+      environment: string;
+      preset: string;
+      operations: Record<string, boolean>;
+      limits: { maxRows: number };
+    };
+
+    expect(policy.environment).toBe("prod");
+    expect(policy.preset).toBe("prod-read");
+    expect(policy.operations.read).toBe(true);
+    expect(policy.operations.insert).toBe(false);
+    expect(policy.operations.delete).toBe(false);
+    // Tighter limits than the default read-only policy.
+    expect(policy.limits.maxRows).toBe(500);
+  });
+
+  test("a dev workspace is seeded with the read-only default policy", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "ws-dev");
+    const { agent } = createAgent(db, "dev-agent", [ws]);
+
+    const row = db
+      .prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agent.id, ws) as { policy_json: string };
+    const policy = JSON.parse(row.policy_json) as { environment: string; operations: Record<string, boolean> };
+
+    expect(policy.environment).toBe("dev");
+    expect(policy.operations.read).toBe(true);
+    expect(policy.operations.insert).toBe(false);
+  });
 });

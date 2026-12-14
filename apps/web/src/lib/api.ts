@@ -46,9 +46,7 @@ import type {
   McpHealthResponse,
   UiPreferences,
   ExportFormat,
-  ApprovalPublic,
   ElevationGrantPublic,
-  RequestElevationInput,
   SavedViewPublic,
   SavedViewDefinition,
   SavedViewParam,
@@ -279,24 +277,11 @@ export const api = {
       `/api/agents/${encodeURIComponent(id)}/policies/${encodeURIComponent(workspaceId)}/versions?${qs({ limit })}`,
     ),
 
-  // approvals / elevation
-  approvals: (status?: string) => req<ApprovalPublic[]>(`/api/approvals?${qs({ status })}`),
-  approve: (id: string, reason?: string) =>
-    req<ApprovalPublic>(`/api/approvals/${encodeURIComponent(id)}/approve`, {
-      method: "POST",
-      body: JSON.stringify({ reason }),
-    }),
-  deny: (id: string, reason?: string) =>
-    req<ApprovalPublic>(`/api/approvals/${encodeURIComponent(id)}/deny`, {
-      method: "POST",
-      body: JSON.stringify({ reason }),
-    }),
-  grantElevation: (agentId: string, body: RequestElevationInput) =>
-    req<ElevationGrantPublic>(`/api/agents/${encodeURIComponent(agentId)}/elevation`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  grants: () => req<ElevationGrantPublic[]>("/api/grants"),
+  // elevation grants
+  grants: (params?: { agentId?: string; workspaceId?: string }) => {
+    const query = qs(params ?? {});
+    return req<ElevationGrantPublic[]>(`/api/grants${query ? `?${query}` : ""}`);
+  },
   revokeGrant: (id: string) =>
     req<{ revoked: boolean }>(`/api/grants/${encodeURIComponent(id)}/revoke`, { method: "POST" }),
 

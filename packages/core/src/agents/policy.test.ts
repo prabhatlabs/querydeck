@@ -139,6 +139,33 @@ describe("non-throwing listing checks", () => {
     expect(isMongoOperationAllowed(db, agent, ws, "find", { db: "shop", collection: "orders" })).toBe(true);
   });
 
+  test("an unbound workspace is never visible to an agent", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "m3");
+    const other = seedWorkspace(db, "m4");
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a5", "a5", "hash5");
+    // The agent is bound to m4 only — m3 must stay invisible.
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a5", other);
+    setPolicy(db, "a5", ws, sqlPolicy([]));
+    const agent = { type: "agent" as const, id: "a5" };
+
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(false);
+  });
+
+  test("a denied binding blocks access even though the policy allows it", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "m5");
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a6", "a6", "hash6");
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'denied')`).run(
+      "a6",
+      ws,
+    );
+    setPolicy(db, "a6", ws, sqlPolicy([]));
+    const agent = { type: "agent" as const, id: "a6" };
+
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(false);
+  });
+
   test("mongo listing checks also enforce object allow/deny", () => {
     const db = memoryDb();
     const ws = seedWorkspace(db, "m2", "mongodb");

@@ -11,6 +11,7 @@ import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import JsonEditor from "../common/JsonEditor";
 import { EngineBadge } from "../EngineBadge";
+import { ElevatedAccessEditor } from "./ElevatedAccessEditor";
 import { PolicySimulator } from "./PolicySimulator";
 import { useAgentsStore } from "../../store/agents";
 import { api } from "../../lib/api";
@@ -19,14 +20,20 @@ import type {
   AgentPolicy,
   AgentPublic,
   EffectivePermissions,
+  ElevatedScope,
   Engine,
   MongoOperation,
-  PolicyPreset,
   PolicyPresetName,
   SqlOperation,
   WorkspacePublic,
 } from "@querydeck/types";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY, POLICY_PRESET_LABELS, POLICY_PRESET_NAMES } from "@querydeck/types";
+import {
+  applyPolicyPreset,
+  DEFAULT_MONGO_POLICY,
+  DEFAULT_SQL_POLICY,
+  POLICY_PRESET_LABELS,
+  POLICY_PRESET_NAMES,
+} from "@querydeck/types";
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 
 const SQL_OPS: SqlOperation[] = ["read", "insert", "update", "delete", "ddl"];
@@ -42,45 +49,12 @@ const MONGO_OPS: MongoOperation[] = [
   "delete",
 ];
 
-function withOps(policy: AgentPolicy, ops: Record<string, boolean>): AgentPolicy {
-  return { ...policy, operations: { ...policy.operations, ...ops } } as AgentPolicy;
-}
-
-/** Apply a preset client-side (the server stores exactly what it is sent). */
+/**
+ * Apply a preset. The definition lives in @querydeck/types so the UI and the
+ * server agree exactly on what a preset means.
+ */
 function applyPreset(base: AgentPolicy, preset: PolicyPresetName): AgentPolicy {
-  const next = structuredClone(base);
-  next.preset = preset as PolicyPreset;
-  const readOnly = {
-    read: true,
-    find: true,
-    aggregate: true,
-    count: true,
-    estimatedCount: true,
-    distinct: true,
-    describe: true,
-    insert: false,
-    update: false,
-    delete: false,
-    ddl: false,
-  };
-  if (preset === "read-analytics") return withOps(next, readOnly);
-  if (preset === "support-lookup") {
-    next.controls.rows.maxAgeDays = 90;
-    next.controls.fields.mode = "partial";
-    return withOps(next, readOnly);
-  }
-  if (preset === "ops-write") {
-    next.controls.requireConfirm = true;
-    return withOps(next, { ...readOnly, aggregate: false, insert: true, update: true });
-  }
-  next.environment = "prod";
-  if ("sql" in next) {
-    next.limits = { ...next.limits, maxRows: 500, maxPageSize: 100, timeoutMs: 15_000 };
-  } else {
-    next.limits = { ...next.limits, maxDocs: 500, maxPageSize: 100, timeoutMs: 15_000 };
-  }
-  next.controls.rate.perMinute = 60;
-  return withOps(next, readOnly);
+  return applyPolicyPreset(base, preset);
 }
 
 /** "Read analytics (read only, bounded)" -> "Read analytics" for the narrow trigger. */
@@ -186,6 +160,65 @@ export function AgentPolicySection({
   }
   function setPreset(preset: PolicyPresetName) {
     setPolicyState((prev) => (prev ? applyPreset(prev, preset) : prev));
+    setIssues(null);
+  }
+
+  function setElevatedEnabled(value: boolean) {
+    setPolicyState((prev) =>
+      prev ? ({ ...prev, elevated: { ...prev.elevated, enabled: value } } as AgentPolicy) : prev,
+    );
+    setIssues(null);
+  }
+
+  function setElevatedOp(op: string, value: boolean) {
+    setPolicyState((prev) => {
+      if (!prev) return prev;
+      const ops = value ? [...new Set([...prev.elevated.ops, op])] : prev.elevated.ops.filter((o) => o !== op);
+      return { ...prev, elevated: { ...prev.elevated, ops } } as AgentPolicy;
+    });
+    setIssues(null);
+  }
+
+  function setElevatedTtl(seconds: number) {
+    setPolicyState((prev) =>
+      prev ? ({ ...prev, elevated: { ...prev.elevated, ttlSeconds: seconds } } as AgentPolicy) : prev,
+    );
+    setIssues(null);
+  }
+
+  function setElevatedScope(index: number, patch: Partial<ElevatedScope>) {
+    setPolicyState((prev) => {
+      if (!prev) return prev;
+      const scopes = prev.elevated.scopes.map((s, i) => (i === index ? { ...s, ...patch } : s));
+      return { ...prev, elevated: { ...prev.elevated, scopes } } as AgentPolicy;
+    });
+    setIssues(null);
+  }
+
+  function addElevatedScope() {
+    setPolicyState((prev) =>
+      prev
+        ? ({
+            ...prev,
+            elevated: {
+              ...prev.elevated,
+              scopes: [
+                ...prev.elevated.scopes,
+                engine === "postgres" ? { schema: "", table: "" } : { db: "", collection: "" },
+              ],
+            },
+          } as AgentPolicy)
+        : prev,
+    );
+    setIssues(null);
+  }
+
+  function removeElevatedScope(index: number) {
+    setPolicyState((prev) => {
+      if (!prev) return prev;
+      const scopes = prev.elevated.scopes.filter((_, i) => i !== index);
+      return { ...prev, elevated: { ...prev.elevated, scopes } } as AgentPolicy;
+    });
     setIssues(null);
   }
 
@@ -343,6 +376,22 @@ export function AgentPolicySection({
               />
             </div>
           </div>
+
+          {policy && (
+            <ElevatedAccessEditor
+              engine={engine}
+              enabled={policy.elevated.enabled}
+              ops={policy.elevated.ops}
+              scopes={policy.elevated.scopes}
+              ttlSeconds={policy.elevated.ttlSeconds}
+              onEnabledChange={setElevatedEnabled}
+              onOpChange={setElevatedOp}
+              onTtlChange={setElevatedTtl}
+              onScopeChange={setElevatedScope}
+              onScopeAdd={addElevatedScope}
+              onScopeRemove={removeElevatedScope}
+            />
+          )}
         </div>
       )}
 

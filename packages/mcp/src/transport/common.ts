@@ -21,7 +21,7 @@ import { IdentifierSchema, SqlTextSchema, WorkspaceRefSchema } from "@querydeck/
 import { db } from "../tools/context.js";
 import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
-import { approvalTools } from "../tools/approvals.js";
+import { elevationTools } from "../tools/elevation.js";
 import { viewTools } from "../tools/views.js";
 import { getPermissions } from "../tools/permissions.js";
 import {
@@ -184,10 +184,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     async () => {
       const limited = metaRateLimited();
       if (limited) {
-        logMetaBlocked(
-          "list_workspaces",
-          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
-        );
+        logMetaBlocked("list_workspaces", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
       return logMeta("list_workspaces", async () => respond(JSON.stringify(workspaces)));
@@ -204,10 +201,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     async () => {
       const limited = metaRateLimited();
       if (limited) {
-        logMetaBlocked(
-          "get_permissions",
-          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
-        );
+        logMetaBlocked("get_permissions", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
       return logMeta("get_permissions", async () => respond(getPermissions(ctx)));
@@ -219,7 +213,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     {
       title: "Request elevated access",
       description:
-        "Creates a PENDING approval request for extra operations (time-boxed). A human must approve it in QueryDeck; poll list_my_approvals.",
+        "Requests elevated access for a time-boxed window. Succeeds immediately when the agent's policy envelope covers the requested operations and scopes; otherwise it is refused. Grants expire automatically.",
       inputSchema: z.object({
         workspace: z.string().min(1),
         ops: z.array(z.string().min(1)).min(1).max(50),
@@ -238,52 +232,37 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         ttlSeconds: z.number().int().min(30).max(86_400).optional(),
       }),
     },
-    async (args) =>
-      logMeta(
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked(
+          "request_elevation",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta(
         "request_elevation",
-        async () => respond(await approvalTools.request_elevation(ctx, args)),
+        async () => respond(await elevationTools.request_elevation(ctx, args)),
         boundWorkspaceId(args.workspace),
-      ),
-  );
-
-  server.registerTool(
-    "request_write_confirm",
-    {
-      title: "Request write confirmation",
-      description:
-        "Creates a PENDING confirmation for a soft-mode write. A human approves it, then retry the IDENTICAL write payload once.",
-      inputSchema: z.object({
-        workspace: z.string().min(1),
-        payload: z.record(z.unknown()),
-        reason: z.string().max(1000).optional(),
-        ttlSeconds: z.number().int().min(30).max(3600).optional(),
-      }),
+      );
     },
-    async (args) =>
-      logMeta(
-        "request_write_confirm",
-        async () => respond(await approvalTools.request_write_confirm(ctx, args)),
-        boundWorkspaceId(args.workspace),
-      ),
   );
 
   server.registerTool(
-    "list_my_approvals",
+    "list_my_grants",
     {
-      title: "List my approval requests",
-      description: "Read-only. Returns this agent's approval/elevation requests and their status.",
+      title: "List my elevation grants",
+      description: "Read-only. Returns this agent's active elevation grants and when they expire.",
       inputSchema: z.object({}),
     },
     async () => {
       const limited = metaRateLimited();
       if (limited) {
-        logMetaBlocked(
-          "list_my_approvals",
-          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
-        );
+        logMetaBlocked("list_my_grants", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
-      return logMeta("list_my_approvals", async () => respond(await approvalTools.list_my_approvals(ctx)));
+      return logMeta("list_my_grants", async () => respond(await elevationTools.list_my_grants(ctx)));
     },
   );
 
@@ -297,10 +276,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     async () => {
       const limited = metaRateLimited();
       if (limited) {
-        logMetaBlocked(
-          "list_saved_views",
-          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
-        );
+        logMetaBlocked("list_saved_views", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
       return logMeta("list_saved_views", async () => respond(await viewTools.list_saved_views(ctx)));
@@ -330,10 +306,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     async () => {
       const limited = metaRateLimited();
       if (limited) {
-        logMetaBlocked(
-          "querydeck_help",
-          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
-        );
+        logMetaBlocked("querydeck_help", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
       return logMeta("querydeck_help", async () =>

@@ -7,7 +7,7 @@ export * from "./auth.js";
 export * from "./settings.js";
 export * from "./policy.js";
 export * from "./agent.js";
-export * from "./approval.js";
+export * from "./grant.js";
 export * from "./savedView.js";
 export * from "./schemaLayout.js";
 export * from "./simulation.js";

@@ -226,7 +226,7 @@ export function WorkspaceDialog({
             <SelectContent>
               <SelectItem value="dev">Development</SelectItem>
               <SelectItem value="staging">Staging</SelectItem>
-              <SelectItem value="prod">Production (bindings need approval)</SelectItem>
+              <SelectItem value="prod">Production (agents get read-only access)</SelectItem>
             </SelectContent>
           </Select>
         </div>

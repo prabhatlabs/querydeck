@@ -68,8 +68,8 @@ export function NewAgentDialog({ id }: { id: string }) {
       <DialogHeader>
         <DialogTitle>New agent</DialogTitle>
         <DialogDescription>
-          Named profile bound to workspaces. Tokens are shown once. Read-only by default; writes require an explicit
-          grant. Policy is per workspace.
+          Named profile bound to workspaces. Tokens are shown once. Access is decided by each workspace&apos;s policy:
+          read-only by default, and prod workspaces start read-only with tighter limits.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3">

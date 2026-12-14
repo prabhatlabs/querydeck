@@ -1,8 +1,8 @@
 // Shared server-side policy gate (spec §4.2 step 4, §4.3). BOTH the REST controllers
 // and the MCP tools call the same engine services, and every service runs this gate —
 // human/agent parity is structural, not a convention. Agents: resolve profile →
-// workspace binding (+approval) → rate limit → policy evaluation (default deny) →
-// active elevation grants (for denied ops only) → object allow/deny → effective limits.
+// workspace binding → rate limit → policy evaluation (default deny) →
+// elevated-access envelope (for denied ops only) → object allow/deny → effective limits.
 // Humans (the authenticated local user) get the global limits.
 //
 // The gate THROWS QueryDeckError(blocked) but does not log: services wrap operations in
@@ -29,13 +29,8 @@ import {
   sqlObjectAllowed,
   mongoObjectAllowed,
 } from "./policy.js";
-import {
-  getActiveGrants,
-  grantCovers,
-  hasWriteConfirmation,
-  consumeApproval,
-  type ElevationGrant,
-} from "./approvals.js";
+import { envelopeAllows, getActiveGrants, grantCovers, type ElevationGrant } from "./grants.js";
+import { markElevated } from "../db/audit-context.js";
 
 /** The single local human user (session-authenticated). Never derived from client input. */
 export const HUMAN_ACTOR: Actor = { type: "human", id: "local" };
@@ -74,14 +69,11 @@ export interface ResolvedGuard<P extends AgentPolicy> {
 export interface AgentBinding {
   workspace_id: string;
   target: "primary" | "replica";
-  approval_status: "pending" | "approved" | "denied";
 }
 
 export function getAgentBinding(db: Db, agentId: string, workspaceId: string): AgentBinding | null {
   const row = db
-    .prepare(
-      `SELECT workspace_id, target, approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`,
-    )
+    .prepare(`SELECT workspace_id, target FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
     .get(agentId, workspaceId) as AgentBinding | undefined;
   return row ?? null;
 }
@@ -102,13 +94,6 @@ function agentContext(db: Db, actor: Actor, workspaceId: string): void {
     throw QueryDeckError.blocked(
       `agent ${actor.id} is not bound to workspace ${workspaceId}`,
       "WORKSPACE_NOT_BOUND",
-      403,
-    );
-  }
-  if (binding.approval_status !== "approved") {
-    throw QueryDeckError.blocked(
-      `workspace binding is ${binding.approval_status} — a human must approve it in QueryDeck`,
-      "APPROVAL_PENDING",
       403,
     );
   }
@@ -183,15 +168,20 @@ export function resolveSqlGuard(
   let elevated = false;
   for (const check of checks) {
     if (check.listing) continue;
-    const ev = evalSqlOperation(policy, check.op, { schema: check.schema, table: check.table });
+    const scope = { schema: check.schema, table: check.table };
+    const ev = evalSqlOperation(policy, check.op, scope);
     if (!ev.allowed) {
-      if (grantCovers(grants, check.op, { schema: check.schema, table: check.table })) {
+      // Elevated access: an active grant covers the op AND the policy envelope still
+      // allows it (re-checked here, so tightening the policy revokes live grants).
+      if (grantCovers(grants, check.op, scope) && envelopeAllows(policy.elevated, check.op, scope)) {
         elevated = true;
-        continue;
+        markElevated();
+      } else {
+        throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
       }
-      throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
     }
-    assertSqlObject(policy, { schema: check.schema, table: check.table });
+    // Object allow/deny rules always apply — elevation relaxes the operation matrix only.
+    assertSqlObject(policy, scope);
   }
   return {
     limits: effectiveLimits(policy.limits),
@@ -229,15 +219,17 @@ export function resolveMongoGuard(
   let elevated = false;
   for (const check of checks) {
     if (check.listing) continue;
-    const ev = evalMongoOperation(policy, check.op, { db: check.db, collection: check.collection });
+    const scope = { db: check.db, collection: check.collection };
+    const ev = evalMongoOperation(policy, check.op, scope);
     if (!ev.allowed) {
-      if (grantCovers(grants, check.op, { db: check.db, collection: check.collection })) {
+      if (grantCovers(grants, check.op, scope) && envelopeAllows(policy.elevated, check.op, scope)) {
         elevated = true;
-        continue;
+        markElevated();
+      } else {
+        throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
       }
-      throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
     }
-    assertMongoObject(policy, { db: check.db, collection: check.collection });
+    assertMongoObject(policy, scope);
   }
   return {
     limits: effectiveLimits(policy.limits),
@@ -270,26 +262,7 @@ export function assertDangerousAllowed(
     engine === "postgres" ? getSqlPolicy(db, actor.id, workspaceId) : getMongoPolicy(db, actor.id, workspaceId);
   const granted = getActiveGrants(db, actor.id, workspaceId);
   if (policy.controls.dangerous[kind]) return;
-  if (grantCovers(granted, kind)) return;
+  // The envelope is the gate: a grant only counts if the policy still allows this tier.
+  if (grantCovers(granted, kind) && envelopeAllows(policy.elevated, kind)) return;
   deny(`${kind} is disabled for this agent (dangerous-read tier)`, "DANGEROUS_READ_DENIED");
-}
-
-/** Write confirmation (soft mode). No-op for humans or when policy does not require it. */
-export function assertWriteConfirmed(
-  db: Db,
-  actor: Actor,
-  workspaceId: string,
-  policy: AgentPolicy,
-  payload: unknown,
-): void {
-  if (actor.type !== "agent" || !policy.controls.requireConfirm) return;
-  const request = hasWriteConfirmation(db, actor.id, workspaceId, payload);
-  if (!request) {
-    throw QueryDeckError.blocked(
-      "this write requires human confirmation — request approval (request_write_confirm) and retry the identical write",
-      "WRITE_CONFIRM_REQUIRED",
-      409,
-    );
-  }
-  consumeApproval(db, request.id);
 }

@@ -7,6 +7,7 @@ import {
   getAgentBinding,
   getSqlPolicy,
   grantCovers,
+  envelopeAllows,
 } from "@querydeck/core";
 import type { SimulationResult, SimulatedDecision, SqlPolicy } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
@@ -29,9 +30,19 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
   }
   const op = opOf(classified.types);
   const decisions: SimulatedDecision[] = [];
+  const elevationWarnings: string[] = [];
   for (const scope of classified.scopes.length > 0 ? classified.scopes : [{ table: undefined, schema: undefined }]) {
     const ev = evalSqlOperation(policy, op, scope);
-    const covered = !ev.allowed && grantCovers(grants, op, { schema: scope.schema, table: scope.table });
+    const scopeArg = { schema: scope.schema, table: scope.table };
+    // Allowed by an active grant AND still permitted by the policy envelope.
+    const covered = !ev.allowed && grantCovers(grants, op, scopeArg) && envelopeAllows(policy.elevated, op, scopeArg);
+    // The envelope permits it but no grant is live yet: the agent may self-serve one.
+    const elevatable = !ev.allowed && !covered && envelopeAllows(policy.elevated, op, scopeArg);
+    if (elevatable) {
+      elevationWarnings.push(
+        `${op} at ${scope.schema ? `${scope.schema}.${scope.table}` : (scope.table ?? "workspace")} is outside the base policy but inside the elevated envelope — the agent can request it (request_elevation).`,
+      );
+    }
     decisions.push({
       operation: op,
       scope: scope.schema ? `${scope.schema}.${scope.table}` : (scope.table ?? "workspace"),
@@ -45,7 +56,7 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
       allowed: false,
       reason: `${op} denied at ${denied.scope} by rule ${denied.rule}`,
       rule: denied.rule,
-      warnings: [],
+      warnings: elevationWarnings,
       decisions,
     };
   }
@@ -60,7 +71,7 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
       decisions,
     };
   }
-  const warnings: string[] = [];
+  const warnings: string[] = [...elevationWarnings];
   if (classified.writes) warnings.push("This is a write statement; agents can only write via structured tools.");
   if (classified.explainAnalyze) warnings.push("EXPLAIN ANALYZE executes the query.");
   return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings, decisions };
@@ -74,10 +85,10 @@ export function simulateSqlForAgent(
   sql: string,
 ): SimulationResult {
   const binding = getAgentBinding(db, agentId, workspaceId);
-  if (!binding || binding.approval_status !== "approved") {
+  if (!binding) {
     return {
       allowed: false,
-      reason: "agent is not bound to this workspace (or approval is pending)",
+      reason: "agent is not bound to this workspace",
       rule: "WORKSPACE_NOT_BOUND",
       warnings: [],
       decisions: [],

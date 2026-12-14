@@ -6,7 +6,7 @@ export function selectedItemClass(selected: boolean): string {
   return selected ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground";
 }
 
-/** Sidebar chrome shared by the agent, view, and approval lists. */
+/** Sidebar chrome shared by the agent, view, and elevation lists. */
 export function AsideFrame({
   title,
   description,

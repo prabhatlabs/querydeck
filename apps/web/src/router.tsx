@@ -5,7 +5,7 @@ import Login from "./pages/LoginPage";
 import Home from "./pages/HomePage";
 import SettingsPage from "./pages/SettingsPage";
 import AgentsPage from "./pages/AgentsPage";
-import ApprovalsPage from "./pages/ApprovalsPage";
+import ElevationPage from "./pages/ElevationPage";
 import ViewsPage from "./pages/ViewsPage";
 import LogPage from "./pages/LogPage";
 import WorkspacePage from "./pages/WorkspacePage";
@@ -27,7 +27,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: "agents", element: <AgentsPage /> },
-          { path: "approvals", element: <ApprovalsPage /> },
+          { path: "elevation", element: <ElevationPage /> },
           // Saved views: the selected id and the mode live in the URL, so a view
           // can be linked, reloaded, and opened straight in edit mode.
           { path: "views", element: <ViewsPage /> },

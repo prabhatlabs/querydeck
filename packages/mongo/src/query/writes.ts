@@ -1,14 +1,7 @@
 // Structured Mongo writes through the shared pipeline. The MCP write tool calls THIS
-// function; every write is policy-gated, confirmed when required, collection-pattern
-// checked, capped by maxMatched/maxModified, and logged once.
-import {
-  QueryDeckError,
-  assertWriteConfirmed,
-  resolveMongoGuard,
-  resolveWorkspaceForEngine,
-  withQueryLog,
-  type Db,
-} from "@querydeck/core";
+// function; every write is policy-gated, collection-pattern checked, capped by
+// maxMatched/maxModified, and logged once.
+import { QueryDeckError, resolveMongoGuard, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
 import type { Actor, MongoWriteOp, WriteResult } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validateFilter, validateUpdate, validateDocument, assertCollectionWritable } from "../validation/pipeline.js";
@@ -46,14 +39,6 @@ export async function writeDocs(
       if (op === "update") validateUpdate(req.update, actor.type === "agent" ? policy : undefined);
       if (actor.type === "agent") {
         assertCollectionWritable(req.collection, policy);
-        assertWriteConfirmed(db, actor, workspaceId, policy, {
-          op,
-          db: req.db,
-          collection: req.collection,
-          filter: req.filter ?? null,
-          document: req.document ?? null,
-          update: req.update ?? null,
-        });
       }
 
       // Resolve (and decrypt) only AFTER binding+policy pass.

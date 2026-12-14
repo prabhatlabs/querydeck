@@ -1,5 +1,6 @@
 export * from "./db/client.js";
 export * from "./db/log.js";
+export * from "./db/audit-context.js";
 export * from "./errors.js";
 export * from "./connections/uri.js";
 export * from "./connections/cache.js";
@@ -14,7 +15,7 @@ export * from "./export.js";
 export * from "./agents/identity.js";
 export * from "./agents/policy.js";
 export * from "./agents/guard.js";
-export * from "./agents/approvals.js";
+export * from "./agents/grants.js";
 export * from "./agents/workspace-ref.js";
 export * from "./agents/redaction.js";
 export * from "./agents/rate-limit.js";

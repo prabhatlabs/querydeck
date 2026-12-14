@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { MCP_INSTRUCTIONS, MONGO_TOOL_NAMES, SQL_TOOL_NAMES, WORKSPACE_ARG_DESCRIPTION } from "./instructions.js";
+import {
+  MCP_INSTRUCTIONS,
+  META_TOOL_NAMES,
+  MONGO_TOOL_NAMES,
+  SQL_TOOL_NAMES,
+  WORKSPACE_ARG_DESCRIPTION,
+} from "./instructions.js";
 
 describe("MCP guidance", () => {
   test("instructions teach the workspace rule and safe workflow", () => {
@@ -8,6 +14,13 @@ describe("MCP guidance", () => {
     expect(MCP_INSTRUCTIONS).toContain("`name` is only a label");
     expect(MCP_INSTRUCTIONS).toContain("Omit `workspace`");
     expect(MCP_INSTRUCTIONS).toContain("redacted");
+  });
+
+  test("instructions describe elevation as self-service, not approved by a human", () => {
+    expect(MCP_INSTRUCTIONS).toContain("request_elevation");
+    expect(MCP_INSTRUCTIONS).toContain("list_my_grants");
+    expect(MCP_INSTRUCTIONS).not.toContain("request_write_confirm");
+    expect(MCP_INSTRUCTIONS).not.toContain("list_my_approvals");
   });
 
   test("the shared workspace argument description states the canonical value", () => {
@@ -21,5 +34,7 @@ describe("MCP guidance", () => {
     expect(SQL_TOOL_NAMES).toContain("sql_query");
     expect(MONGO_TOOL_NAMES).toContain("mongo_find");
     expect(MONGO_TOOL_NAMES).toContain("mongo_aggregate");
+    expect(META_TOOL_NAMES).toContain("request_elevation");
+    expect(META_TOOL_NAMES).not.toContain("request_write_confirm");
   });
 });

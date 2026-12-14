@@ -6,6 +6,7 @@ import { memoryDb, seedWorkspace } from "../testing/db.js";
 import { HUMAN_ACTOR, guardSql } from "./guard.js";
 import { createAgent, revokeAgent } from "./identity.js";
 import { setPolicy } from "./policy.js";
+import { mintElevationGrant } from "./grants.js";
 
 const allowAll = { read: true, insert: true, update: true, delete: true, ddl: true };
 
@@ -100,5 +101,80 @@ describe("guardSql", () => {
       guardSql(db, actor, ws1, [{ op: "read" }]);
     }
     expect(codeOf(() => guardSql(db, actor, ws1, [{ op: "read" }]))).toBe("RATE_LIMITED");
+  });
+});
+
+describe("the policy is the only gate", () => {
+  test("a binding is effective immediately — no approval step", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "ws-prod", "postgres");
+    db.prepare(`UPDATE workspaces SET environment = 'prod' WHERE id = ?`).run(ws);
+    const { agent } = createAgent(db, "prod-agent", [ws]);
+    const actor = { type: "agent" as const, id: agent.id };
+
+    // The agent reads the prod workspace right away.
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "read" }]))).toBeUndefined();
+  });
+
+  test("an elevation grant inside the envelope unlocks a denied operation", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "elevated-agent", [ws]);
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.elevated = { enabled: true, ttlSeconds: 900, ops: ["delete"], scopes: [] };
+    setPolicy(db, agent.id, ws, policy);
+    const actor = { type: "agent" as const, id: agent.id };
+
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "t" }]))).toBe(
+      "POLICY_DENIED",
+    );
+
+    mintElevationGrant(db, {
+      agentId: agent.id,
+      workspaceId: ws,
+      engine: "postgres",
+      ops: ["delete"],
+    });
+
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "t" }]))).toBeUndefined();
+  });
+
+  test("narrowing the envelope revokes a live grant", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "tightened-agent", [ws]);
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.elevated = { enabled: true, ttlSeconds: 900, ops: ["delete"], scopes: [] };
+    setPolicy(db, agent.id, ws, policy);
+    const actor = { type: "agent" as const, id: agent.id };
+
+    mintElevationGrant(db, { agentId: agent.id, workspaceId: ws, engine: "postgres", ops: ["delete"] });
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "t" }]))).toBeUndefined();
+
+    // The human tightens the policy — the live grant stops working.
+    const tightened = structuredClone(DEFAULT_SQL_POLICY);
+    tightened.elevated = { enabled: true, ttlSeconds: 900, ops: ["insert"], scopes: [] };
+    setPolicy(db, agent.id, ws, tightened);
+
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "t" }]))).toBe(
+      "POLICY_DENIED",
+    );
+  });
+
+  test("object deny rules still apply to an elevated operation", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "object-agent", [ws]);
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.elevated = { enabled: true, ttlSeconds: 900, ops: ["delete"], scopes: [] };
+    policy.controls.objects.tablesDeny = ["secrets"];
+    setPolicy(db, agent.id, ws, policy);
+    const actor = { type: "agent" as const, id: agent.id };
+
+    mintElevationGrant(db, { agentId: agent.id, workspaceId: ws, engine: "postgres", ops: ["delete"] });
+
+    expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "secrets" }]))).toBe(
+      "OBJECT_DENIED",
+    );
   });
 });

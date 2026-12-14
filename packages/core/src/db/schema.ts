@@ -70,6 +70,8 @@ export const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE INDEX IF NOT EXISTS idx_policy_versions ON policy_versions(agent_id, workspace_id, id DESC);
+  -- Legacy: the approval gate was removed in v3 — the policy is the only gate.
+  -- Kept so the history of past decisions stays readable; nothing writes to it.
   CREATE TABLE IF NOT EXISTS approval_requests (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL CHECK(kind IN ('bind','elevate','write_confirm')),
@@ -84,6 +86,7 @@ export const SCHEMA = `
     expires_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_approvals_status ON approval_requests(status, created_at DESC);
+  -- Self-service elevation grants, minted from the policy's elevated envelope.
   CREATE TABLE IF NOT EXISTS elevation_grants (
     id TEXT PRIMARY KEY,
     agent_id TEXT NOT NULL,

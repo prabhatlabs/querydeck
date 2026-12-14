@@ -17,7 +17,9 @@ import ConnectionStatus from "../../components/common/ConnectionStatus";
 import { QueryDeckLogo } from "../../components/common/QueryDeckLogo";
 import { workspaceSwitchPath } from "../../lib/routes";
 import { useDialogStore } from "../../store/dialog";
+import { useElevationStore } from "../../store/elevation";
 import { useWorkspacesStore } from "../../store/workspaces";
+import { minutesUntil } from "../../components/elevation/elevationFormat";
 
 function WorkspaceSelector() {
   const { items, status, fetch } = useWorkspacesStore(
@@ -42,7 +44,7 @@ function WorkspaceSelector() {
   };
 
   if (status === "loading" && items.length === 0) {
-    return <div className="h-8 w-40 animate-pulse bg-muted" />;
+    return <div className="h-8 w-40 animate-pulse rounded-md bg-muted" />;
   }
 
   return (
@@ -60,7 +62,7 @@ function WorkspaceSelector() {
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {items.map((w) => (
             <DropdownMenuItem key={w.id} onClick={() => handleSelect(w.id)}>
-              <div className="bg-accent text-accent-foreground flex aspect-square size-6 items-center justify-center">
+              <div className="bg-accent text-accent-foreground flex aspect-square size-6 items-center justify-center rounded-md">
                 <Database className="size-3" />
               </div>
               <div className="flex flex-col">
@@ -76,6 +78,61 @@ function WorkspaceSelector() {
           <DropdownMenuItem onClick={() => open("newWorkspace", undefined)}>
             <Plus className="size-4" />
             New workspace
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Elevated access: agents currently holding permissions beyond their base policy.
+ * The list refreshes while the menu is open so a fresh grant shows up immediately.
+ */
+function ElevationMenu() {
+  const { grants, status, fetch } = useElevationStore(
+    useShallow((s) => ({ grants: s.grants, status: s.status, fetch: s.fetch })),
+  );
+
+  useEffect(() => {
+    if (status === "idle") fetch();
+  }, [status, fetch]);
+
+  return (
+    <DropdownMenu onOpenChange={(open) => open && fetch()}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <ShieldCheck className="size-4" />
+          Elevated
+          {grants.length > 0 && (
+            <span className="rounded bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+              {grants.length}
+            </span>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-72" align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Elevated access ({grants.length})</DropdownMenuLabel>
+          {grants.length === 0 && <DropdownMenuItem disabled>No active elevations</DropdownMenuItem>}
+          {grants.map((grant) => {
+            const minutes = minutesUntil(grant.expires_at);
+            return (
+              <DropdownMenuItem key={grant.id} asChild>
+                <Link to="/elevation" className="flex-col items-start gap-0.5">
+                  <span className="font-medium">{grant.ops.join(", ") || "*"}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {minutes !== null ? `${minutes} min left` : "expiring"}
+                  </span>
+                </Link>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem asChild>
+            <Link to="/elevation">View all elevated access</Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
@@ -99,12 +156,7 @@ export function TopNavbar() {
             Agents
           </Link>
         </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/approvals">
-            <ShieldCheck className="size-4" />
-            Approvals
-          </Link>
-        </Button>
+        <ElevationMenu />
         <Button asChild variant="outline" size="sm">
           <Link to="/views">
             <Bookmark className="size-4" />

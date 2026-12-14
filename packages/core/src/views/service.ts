@@ -99,13 +99,13 @@ export function listSavedViews(db: Db, workspaceId?: string): SavedViewPublic[] 
   return rows.map(toPublic);
 }
 
-/** Views explicitly shared with an agent (and on an approved workspace binding). */
+/** Views explicitly shared with an agent (and on a bound workspace). */
 export function listSavedViewsForAgent(db: Db, agentId: string): SavedViewPublic[] {
   const rows = db
     .prepare(
       `SELECT sv.* FROM saved_views sv
        JOIN agent_workspaces aw ON aw.workspace_id = sv.workspace_id
-       WHERE aw.agent_id = ? AND aw.approval_status = 'approved'
+       WHERE aw.agent_id = ?
        ORDER BY sv.name`,
     )
     .all(agentId) as unknown as SavedViewRow[];
@@ -149,8 +149,6 @@ export function deleteSavedView(db: Db, id: string): boolean {
 export function isSavedViewShared(db: Db, view: SavedViewPublic, agentId: string): boolean {
   if (!view.sharedAgentIds.includes(agentId)) return false;
   return !!db
-    .prepare(
-      `SELECT 1 AS ok FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ? AND approval_status = 'approved'`,
-    )
+    .prepare(`SELECT 1 AS ok FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
     .get(agentId, view.workspaceId);
 }

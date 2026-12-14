@@ -2,12 +2,11 @@
 // Agent ids are name-derived; duplicate names are rejected explicitly (the old
 // INSERT OR REPLACE silently rotated tokens or died on an FK constraint).
 import { randomBytes } from "node:crypto";
-import type { AgentPublic, AgentRow, AgentWorkspace } from "@querydeck/types";
+import type { AgentPublic, AgentRow, AgentWorkspace, PolicyEnvironment } from "@querydeck/types";
 import type { Db } from "../db/client.js";
 import { sha256Hex } from "../crypto/hash.js";
 import { QueryDeckError } from "../errors.js";
-import { DEFAULT_SQL_POLICY, DEFAULT_MONGO_POLICY } from "@querydeck/types";
-import { createApprovalRequest } from "./approvals.js";
+import { applyPolicyPreset, DEFAULT_MONGO_POLICY, DEFAULT_SQL_POLICY } from "@querydeck/types";
 
 export type { AgentPublic } from "@querydeck/types";
 
@@ -34,21 +33,22 @@ function insertDefaultPolicies(db: Db, agentId: string, workspaceIds: string[], 
         .get(agentId, wid);
       if (existing) continue;
     }
-    const w = db.prepare(`SELECT engine FROM workspaces WHERE id = ?`).get(wid) as { engine: string } | undefined;
+    const w = db.prepare(`SELECT engine, environment FROM workspaces WHERE id = ?`).get(wid) as
+      { engine: string; environment: string } | undefined;
     if (!w) continue;
-    const policy = w.engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY;
+    const base = w.engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY;
+    // A prod workspace gets the prod-read preset: read only, tighter limits,
+    // slower rate, export disabled, and environment=prod so prod-write alerts fire.
+    const policy =
+      w.environment === "prod"
+        ? applyPolicyPreset(base, "prod-read", "prod")
+        : applyPolicyPreset(base, "read-analytics", "dev");
     db.prepare(`INSERT OR REPLACE INTO agent_policies (agent_id, workspace_id, policy_json) VALUES (?, ?, ?)`).run(
       agentId,
       wid,
       JSON.stringify(policy),
     );
   }
-}
-
-function workspaceApprovalStatus(db: Db, workspaceId: string): "pending" | "approved" {
-  const w = db.prepare(`SELECT environment FROM workspaces WHERE id = ?`).get(workspaceId) as
-    { environment: string } | undefined;
-  return w?.environment === "prod" ? "pending" : "approved";
 }
 
 export function createAgent(db: Db, name: string, workspaceIds: string[]): { agent: AgentPublic; token: string } {
@@ -66,21 +66,10 @@ export function createAgent(db: Db, name: string, workspaceIds: string[]): { age
       hashToken(token),
     );
     for (const wid of workspaceIds) {
-      const status = workspaceApprovalStatus(db, wid);
-      db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, ?)`).run(
-        id,
-        wid,
-        status,
-      );
-      if (status === "pending") {
-        createApprovalRequest(db, {
-          kind: "bind",
-          agentId: id,
-          workspaceId: wid,
-          payload: { workspaceId: wid },
-          ttlSeconds: 86_400,
-        });
-      }
+      // Bindings are effective immediately — the policy is the only gate.
+      db.prepare(
+        `INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'approved')`,
+      ).run(id, wid);
     }
     insertDefaultPolicies(db, id, workspaceIds, false);
     db.exec("COMMIT");
@@ -108,13 +97,13 @@ export function getAgentPublic(db: Db, id: string): AgentPublic | null {
   return a ? toPublicAgent(a, workspaceIdsOf(db, id)) : null;
 }
 
-/** Workspaces an agent is bound to and approved for (id/name/engine only — never credentials). */
+/** Workspaces an agent is bound to (id/name/engine only — never credentials). */
 export function getAgentWorkspaces(db: Db, agentId: string): AgentWorkspace[] {
   return db
     .prepare(
       `SELECT w.id, w.name, w.engine FROM workspaces w
        JOIN agent_workspaces aw ON aw.workspace_id = w.id
-       WHERE aw.agent_id = ? AND aw.approval_status = 'approved'
+       WHERE aw.agent_id = ?
        ORDER BY w.created_at, w.id`,
     )
     .all(agentId) as unknown as AgentWorkspace[];
@@ -152,9 +141,9 @@ export function reactivateAgent(db: Db, id: string): boolean {
 /**
  * Remove an agent profile for good. The token stops working immediately.
  * Rows with an FK to agents (agent_workspaces, agent_policies) are cleaned
- * first — with foreign_keys=ON a bare DELETE would fail. Approval requests and
- * elevation grants are functional rows for a profile that no longer exists, so
- * they go too; the audit log (query_log) keeps its rows.
+ * first — with foreign_keys=ON a bare DELETE would fail. Elevation grants are
+ * functional rows for a profile that no longer exists, so they go too; the
+ * audit log (query_log) keeps its rows.
  */
 export function deleteAgent(db: Db, id: string): boolean {
   db.exec("BEGIN");
@@ -189,21 +178,10 @@ export function setWorkspaceBinding(db: Db, agentId: string, workspaceIds: strin
   try {
     db.prepare(`DELETE FROM agent_workspaces WHERE agent_id = ?`).run(agentId);
     for (const wid of workspaceIds) {
-      const status = workspaceApprovalStatus(db, wid);
-      db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, ?)`).run(
-        agentId,
-        wid,
-        status,
-      );
-      if (status === "pending") {
-        createApprovalRequest(db, {
-          kind: "bind",
-          agentId,
-          workspaceId: wid,
-          payload: { workspaceId: wid },
-          ttlSeconds: 86_400,
-        });
-      }
+      // Bindings are effective immediately — the policy is the only gate.
+      db.prepare(
+        `INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'approved')`,
+      ).run(agentId, wid);
     }
     // Keep existing policies for re-bound workspaces; default (read-only) for new ones.
     insertDefaultPolicies(db, agentId, workspaceIds, true);

@@ -6,7 +6,7 @@
 - **Localhost-only.** Default bind `127.0.0.1`; no LAN exposure unless explicitly configured.
 - **Host/Origin validated** on every request (CSRF / DNS-rebinding defence).
 - **Read-only by default.** An agent starts with no workspace access; binding a workspace grants read/find only. Writes (insert/update/delete/ddl) are denied until explicitly enabled in the per-workspace policy.
-- **Fail closed.** Missing token, unbound/unapproved workspace, policy denial, malformed args, unparseable SQL and blocked Mongo stages all return 4xx and log a blocked entry.
+- **Fail closed.** Missing token, unbound workspace, policy denial, malformed args, unparseable SQL and blocked Mongo stages all return 4xx and log a blocked entry.
 - **Hard ceilings.** Policy limits are combined with global caps using `min()` (`packages/core/src/limits/service.ts`): rows/docs, bytes, timeout, page size, rate, concurrency and cost. A policy can only lower a ceiling.
 - **Tokens are hashed at rest** (SHA-256) and shown once. Revocation is immediate.
 - **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `QUERYDECK_PASSPHRASE` env override, else an app-managed key file at `~/.querydeck/key.json` (0600, auto-generated on first use, changeable in Settings). Primary and read-replica URIs are both encrypted and redacted from every log/error.
@@ -27,11 +27,10 @@ Sections:
   - `results` — pagination requirement, auto-`LIMIT`, truncation mode (`marker|resume|deny`), cost budget, JSON depth/BSON byte caps.
   - `rate` — per-minute (global + per-op) and per-agent concurrency.
   - `audit` — query-text retention (`full|hash|redact`) and alert thresholds.
-  - `requireConfirm` — soft-mode writes (two-step human confirmation).
   - `dangerous` — export / full-scan / cross-collection tiers.
 - **`sql`** — statement limits (multi-statement, joins/join types, subqueries, CTE depth, locking clauses, `EXPLAIN ANALYZE`), DDL allowlist, session performance settings (`statement_timeout`, `idle_in_transaction_session_timeout`, `work_mem`, parallel workers, `search_path`), and structured-write controls (`maxAffectedRows`, `RETURNING` mode, upsert, soft-delete, truncate).
 - **`mongo`** — find controls (empty filter, depth/keys, operator/sort allowlists, index/hint requirements, `allowDiskUse`, read preference), aggregate stage allowlist/denylist with gated `$lookup`/`$facet` and caps, count/distinct/describe toggles, write caps (`maxMatched`/`maxModified`), update-op allowlist, upsert/multi, soft-delete, collection patterns and required fields, admin toggles.
-- **`elevated`** — whether time-boxed grants are allowed, TTL bounds, required approval, and prod-binding approval.
+- **`elevated`** — the self-service elevation envelope: whether it is allowed, which operations may be elevated, which objects it covers, and the maximum lifetime of a grant.
 
 ### Precedence
 
@@ -45,21 +44,31 @@ Within a scope, the operation flag decides. Unknown operations are denied. Rules
 
 MCP tool sets are engine-scoped: a Postgres-only agent sees only SQL tools, a MongoDB-only agent only Mongo tools. Tool visibility is not authorization — every call is re-checked by the services. Table/collection/schema/database listings omit scopes the policy denies.
 
-MCP tools take a `workspace` argument whose canonical value is the ID from `list_workspaces`. A display name is accepted only when unambiguous among that agent's **approved** bound workspaces; unbound workspaces are never consulted or named in errors. Resolution (`packages/core/src/agents/workspace-ref.ts`) is ergonomics only — the resolved ID still goes through `guard*`.
+MCP tools take a `workspace` argument whose canonical value is the ID from `list_workspaces`. A display name is accepted only when unambiguous among that agent's **bound** workspaces; unbound workspaces are never consulted or named in errors. Resolution (`packages/core/src/agents/workspace-ref.ts`) is ergonomics only — the resolved ID still goes through `guard*`.
 
 ### Read replicas
 
 A workspace may store a read-replica URI. An agent binding can target `primary|replica`; read paths resolve the replica URI, while writes always use the primary. If a replica target is selected but no replica URI is configured, reads fail with `REPLICA_NOT_CONFIGURED` rather than silently falling back.
 
-## Approvals, elevation and soft-mode writes
+## Elevated access
 
-The local human is the approver. Three request kinds (`approval_requests`):
+The policy is the only gate. There is no approval queue and no human decision in the request path.
 
-- **bind** — a binding to a `prod` workspace starts `pending`; the agent cannot use it until approved.
-- **elevate** — agents request extra ops/scopes for a bounded TTL (`request_elevation`); approval creates a scoped `elevation_grants` row. Active grants are consulted only after the base policy denies, and expire automatically. Decisions and break-glass use are logged distinctly.
-- **write_confirm** — when `controls.requireConfirm` is true, a write is refused until a human approves the exact (canonicalized) payload; the confirmation is single-use.
+An agent that needs an operation its base policy denies may **request elevation** (`request_elevation`). The request is
+checked against the policy's `elevated` envelope — `enabled`, the allowed `ops`, the covered `scopes`, and a TTL capped
+by `elevated.ttlSeconds`. If it fits, a scoped `elevation_grants` row is minted immediately and expires on its own;
+if it does not, the request is refused with `ELEVATION_NOT_ALLOWED`. No one has to approve anything.
 
-Grants can be revoked from the Approvals page. The policy simulator reflects active grants, so a simulated query matches runtime behavior.
+- The envelope is enforced **at mint time and again at use time**, so tightening the policy revokes live grants.
+- Object allow/deny rules (`objects`) always apply — elevation relaxes the operation matrix only, never the object rules.
+- Active grants are consulted only after the base policy denies an operation.
+- Elevated use is logged as break-glass (`break_glass=1`) and raises a `break_glass` alert.
+- Grants can be revoked from the Elevated access page. The policy simulator reflects active grants and flags operations
+  that the envelope would permit, so a simulated query matches runtime behaviour.
+
+Bindings are effective immediately: a prod workspace grants read-only access under the `prod-read` policy (tighter
+limits, slower rate, export disabled, `environment=prod` so prod writes are alerted). Writes in prod require the
+human to enable them in the policy.
 
 ## Agent-visible output
 

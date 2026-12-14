@@ -15,9 +15,6 @@ import type {
   SqlOperation,
   MongoOperation,
   EffectivePermissions,
-  PolicyPreset,
-  PolicyEnvironment,
-  PolicyPresetName,
 } from "@querydeck/types";
 import {
   DEFAULT_SQL_POLICY,
@@ -135,50 +132,6 @@ function deepMerge(base: unknown, patch: unknown): unknown {
     out[key] = deepMerge(base[key], value);
   }
   return out;
-}
-
-/** Build a policy from a named preset, keeping the safe defaults for everything else. */
-export function policyFromPreset(
-  engine: "postgres" | "mongodb",
-  preset: PolicyPresetName,
-  environment: PolicyEnvironment = "dev",
-): SqlPolicy | MongoPolicy {
-  const base = structuredClone(engine === "postgres" ? DEFAULT_SQL_POLICY : DEFAULT_MONGO_POLICY) as
-    SqlPolicy | MongoPolicy;
-  base.preset = preset as PolicyPreset;
-  base.environment = environment;
-  if (preset === "support-lookup") {
-    base.controls.rows.maxAgeDays = 90;
-    base.controls.fields.mode = "partial";
-  }
-  if (preset === "ops-write") {
-    if (isSqlPolicy(base)) {
-      base.operations = { ...base.operations, read: true, insert: true, update: true, delete: false, ddl: false };
-      base.sql = { ...base.sql, writes: { ...base.sql.writes, maxAffectedRows: 25 } };
-    } else {
-      base.operations = {
-        ...base.operations,
-        find: true,
-        aggregate: false,
-        insert: true,
-        update: true,
-        delete: false,
-      };
-      base.mongo = {
-        ...base.mongo,
-        writes: { ...base.mongo.writes, maxMatched: 25, maxModified: 25 },
-      };
-    }
-    base.controls.requireConfirm = true;
-  }
-  if (preset === "prod-read") {
-    base.environment = "prod";
-    base.limits = { ...base.limits, maxRows: 500, maxPageSize: 100, timeoutMs: 15_000 };
-    base.controls.rate.perMinute = 60;
-    base.controls.dangerous.export = false;
-    base.elevated.prodRequiresApproval = true;
-  }
-  return base;
 }
 
 /** The workspace-level rule is the `scopes[]` workspace entry when present, else top-level ops. */
@@ -307,7 +260,10 @@ function isApprovedBinding(db: Db, agentId: string, workspaceId: string): boolea
   const row = db
     .prepare(`SELECT approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
     .get(agentId, workspaceId) as { approval_status?: string } | undefined;
-  return row?.approval_status === "approved";
+  // Not bound at all means no access. A binding is effective immediately;
+  // only an explicit 'denied' (an operator revoking access) blocks it.
+  if (!row) return false;
+  return row.approval_status !== "denied";
 }
 
 /**
@@ -393,13 +349,13 @@ export function getEffectivePermissions(db: Db, agentId: string): EffectivePermi
     // policy cannot express because it substitutes the read-only default.
     const storedPolicy = getPolicy(db, agentId, wid) as AgentPolicy | null;
     const binding = db
-      .prepare(`SELECT target, approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
-      .get(agentId, wid) as { target: "primary" | "replica"; approval_status: string } | undefined;
+      .prepare(`SELECT target FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agentId, wid) as { target: "primary" | "replica" } | undefined;
     return {
       workspace: w ?? null,
       policy,
       storedPolicy,
-      binding: binding ?? { target: "primary", approval_status: "approved" },
+      binding: binding ?? { target: "primary" },
     };
   });
   return { agent, workspaces };

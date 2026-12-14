@@ -194,7 +194,7 @@ export default function MongoEditor({
         </span>
       </div>
 
-      <div ref={mountRef} className="mt-3 h-[260px] overflow-hidden border" />
+      <div ref={mountRef} className="mt-3 h-65 overflow-hidden border" />
 
       {inputError && <StateMessage variant="error" title={inputError} className="mt-3" />}
       {op.status === "error" && <StateMessage variant="error" title={op.error} className="mt-3" />}

@@ -436,7 +436,6 @@ const PolicyControlsSchema = z
     results: ResultsSchema,
     rate: RateSchema,
     audit: AuditSchema,
-    requireConfirm: z.boolean().default(false),
   })
   .strict()
   .default(() => structuredClone(DEFAULT_CONTROLS));
@@ -601,10 +600,8 @@ const ElevatedSchema = z
   .object({
     enabled: z.boolean(),
     ttlSeconds: z.number().int().min(30).max(86_400),
-    requiresApproval: z.boolean(),
     ops: z.array(z.string()),
     scopes: z.array(ElevatedScopeSchema),
-    prodRequiresApproval: z.boolean(),
   })
   .strict()
   .default(() => structuredClone(DEFAULT_ELEVATED));
@@ -690,11 +687,9 @@ export const MongoPolicySchema = z
   })
   .strict();
 
-// --- v2 approvals / grants ----------------------------------------------------------
-export const ApprovalStatusSchema = z.enum(["pending", "approved", "denied", "expired", "consumed"]);
-export const ApprovalListQuerySchema = z.object({ status: ApprovalStatusSchema.optional() });
-export const ApprovalDecisionSchema = z.object({ reason: z.string().max(1000).optional() });
-export const RequestElevationSchema = z.object({
+// --- v2 elevation grants --------------------------------------------------------------
+/** Self-service elevation request: an agent asks for ops the base policy denies. */
+export const ElevationRequestSchema = z.object({
   workspaceId: z.string().min(1),
   ops: z.array(z.string().min(1).max(64)).min(1).max(50),
   scopes: z
@@ -712,7 +707,12 @@ export const RequestElevationSchema = z.object({
     .optional(),
   reason: z.string().max(1000).optional(),
   ttlSeconds: z.number().int().min(30).max(86_400).optional(),
-  payload: z.unknown().optional(),
+});
+
+/** Filter for the active-grants list. */
+export const GrantListQuerySchema = z.object({
+  agentId: z.string().min(1).optional(),
+  workspaceId: z.string().min(1).optional(),
 });
 
 // --- v2 saved views -----------------------------------------------------------------

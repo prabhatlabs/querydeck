@@ -1,4 +1,4 @@
-/** Local timestamp for logs, approvals, and saved views. */
+/** Local timestamp for logs, elevation grants, and saved views. */
 export function formatTimestamp(
   value: string | null | undefined,
   options: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "medium" },
