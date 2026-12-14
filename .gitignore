@@ -22,6 +22,7 @@ data/
 # OS / editor
 .DS_Store
 
-# Local docs kept out of git (report + spec)
+# Local docs kept out of git (report + spec + manual QA sheet)
 REPORT.md
 QueryDeck-Specification.md
+docs/MANUAL-QA-*.md
