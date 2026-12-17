@@ -14,7 +14,7 @@ bun run dev        # backend on http://127.0.0.1:3101
 bun run dev:web    # frontend on http://127.0.0.1:5173 (second terminal)
 ```
 
-`bun run dev:all` starts both. Vite proxies `/api`, `/mcp`, `/mcp-health` and `/health` to the backend, so the browser stays same-origin and session cookies work.
+`bun run dev:all` starts both. Vite proxies `/api`, `/mcp`, and `/health` to the backend, so the browser stays same-origin and session cookies work.
 
 ## Single-server mode
 

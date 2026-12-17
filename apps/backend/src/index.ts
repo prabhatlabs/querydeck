@@ -68,7 +68,14 @@ app.use(
 );
 
 app.get("/health", (c) =>
-  c.json({ ok: true, service: "querydeck", version: VERSION, pid: process.pid, address: `${HOST}:${PORT}` }),
+  c.json({
+    ok: true,
+    service: "querydeck",
+    version: VERSION,
+    pid: process.pid,
+    address: `${HOST}:${PORT}`,
+    mcp: { ok: true, endpoint: "/mcp", url: `http://${HOST}:${PORT}/mcp` },
+  }),
 );
 
 app.use("*", hostOriginGuard);
@@ -87,7 +94,7 @@ app.route("/api", viewsRoute);
 app.route("/api", schemaLayoutRoute);
 app.route("/api", policyRoute);
 app.route("/api", logRoute);
-app.route("/", mcpRoute); // /mcp + /mcp-health
+app.route("/", mcpRoute); // /mcp
 
 // ONE error path: QueryDeckError carries code/status/issues (operation failures are already
 // audited by withQueryLog). Unexpected errors are logged server-side with the stack and

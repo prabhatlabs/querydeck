@@ -12,7 +12,6 @@ const apiTarget = process.env.VITE_API_TARGET ?? `http://127.0.0.1:${backendPort
 const proxy = {
   "/api": { target: apiTarget },
   "/health": { target: apiTarget },
-  "/mcp-health": { target: apiTarget },
   "/mcp": { target: apiTarget },
 };
 

@@ -39,10 +39,8 @@ export default function ConnectionStatus() {
   const { id } = useParams<{ id: string }>();
   const ws = useWorkspacesStore((s) => s.items.find((w) => w.id === id));
   const [backend, setBackend] = useState<Status>("checking");
-  const [mcp, setMcp] = useState<Status>("checking");
   const [db, setDb] = useState<Status>("idle");
   const [backendAddr, setBackendAddr] = useState<string | null>(null);
-  const [mcpAddr, setMcpAddr] = useState<string | null>(null);
   const [dbHost, setDbHost] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,15 +54,6 @@ export default function ConnectionStatus() {
         }
       } catch {
         if (!cancelled) setBackend("down");
-      }
-      try {
-        const h = await api.mcpHealth();
-        if (!cancelled) {
-          setMcp(h.ok ? "ok" : "down");
-          setMcpAddr(h.url ?? null);
-        }
-      } catch {
-        if (!cancelled) setMcp("down");
       }
     };
     check();
@@ -105,8 +94,7 @@ export default function ConnectionStatus() {
   return (
     <TooltipProvider>
       <div className="ml-auto flex items-center gap-2">
-        <StatusChip label="Backend" status={backend} addr={backendAddr} />
-        <StatusChip label="MCP" status={mcp} addr={mcpAddr} />
+        <StatusChip label="Server" status={backend} addr={backendAddr} />
         {id && <StatusChip label={`DB${ws ? ` · ${ws.name}` : ""}`} status={db} addr={dbHost} />}
       </div>
     </TooltipProvider>

@@ -1,5 +1,5 @@
 // Server bind address (spec §4). Single source of truth for QUERYDECK_HOST / QUERYDECK_PORT
-// so /health, /mcp-health and the HTTP listener never disagree on the defaults.
+// so /health and the HTTP listener never disagree on the defaults.
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 3101;
 

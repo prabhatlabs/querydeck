@@ -48,7 +48,6 @@ import type {
   EncryptionStatus,
   RotateEncryptionResponse,
   HealthResponse,
-  McpHealthResponse,
   UiPreferences,
   ExportFormat,
   ElevationGrantPublic,
@@ -124,7 +123,6 @@ export type RoleScriptMode = "read" | "write";
 export const api = {
   // health
   health: () => req<HealthResponse>("/health"),
-  mcpHealth: () => req<McpHealthResponse>("/mcp-health"),
 
   // auth
   authStatus: () => req<AuthStatus>("/api/auth/status"),
