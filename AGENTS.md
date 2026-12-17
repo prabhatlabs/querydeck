@@ -94,6 +94,8 @@
 - **NEVER** run `git commit`, `git push`, `git pull`, `git merge`, `git rebase`, or create a branch on your own initiative.
 - Leave all changes in the working tree and report a `git status` / diff summary instead.
 - The only exception is when the user explicitly says “commit”, “push”, “pull”, etc. in that turn.
+- When the user explicitly asks to **commit** in that turn, **MUST** run the full build (`bun run build`) and test suite (`bun run test`) before committing, and report the commands + results. If either fails, **MUST NOT** commit; report the failures.
+- Outside an explicit commit request, **NEVER** run the full build or full test suite just to finish a task — run only task-appropriate tests and type checking (see Sections 9 and 13).
 
 ---
 
@@ -101,7 +103,9 @@
 
 ### 9. TypeScript Strict & Verification
 
-- **MUST** run type checking before finishing any code change: `bun run typecheck` (root) or `bun run --filter <package> typecheck` / `tsc --noEmit`.
+- **MUST** run type checking before finishing any code change: `bun run typecheck` (root) or `bun run --filter <package> typecheck`.
+- **MUST** run only the tests relevant to the changed behavior when completing a task (e.g. `bun test <test-file-or-path>` or the package’s relevant test script). **NEVER** run a build or the full test suite merely to finish a task.
+- The full build and full test suite are deferred until the user explicitly asks to commit (see Sections 8 and 13).
 - Fix all type errors you introduce. **NEVER** suppress with `any`, `// @ts-ignore`, or `// @ts-expect-error` without a documented reason and asking first.
 - Keep strictness enabled (`tsconfig.json`). Do not loosen types to make a build pass.
 
@@ -125,8 +129,9 @@
 
 ### 13. Done Means Verified
 
-- For any behavior change, run the relevant `build` + `typecheck` and report the commands + results.
+- When completing a task, run **only** the task-appropriate tests and `typecheck`, then report the commands + results. Do **NOT** run `build`, the full test suite, or other extra verification commands.
 - **NEVER** claim “done” without verification output.
+- When the user explicitly asks to commit, **MUST** run `bun run build` and `bun run test` before committing and report the commands + results (see Section 8).
 - Keep changes minimal and scoped — do not refactor unrelated files.
 
 ---
@@ -150,5 +155,6 @@ packages/ui       → shared shadcn primitives + layout/hooks (exports via src/i
 - [ ] Did I reuse the existing component in `components/` or shadcn instead of hand-rolling?
 - [ ] Did I use Tailwind only + semantic tokens from `index.css` (no raw palette, no new global CSS)?
 - [ ] Did I use **bun only** for install/scripts?
-- [ ] Did I run `typecheck` (and relevant `build`) and fix errors?
+- [ ] Did I run **only** task-appropriate tests + `typecheck` and fix errors (no `build` or full test suite)?
+- [ ] If asked to commit, did I run `bun run build` + `bun run test` first and report results?
 - [ ] Did I avoid `git commit/pull/push` without being asked?
