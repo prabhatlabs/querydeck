@@ -36,6 +36,9 @@ describe("MCP guidance", () => {
     expect(MONGO_TOOL_NAMES).toContain("mongo_find");
     expect(MONGO_TOOL_NAMES).toContain("mongo_aggregate");
     expect(META_TOOL_NAMES).toContain("request_elevation");
+    expect(META_TOOL_NAMES).toContain("create_saved_view");
+    expect(META_TOOL_NAMES).toContain("update_saved_view");
+    expect(META_TOOL_NAMES).toContain("delete_saved_view");
     expect(META_TOOL_NAMES).not.toContain("request_write_confirm");
   });
 

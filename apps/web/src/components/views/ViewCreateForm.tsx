@@ -89,7 +89,9 @@ export function ViewCreateForm({
     <Card>
       <CardHeader>
         <CardTitle>Create view</CardTitle>
-        <CardDescription>Parameterized template. Agents can run it only after you share it with them.</CardDescription>
+        <CardDescription>
+          Parameterized template. Agents can run it when you share it with them, or when they create their own.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form

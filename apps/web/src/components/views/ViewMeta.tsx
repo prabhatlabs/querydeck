@@ -11,6 +11,7 @@ export function ViewMeta({ view, workspaceName }: { view: SavedViewPublic; works
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <EngineBadge engine={view.engine} />
         <Badge variant="outline">{view.definition.kind}</Badge>
+        {view.ownerAgentId && <Badge variant="outline">created by {view.ownerAgentId}</Badge>}
         <span className="font-mono text-xs">{viewTarget(view.definition)}</span>
         <span className="text-xs text-muted-foreground">{workspaceName}</span>
       </div>

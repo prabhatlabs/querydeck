@@ -8,8 +8,8 @@ Open the workspace menu → **Edit workspace**.
 
 - **Name**, **environment** and **SSL/TLS** can always be changed.
 - **Engine** is immutable after creation.
-- The connection URI shows the password as `••••`; the eye button reveals or hides it. Leave the **Connection URI** untouched to keep the stored one; editing the masked URI without changing the password also keeps the stored password.
-- **Read replica URI** can be set or replaced (the placeholder says stored — leave blank to keep). The edit dialog cannot clear an existing replica URI; the REST API clears it by sending an empty string.
+- The connection string is loaded with the saved value (including the password) so it can be edited directly; it is visible in the dialog, not masked. Leave **Connection URI** untouched to keep the saved connection. If the saved secret cannot be loaded, the field shows a redacted URI with `***` — enter the full connection string including the password to replace it.
+- **Read replica URI** can be set or replaced (the placeholder says stored — leave blank to keep). The edit dialog cannot clear an existing replica URI.
 
 ## Delete a workspace
 

@@ -1,6 +1,6 @@
 // Saved approved views (v2). A view is a parameterized, pre-approved query template.
-// Agents can run only views that are explicitly shared with them; every run still
-// passes through the normal policy pipeline.
+// Agents can run views explicitly shared with them or created by them (while bound to
+// the workspace); every run still passes through the normal policy pipeline.
 
 export type SavedViewKind = "sql-table" | "mongo-find" | "mongo-aggregate";
 export type SavedViewParamType = "string" | "number" | "boolean";
@@ -39,6 +39,8 @@ export interface SavedViewPublic {
   definition: SavedViewDefinition;
   params: SavedViewParam[];
   sharedAgentIds: string[];
+  /** Agent that created this view, or null for a human-created view. */
+  ownerAgentId: string | null;
   created_at: string;
   updated_at: string;
 }

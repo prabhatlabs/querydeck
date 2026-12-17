@@ -29,12 +29,24 @@ describe("deleteWorkspace", () => {
       db.prepare(
         `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json) VALUES (?, 'postgres', 'public', '{}')`,
       ).run(id);
+      db.prepare(`INSERT INTO policy_versions (agent_id, workspace_id, policy_json) VALUES ('a1', ?, '{}')`).run(id);
+      db.prepare(
+        `INSERT INTO elevation_grants (id, agent_id, workspace_id, ops_json, scopes_json, expires_at)
+         VALUES (?, 'a1', ?, '[]', '[]', '2999-01-01T00:00:00.000Z')`,
+      ).run(`grant-${id}`, id);
     }
 
     expect(deleteWorkspace(db, ws)).toBe(true);
 
     expect(db.prepare(`SELECT id FROM workspaces WHERE id = ?`).get(ws)).toBeUndefined();
-    for (const table of ["agent_workspaces", "agent_policies", "saved_views", "schema_layouts"]) {
+    for (const table of [
+      "agent_workspaces",
+      "agent_policies",
+      "policy_versions",
+      "elevation_grants",
+      "saved_views",
+      "schema_layouts",
+    ]) {
       expect(referencingRows(db, table, ws)).toBe(0);
       expect(referencingRows(db, table, other)).toBe(1);
     }

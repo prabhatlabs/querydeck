@@ -15,6 +15,7 @@ import { AgentAccessSection } from "./AgentAccessSection";
 import { AgentActions, AgentStatusBadge } from "./AgentActions";
 import { AgentBindingSection } from "./AgentBindingSection";
 import { AgentPolicySection } from "./AgentPolicySection";
+import { AgentTokenSection } from "./AgentTokenSection";
 import type { AgentPublic, WorkspacePublic } from "@querydeck/types";
 
 /** Effective permissions plus the workspace binding and per-workspace policy editors. */
@@ -61,6 +62,7 @@ export function AgentDetail({
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
+        <AgentTokenSection agent={agent} />
         <AgentAccessSection perms={perms} loadError={loadError} />
         <AgentBindingSection agent={agent} workspaces={workspaces} />
         <AgentPolicySection agent={agent} boundWorkspaces={boundWorkspaces} perms={perms} />

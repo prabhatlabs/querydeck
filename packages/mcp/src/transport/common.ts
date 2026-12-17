@@ -17,7 +17,13 @@ import {
   type AgentPublic,
 } from "@querydeck/core";
 import type { AgentWorkspace, Engine } from "@querydeck/types";
-import { IdentifierSchema, SqlTextSchema, WorkspaceRefSchema } from "@querydeck/types/zod";
+import {
+  IdentifierSchema,
+  SavedViewDefinitionSchema,
+  SavedViewParamSchema,
+  SqlTextSchema,
+  WorkspaceRefSchema,
+} from "@querydeck/types/zod";
 import { db } from "../tools/context.js";
 import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
@@ -272,16 +278,23 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "list_saved_views",
     {
       title: "List saved approved views",
-      description: "Read-only. Lists views explicitly shared with this agent (parameterized, pre-approved queries).",
-      inputSchema: z.object({}),
+      description:
+        "Read-only. Lists views shared with or created by this agent (parameterized, pre-approved queries). Optional `workspace` filters to one bound workspace.",
+      inputSchema: z.object({
+        workspace: WorkspaceRefSchema,
+      }),
     },
-    async () => {
+    async (args) => {
       const limited = metaRateLimited();
       if (limited) {
         logMetaBlocked("list_saved_views", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
-      return logMeta("list_saved_views", async () => respond(await viewTools.list_saved_views(ctx)));
+      return logMeta(
+        "list_saved_views",
+        async () => respond(await viewTools.list_saved_views(ctx, args)),
+        args.workspace ? boundWorkspaceId(args.workspace) : null,
+      );
     },
   );
 
@@ -289,13 +302,106 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "run_saved_view",
     {
       title: "Run a saved approved view",
-      description: "Runs a view shared with this agent. Parameters are data, never code; policy is re-checked.",
+      description:
+        "Runs a view shared with or created by this agent. Parameters are data, never code; policy is re-checked.",
       inputSchema: z.object({
         view: z.string().min(1),
+        workspace: WorkspaceRefSchema,
         params: z.record(z.unknown()).optional(),
       }),
     },
     async (args) => respond(await viewTools.run_saved_view(ctx, args)),
+  );
+
+  server.registerTool(
+    "create_saved_view",
+    {
+      title: "Create a saved view",
+      description:
+        "Creates a saved view in a bound workspace for this agent. Requires the workspace policy to allow view management, and the definition must conform to the agent's current policy.",
+      inputSchema: z.object({
+        workspace: WorkspaceRefSchema,
+        name: z.string().min(1).max(100),
+        description: z.string().max(1000).optional(),
+        definition: SavedViewDefinitionSchema,
+        params: z.array(SavedViewParamSchema).max(50).optional(),
+      }),
+    },
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked(
+          "create_saved_view",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta(
+        "create_saved_view",
+        async () => respond(await viewTools.create_saved_view(ctx, args)),
+        args.workspace ? boundWorkspaceId(args.workspace) : null,
+      );
+    },
+  );
+
+  server.registerTool(
+    "update_saved_view",
+    {
+      title: "Update a saved view",
+      description:
+        "Updates a saved view created by this agent. Requires the workspace policy to allow view management, and the updated definition must conform to the agent's current policy.",
+      inputSchema: z.object({
+        view: z.string().min(1),
+        workspace: WorkspaceRefSchema,
+        name: z.string().min(1).max(100).optional(),
+        description: z.string().max(1000).nullable().optional(),
+        definition: SavedViewDefinitionSchema.optional(),
+        params: z.array(SavedViewParamSchema).max(50).optional(),
+      }),
+    },
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked(
+          "update_saved_view",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta(
+        "update_saved_view",
+        async () => respond(await viewTools.update_saved_view(ctx, args)),
+        args.workspace ? boundWorkspaceId(args.workspace) : null,
+      );
+    },
+  );
+
+  server.registerTool(
+    "delete_saved_view",
+    {
+      title: "Delete a saved view",
+      description:
+        "Deletes a saved view created by this agent. Requires the workspace policy to allow view management.",
+      inputSchema: z.object({
+        view: z.string().min(1),
+        workspace: WorkspaceRefSchema,
+      }),
+    },
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked(
+          "delete_saved_view",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+        );
+        return limited;
+      }
+      return logMeta(
+        "delete_saved_view",
+        async () => respond(await viewTools.delete_saved_view(ctx, args)),
+        args.workspace ? boundWorkspaceId(args.workspace) : null,
+      );
+    },
   );
 
   server.registerTool(

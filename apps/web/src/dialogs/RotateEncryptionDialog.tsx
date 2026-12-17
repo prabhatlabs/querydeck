@@ -20,7 +20,7 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
     try {
       const r = await api.rotateEncryption(next);
       close(id);
-      toast.success(`Re-encrypted ${r.reencrypted} workspace(s)`);
+      toast.success(`Re-encrypted ${r.reencrypted} workspace(s) and agent tokens`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to rotate encryption key");
     } finally {
@@ -35,7 +35,8 @@ export function RotateEncryptionDialog({ id }: { id: string }) {
       <DialogHeader>
         <DialogTitle>Change encryption key</DialogTitle>
         <DialogDescription>
-          Saved connection URIs are re-encrypted under the new key. Your workspaces and databases are untouched.
+          Saved connection URIs and agent tokens are re-encrypted under the new key. Your workspaces and databases are
+          untouched.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3">

@@ -11,6 +11,7 @@ import {
   DEFAULT_RESULTS,
   DEFAULT_ROWS,
   DEFAULT_SQL_CONTROLS,
+  DEFAULT_VIEWS,
 } from "./policy.js";
 
 // Shared identifier primitives (API + MCP tool arguments). Bounded to prevent huge keys.
@@ -427,6 +428,11 @@ const AuditSchema = z
   .strict()
   .default(() => structuredClone(DEFAULT_AUDIT));
 
+const ViewsSchema = z
+  .object({ manage: z.boolean() })
+  .strict()
+  .default(() => structuredClone(DEFAULT_VIEWS));
+
 const PolicyControlsSchema = z
   .object({
     dangerous: DangerousSchema,
@@ -436,6 +442,7 @@ const PolicyControlsSchema = z
     results: ResultsSchema,
     rate: RateSchema,
     audit: AuditSchema,
+    views: ViewsSchema,
   })
   .strict()
   .default(() => structuredClone(DEFAULT_CONTROLS));

@@ -43,7 +43,7 @@ The single local user's password hash is stored in the app database at `~/.query
 
 ## The connection URI is masked
 
-In edit mode the URI shows `••••` in place of the password. Use the eye button to reveal or hide it. Leaving the URI untouched keeps the stored connection; if you edit the masked URI without changing the password, the stored password is kept too.
+In edit mode the saved connection string is loaded in full (including the password) so it can be edited directly. Leaving the URI untouched keeps the stored connection. If only a redacted URI with `***` is shown, enter the full connection string including the password to replace it.
 
 ## Help search finds nothing
 

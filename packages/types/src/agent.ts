@@ -5,6 +5,7 @@ export interface AgentRow {
   id: string;
   name: string;
   token_hash: string;
+  token_enc: string | null;
   created_at: string;
   revoked_at: string | null;
 }
@@ -31,6 +32,11 @@ export interface CreateAgentInput {
 
 export interface CreateAgentResponse {
   agent: AgentPublic;
+  token: string;
+}
+
+/** Human-only reveal/rotate response for an agent's token. */
+export interface AgentTokenResponse {
   token: string;
 }
 

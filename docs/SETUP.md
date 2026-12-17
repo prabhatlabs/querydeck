@@ -4,7 +4,7 @@ Two transports, same tokens + policy pipeline (spec §5.2).
 
 ## 1. Create the agent profile (QueryDeck UI or API)
 
-Agents tab → New agent → choose workspaces → **copy the token immediately** (shown once).
+Agents tab → New agent → choose workspaces → copy the token (it stays revealable/copyable on the agent page; rotate it if it may have leaked).
 
 Or API:
 

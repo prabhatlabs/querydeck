@@ -164,6 +164,11 @@ export interface AuditControls {
   alerts: { denySpike: number; prodWrite: boolean; largeScan: boolean };
 }
 
+export interface ViewControls {
+  /** Allow the agent to create/update/delete its own saved views in this workspace. */
+  manage: boolean;
+}
+
 export interface PolicyControls {
   dangerous: DangerousControls;
   objects: ObjectControls;
@@ -172,6 +177,7 @@ export interface PolicyControls {
   results: ResultControls;
   rate: RateControls;
   audit: AuditControls;
+  views: ViewControls;
 }
 
 // --- Engine-specific controls -------------------------------------------------------
@@ -400,6 +406,10 @@ export const DEFAULT_AUDIT: AuditControls = {
   alerts: { denySpike: 0, prodWrite: true, largeScan: false },
 };
 
+export const DEFAULT_VIEWS: ViewControls = {
+  manage: false,
+};
+
 export const DEFAULT_CONTROLS: PolicyControls = {
   dangerous: DEFAULT_DANGEROUS,
   objects: DEFAULT_OBJECTS,
@@ -408,6 +418,7 @@ export const DEFAULT_CONTROLS: PolicyControls = {
   results: DEFAULT_RESULTS,
   rate: DEFAULT_RATE,
   audit: DEFAULT_AUDIT,
+  views: DEFAULT_VIEWS,
 };
 
 export const DEFAULT_SQL_CONTROLS: SqlControls = {

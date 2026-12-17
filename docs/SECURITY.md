@@ -8,7 +8,7 @@
 - **Read-only by default.** An agent starts with no workspace access; binding a workspace grants read/find only. Writes (insert/update/delete/ddl) are denied until explicitly enabled in the per-workspace policy.
 - **Fail closed.** Missing token, unbound workspace, policy denial, malformed args, unparseable SQL and blocked Mongo stages all return 4xx and log a blocked entry.
 - **Hard ceilings.** Policy limits are combined with global caps using `min()` (`packages/core/src/limits/service.ts`): rows/docs, bytes, timeout, page size, rate, concurrency and cost. A policy can only lower a ceiling.
-- **Tokens are hashed at rest** (SHA-256) and shown once. Revocation is immediate.
+- **Agent tokens** are looked up by SHA-256 hash at rest and stored alongside an AES-256-GCM encrypted copy (same local key as workspace credentials) so the signed-in local human can reveal or copy a token from the agent page. The reveal endpoint is human-session-only and never logged. Rotation issues a new token and invalidates the previous one immediately; revocation is immediate.
 - **Credentials encrypted at rest** (AES-256-GCM, scrypt-derived key); the key lives outside SQLite — `QUERYDECK_PASSPHRASE` env override, else an app-managed key file at `~/.querydeck/key.json` (0600, auto-generated on first use, changeable in Settings). Primary and read-replica URIs are both encrypted and redacted from every log/error.
 - **Database-native backstop.** Agents should connect via restricted roles (see below) — a policy bug cannot write when the role cannot write.
 
@@ -80,7 +80,9 @@ Masking is key/path-based: a query that aliases a secret to an innocuous field n
 
 ## Saved approved views
 
-A saved view is a parameterized, pre-approved query template (`sql-table`, `mongo-find` or `mongo-aggregate`). Parameters are bound as data, never interpolated/code. Agents see only views explicitly shared with them, and every run still passes through the normal policy pipeline (`packages/{sql,mongo}/src/views`).
+A saved view is a parameterized, pre-approved query template (`sql-table`, `mongo-find` or `mongo-aggregate`). Parameters are bound as data, never interpolated/code. Agents see views explicitly shared with them or created by them (while bound to the workspace); every run still passes through the normal policy pipeline (`packages/{sql,mongo}/src/views`).
+
+Agents may create, update and delete their own views only when the workspace policy enables `controls.views.manage` (off by default). Every create/update is validated against the agent's current base policy with the same engine parser/validators used at runtime — tables/collections, fields, statement and pipeline controls must all be permitted; time-boxed elevation grants never justify persistent view metadata. Agents can never change sharing (`sharedAgentIds`); sharing remains human-controlled, and policy tightening at runtime still blocks existing views.
 
 ## Policy simulator
 

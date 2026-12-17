@@ -257,13 +257,10 @@ export function mongoObjectAllowed(policy: MongoPolicy, scope?: { db?: string; c
 }
 
 function isApprovedBinding(db: Db, agentId: string, workspaceId: string): boolean {
-  const row = db
-    .prepare(`SELECT approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
-    .get(agentId, workspaceId) as { approval_status?: string } | undefined;
-  // Not bound at all means no access. A binding is effective immediately;
-  // only an explicit 'denied' (an operator revoking access) blocks it.
-  if (!row) return false;
-  return row.approval_status !== "denied";
+  // A binding row is the only access condition; the policy is the gate.
+  return !!db
+    .prepare(`SELECT 1 AS ok FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+    .get(agentId, workspaceId);
 }
 
 /**

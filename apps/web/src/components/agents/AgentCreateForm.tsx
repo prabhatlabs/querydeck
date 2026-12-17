@@ -15,8 +15,8 @@ import { errorMessage } from "../../lib/valueUtils";
 /**
  * Create an agent profile.
  *
- * The token is issued once and shown once — the form stays on screen until the
- * token is copied and the user confirms.
+ * The form shows the issued token until the user confirms; the same token can be
+ * revealed or copied later from the agent page (stored encrypted for the local user).
  */
 export function AgentCreateForm({
   workspaces,
@@ -56,7 +56,7 @@ export function AgentCreateForm({
         <CardHeader>
           <CardTitle>Agent created</CardTitle>
           <CardDescription className="flex items-center gap-1.5 text-destructive">
-            <TriangleAlert className="size-4 shrink-0" /> Copy this token now — it will never be shown again.
+            <TriangleAlert className="size-4 shrink-0" /> Copy this token now, or reveal it later from the agent page.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -77,8 +77,8 @@ export function AgentCreateForm({
       <CardHeader>
         <CardTitle>New agent</CardTitle>
         <CardDescription>
-          Named profile bound to workspaces. Tokens are shown once. Read-only by default; writes require an explicit
-          grant. Policy is per workspace.
+          Named profile bound to workspaces. The token can be revealed again from the agent page. Read-only by default;
+          writes require an explicit grant. Policy is per workspace.
         </CardDescription>
       </CardHeader>
       <CardContent>

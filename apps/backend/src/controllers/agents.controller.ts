@@ -12,6 +12,8 @@ import {
   revokeAgent,
   reactivateAgent,
   deleteAgent,
+  getAgentToken,
+  rotateAgentToken,
   requireWorkspace,
   setWorkspaceBinding,
   setPolicy,
@@ -88,6 +90,27 @@ export async function deleteAgentHandler(c: Context) {
     summary: "profile deleted",
   });
   return c.json({ deleted: true });
+}
+
+/** Stored token for the signed-in human. Never logged. */
+export async function getAgentTokenHandler(c: Context) {
+  const token = getAgentToken(db, c.req.param("id")!);
+  return c.json({ token });
+}
+
+export async function rotateAgentTokenHandler(c: Context) {
+  const id = c.req.param("id")!;
+  const token = rotateAgentToken(db, id);
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: null,
+    operation: `rotate_agent_token:${id}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: "token rotated (previous token invalidated)",
+  });
+  return c.json({ token });
 }
 
 export async function setBindingHandler(c: Context) {

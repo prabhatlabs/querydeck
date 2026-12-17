@@ -14,7 +14,7 @@ import {
   CircleHelp,
   Database,
   Plus,
-  ScrollText,
+  SquareText,
   Settings,
   ShieldCheck,
   Users,
@@ -112,7 +112,6 @@ function ElevationMenu() {
     <DropdownMenu onOpenChange={(open) => open && fetch()}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
-          <ShieldCheck className="size-4" />
           Elevated
           {grants.length > 0 && (
             <span className="rounded bg-primary px-1 text-[10px] font-medium text-primary-foreground">
@@ -162,21 +161,18 @@ export function TopNavbar() {
         <WorkspaceSelector />
         <Button asChild variant="outline" size="sm">
           <Link to="/agents">
-            <Users className="size-4" />
             Agents
           </Link>
         </Button>
         <ElevationMenu />
         <Button asChild variant="outline" size="sm">
           <Link to="/views">
-            <Bookmark className="size-4" />
             Views
           </Link>
         </Button>
         <Button asChild variant="outline" size="sm">
           <Link to="/log">
-            <ScrollText className="size-4" />
-            Query Log
+            Logs
           </Link>
         </Button>
         <Button asChild variant="outline" size="icon-sm" className="ml-auto">

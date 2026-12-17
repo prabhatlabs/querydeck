@@ -1,10 +1,13 @@
-// Agent identity + tokens (spec §9.2). Tokens are SHA-256 hashed at rest, shown once.
-// Agent ids are name-derived; duplicate names are rejected explicitly (the old
-// INSERT OR REPLACE silently rotated tokens or died on an FK constraint).
+// Agent identity + tokens (spec §9.2). Tokens are looked up by SHA-256 hash at rest;
+// an encrypted copy (`token_enc`, same local key as workspace credentials) lets the
+// signed-in human reveal or copy the token later. Agent ids are name-derived; duplicate
+// names are rejected explicitly.
 import { randomBytes } from "node:crypto";
-import type { AgentPublic, AgentRow, AgentWorkspace, PolicyEnvironment } from "@querydeck/types";
+import type { AgentPublic, AgentRow, AgentWorkspace } from "@querydeck/types";
 import type { Db } from "../db/client.js";
 import { sha256Hex } from "../crypto/hash.js";
+import { decryptSecret, encryptSecret } from "../crypto/credentials.js";
+import { DEV_PASSPHRASE, readPreviousPassphrase, resolvePassphrase } from "../crypto/localKey.js";
 import { QueryDeckError } from "../errors.js";
 import { applyPolicyPreset, DEFAULT_MONGO_POLICY, DEFAULT_SQL_POLICY } from "@querydeck/types";
 
@@ -16,6 +19,32 @@ export function hashToken(token: string): string {
 
 function generateToken(): string {
   return `querydeck_${randomBytes(24).toString("base64url")}`;
+}
+
+function tryDecryptToken(enc: string, passphrase: string): string | null {
+  try {
+    return decryptSecret(enc, passphrase);
+  } catch {
+    return null;
+  }
+}
+
+function decryptStoredToken(enc: string, agentId: string): string {
+  const passphrase = resolvePassphrase();
+  let token = tryDecryptToken(enc, passphrase);
+  if (token === null) {
+    const previous = readPreviousPassphrase();
+    if (previous) token = tryDecryptToken(enc, previous);
+  }
+  if (token === null) token = tryDecryptToken(enc, DEV_PASSPHRASE);
+  if (token === null) {
+    throw new QueryDeckError(
+      `failed to decrypt token for agent "${agentId}" — encryption key mismatch`,
+      "DECRYPT_FAILED",
+      500,
+    );
+  }
+  return token;
 }
 
 function assertWorkspacesExist(db: Db, workspaceIds: string[]): void {
@@ -58,18 +87,15 @@ export function createAgent(db: Db, name: string, workspaceIds: string[]): { age
   if (existing) throw new QueryDeckError(`agent "${id}" already exists — choose a different name`, "AGENT_EXISTS", 409);
   assertWorkspacesExist(db, workspaceIds);
   const token = generateToken();
+  const tokenEnc = encryptSecret(token, resolvePassphrase());
   db.exec("BEGIN");
   try {
-    db.prepare(`INSERT INTO agents (id, name, token_hash, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`).run(
-      id,
-      name,
-      hashToken(token),
-    );
+    db.prepare(
+      `INSERT INTO agents (id, name, token_hash, token_enc, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+    ).run(id, name, hashToken(token), tokenEnc);
     for (const wid of workspaceIds) {
       // Bindings are effective immediately — the policy is the only gate.
-      db.prepare(
-        `INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'approved')`,
-      ).run(id, wid);
+      db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run(id, wid);
     }
     insertDefaultPolicies(db, id, workspaceIds, false);
     db.exec("COMMIT");
@@ -95,6 +121,37 @@ function toPublicAgent(a: AgentRow, workspaceIds: string[]): AgentPublic {
 export function getAgentPublic(db: Db, id: string): AgentPublic | null {
   const a = db.prepare(`SELECT * FROM agents WHERE id = ?`).get(id) as AgentRow | undefined;
   return a ? toPublicAgent(a, workspaceIdsOf(db, id)) : null;
+}
+
+/**
+ * Reveal the stored token for the signed-in human. Legacy profiles created before
+ * encrypted token storage have no recoverable token (rotate to issue a new one).
+ */
+export function getAgentToken(db: Db, id: string): string {
+  const a = db.prepare(`SELECT id, token_enc FROM agents WHERE id = ?`).get(id) as
+    { id: string; token_enc: string | null } | undefined;
+  if (!a) throw new QueryDeckError(`agent ${id} not found`, "AGENT_NOT_FOUND", 404);
+  if (!a.token_enc) {
+    throw new QueryDeckError(
+      "this agent's token cannot be recovered — rotate the token to issue a new one",
+      "TOKEN_UNRECOVERABLE",
+      409,
+    );
+  }
+  return decryptStoredToken(a.token_enc, id);
+}
+
+/** Issue a new token for an agent; the previous token stops working immediately. */
+export function rotateAgentToken(db: Db, id: string): string {
+  const a = db.prepare(`SELECT id FROM agents WHERE id = ?`).get(id);
+  if (!a) throw new QueryDeckError(`agent ${id} not found`, "AGENT_NOT_FOUND", 404);
+  const token = generateToken();
+  db.prepare(`UPDATE agents SET token_hash = ?, token_enc = ? WHERE id = ?`).run(
+    hashToken(token),
+    encryptSecret(token, resolvePassphrase()),
+    id,
+  );
+  return token;
 }
 
 /** Workspaces an agent is bound to (id/name/engine only — never credentials). */
@@ -140,27 +197,12 @@ export function reactivateAgent(db: Db, id: string): boolean {
 
 /**
  * Remove an agent profile for good. The token stops working immediately.
- * Rows with an FK to agents (agent_workspaces, agent_policies) are cleaned
- * first — with foreign_keys=ON a bare DELETE would fail. Elevation grants are
- * functional rows for a profile that no longer exists, so they go too; the
- * audit log (query_log) keeps its rows.
+ * FK cascades clean bindings, policies, policy versions and elevation grants;
+ * views owned by the agent are kept and unowned (owner_agent_id SET NULL).
+ * The audit log (query_log) keeps its rows.
  */
 export function deleteAgent(db: Db, id: string): boolean {
-  db.exec("BEGIN");
-  let changes = 0;
-  try {
-    db.prepare(`DELETE FROM policy_versions WHERE agent_id = ?`).run(id);
-    db.prepare(`DELETE FROM agent_policies WHERE agent_id = ?`).run(id);
-    db.prepare(`DELETE FROM agent_workspaces WHERE agent_id = ?`).run(id);
-    db.prepare(`DELETE FROM elevation_grants WHERE agent_id = ?`).run(id);
-    db.prepare(`DELETE FROM approval_requests WHERE agent_id = ?`).run(id);
-    changes = Number(db.prepare(`DELETE FROM agents WHERE id = ?`).run(id).changes);
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-  return changes > 0;
+  return Number(db.prepare(`DELETE FROM agents WHERE id = ?`).run(id).changes) > 0;
 }
 
 export function resolveAgent(db: Db, token: string | null | undefined): AgentPublic | null {
@@ -179,9 +221,7 @@ export function setWorkspaceBinding(db: Db, agentId: string, workspaceIds: strin
     db.prepare(`DELETE FROM agent_workspaces WHERE agent_id = ?`).run(agentId);
     for (const wid of workspaceIds) {
       // Bindings are effective immediately — the policy is the only gate.
-      db.prepare(
-        `INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'approved')`,
-      ).run(agentId, wid);
+      db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run(agentId, wid);
     }
     // Keep existing policies for re-bound workspaces; default (read-only) for new ones.
     insertDefaultPolicies(db, agentId, workspaceIds, true);

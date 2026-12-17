@@ -34,6 +34,7 @@ import type {
   AgentPublic,
   CreateAgentInput,
   CreateAgentResponse,
+  AgentTokenResponse,
   EffectivePermissions,
   AgentPolicy,
   AuthStatus,
@@ -261,6 +262,9 @@ export const api = {
       method: "POST",
     }),
   deleteAgent: (id: string) => req<{ deleted: boolean }>(`/api/agents/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  agentToken: (id: string) => req<AgentTokenResponse>(`/api/agents/${encodeURIComponent(id)}/token`),
+  rotateAgentToken: (id: string) =>
+    req<AgentTokenResponse>(`/api/agents/${encodeURIComponent(id)}/token/rotate`, { method: "POST" }),
   setAgentBinding: (id: string, workspaceIds: string[]) =>
     req<AgentPublic>(`/api/agents/${encodeURIComponent(id)}/binding`, {
       method: "PUT",

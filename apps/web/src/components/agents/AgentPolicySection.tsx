@@ -158,6 +158,17 @@ export function AgentPolicySection({
     setPolicyState((prev) => (prev ? ({ ...prev, limits: { ...prev.limits, [key]: value } } as AgentPolicy) : prev));
     setIssues(null);
   }
+  function setViewManage(value: boolean) {
+    setPolicyState((prev) =>
+      prev
+        ? ({
+            ...prev,
+            controls: { ...prev.controls, views: { ...prev.controls.views, manage: value } },
+          } as AgentPolicy)
+        : prev,
+    );
+    setIssues(null);
+  }
   function setPreset(preset: PolicyPresetName) {
     setPolicyState((prev) => (prev ? applyPreset(prev, preset) : prev));
     setIssues(null);
@@ -334,6 +345,19 @@ export function AgentPolicySection({
                 <Label htmlFor={`op-${op}`}>{op}</Label>
               </div>
             ))}
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id="policy-manage-views"
+              checked={policy?.controls?.views?.manage ?? false}
+              onCheckedChange={(checked) => setViewManage(checked === true)}
+            />
+            <Label htmlFor="policy-manage-views">
+              Manage own saved views
+              <span className="font-normal text-muted-foreground">
+                (create, edit and delete views conforming to this policy)
+              </span>
+            </Label>
           </div>
           <div className="flex flex-wrap gap-4">
             <div className="w-40 space-y-1">

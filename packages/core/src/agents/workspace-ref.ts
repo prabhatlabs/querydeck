@@ -87,3 +87,38 @@ export function resolveAgentWorkspaceRef(
     403,
   );
 }
+
+/**
+ * Resolve a workspace reference when the tool accepts workspaces of either engine
+ * (e.g. the generic saved-view tools). Same bound-only rules as resolveAgentWorkspaceRef.
+ */
+export function resolveAgentWorkspaceRefAnyEngine(db: Db, agentId: string, ref: string): AgentWorkspace {
+  const bound = getAgentWorkspaces(db, agentId);
+  const value = ref.trim();
+  if (!value) {
+    throw QueryDeckError.blocked(
+      "a workspace reference is required — call list_workspaces",
+      "WORKSPACE_NOT_BOUND",
+      400,
+    );
+  }
+  const byId = bound.find((w) => w.id === value);
+  if (byId) return byId;
+  const exact = bound.filter((w) => w.name === value);
+  const candidates = exact.length > 0 ? exact : bound.filter((w) => w.name.toLowerCase() === value.toLowerCase());
+  if (candidates.length === 1) return candidates[0]!;
+  if (candidates.length > 1) {
+    throw QueryDeckError.blocked(
+      `workspace name "${value}" is ambiguous — pass the id instead: ${describe(candidates)}`,
+      "WORKSPACE_AMBIGUOUS",
+      400,
+    );
+  }
+  throw QueryDeckError.blocked(
+    `agent is not bound to workspace "${value}" (use the id from list_workspaces, not a display name)${
+      bound.length > 0 ? `; available workspaces: ${describe(bound)}` : ""
+    }`,
+    "WORKSPACE_NOT_BOUND",
+    403,
+  );
+}

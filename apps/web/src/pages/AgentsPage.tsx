@@ -45,7 +45,7 @@ export default function AgentsPage() {
       <PageHeader
         className="p-2 border-b"
         title="Agents"
-        description="Profiles bound to workspaces. Tokens are shown once, and writes need an explicit grant."
+        description="Profiles bound to workspaces. Tokens can be revealed on each profile, and writes need an explicit grant."
         actions={
           <Button asChild>
             <Link to="/agents/new">+ New agent</Link>

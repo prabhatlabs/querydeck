@@ -52,7 +52,7 @@ export default function ViewsPage() {
       <PageHeader
         className="p-2 border-b"
         title="Saved views"
-        description="Parameterized, pre-approved query templates. Agents can run only the views explicitly shared with them."
+        description="Parameterized, pre-approved query templates. Agents can run views shared with them or created by them (while bound)."
         actions={
           <Button asChild>
             <Link to="/views/new">+ New view</Link>

@@ -5,25 +5,64 @@ import {
   createAgent,
   deleteAgent,
   getAgentPublic,
+  getAgentToken,
   getAgentWorkspaces,
   hashToken,
   reactivateAgent,
   resolveAgent,
   revokeAgent,
+  rotateAgentToken,
   setWorkspaceBinding,
 } from "./identity.js";
 
 describe("agent identity", () => {
-  test("tokens are returned once and stored only as a hash", () => {
+  test("tokens are stored as a hash plus an encrypted revealable copy", () => {
     const db = memoryDb();
     seedWorkspace(db, "ws-1");
     const { agent, token } = createAgent(db, "Claude Main", ["ws-1"]);
 
     expect(token.startsWith("querydeck_")).toBe(true);
-    const row = db.prepare(`SELECT token_hash FROM agents WHERE id = ?`).get(agent.id) as { token_hash: string };
+    const row = db.prepare(`SELECT token_hash, token_enc FROM agents WHERE id = ?`).get(agent.id) as {
+      token_hash: string;
+      token_enc: string;
+    };
     expect(row.token_hash).toBe(hashToken(token));
     expect(row.token_hash).not.toBe(token);
+    expect(row.token_enc).not.toBe(token);
+    expect(row.token_enc).not.toContain(token);
+    expect(getAgentToken(db, agent.id)).toBe(token);
     expect(resolveAgent(db, token)?.id).toBe(agent.id);
+  });
+
+  test("rotating a token invalidates the previous one and reveals the new one", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    const { agent, token } = createAgent(db, "rotate-me", ["ws-1"]);
+
+    const next = rotateAgentToken(db, agent.id);
+    expect(next).not.toBe(token);
+    expect(resolveAgent(db, token)).toBeNull();
+    expect(resolveAgent(db, next)?.id).toBe(agent.id);
+    expect(getAgentToken(db, agent.id)).toBe(next);
+  });
+
+  test("legacy agents without an encrypted token report TOKEN_UNRECOVERABLE until rotated", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    const { agent, token } = createAgent(db, "legacy", ["ws-1"]);
+    db.prepare(`UPDATE agents SET token_enc = NULL WHERE id = ?`).run(agent.id);
+
+    let code: string | undefined;
+    try {
+      getAgentToken(db, agent.id);
+    } catch (err) {
+      code = err instanceof QueryDeckError ? err.code : "NON_QUERYDECK";
+    }
+    expect(code).toBe("TOKEN_UNRECOVERABLE");
+
+    const next = rotateAgentToken(db, agent.id);
+    expect(getAgentToken(db, agent.id)).toBe(next);
+    expect(resolveAgent(db, token)).toBeNull();
   });
 
   test("duplicate names are rejected", () => {
@@ -105,9 +144,9 @@ describe("agent identity", () => {
     const { agent } = createAgent(db, "prod-agent", [ws]);
 
     const binding = db
-      .prepare(`SELECT approval_status FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
-      .get(agent.id, ws) as { approval_status: string };
-    expect(binding.approval_status).toBe("approved");
+      .prepare(`SELECT 1 AS ok FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`)
+      .get(agent.id, ws) as { ok: number } | undefined;
+    expect(binding?.ok).toBe(1);
     // And the workspace shows up for the agent right away.
     expect(getAgentWorkspaces(db, agent.id).map((w) => w.id)).toEqual([ws]);
   });

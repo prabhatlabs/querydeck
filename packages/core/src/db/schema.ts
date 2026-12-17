@@ -1,3 +1,6 @@
+// Canonical app database schema (fresh installs). All tables and indexes are created
+// here; there are no additive-column or legacy-data migrations. `openDb` enables
+// `PRAGMA foreign_keys = ON`, so child rows are removed by the FKs below.
 export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
@@ -9,6 +12,7 @@ export const SCHEMA = `
     ssl_mode TEXT NOT NULL DEFAULT 'prefer',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+
   CREATE TABLE IF NOT EXISTS query_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -38,60 +42,49 @@ export const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_log_policy ON query_log(policy_decision);
   CREATE INDEX IF NOT EXISTS idx_log_workspace ON query_log(workspace_id);
   CREATE INDEX IF NOT EXISTS idx_log_query_id ON query_log(query_id);
+  CREATE INDEX IF NOT EXISTS idx_log_actor_status_ts ON query_log(actor_id, status, ts);
+
   CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
+    token_enc TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     revoked_at TEXT
   );
+
   CREATE TABLE IF NOT EXISTS agent_workspaces (
-    agent_id TEXT NOT NULL REFERENCES agents(id),
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     target TEXT NOT NULL DEFAULT 'primary' CHECK(target IN ('primary','replica')),
-    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK(approval_status IN ('pending','approved','denied')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (agent_id, workspace_id)
   );
+
   CREATE TABLE IF NOT EXISTS agent_policies (
-    agent_id TEXT NOT NULL REFERENCES agents(id),
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     policy_json TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (agent_id, workspace_id)
   );
+
   CREATE TABLE IF NOT EXISTS policy_versions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    agent_id TEXT NOT NULL,
-    workspace_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     policy_json TEXT NOT NULL,
     author TEXT NOT NULL DEFAULT 'local',
     note TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE INDEX IF NOT EXISTS idx_policy_versions ON policy_versions(agent_id, workspace_id, id DESC);
-  -- Legacy: the approval gate was removed in v3 — the policy is the only gate.
-  -- Kept so the history of past decisions stays readable; nothing writes to it.
-  CREATE TABLE IF NOT EXISTS approval_requests (
-    id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('bind','elevate','write_confirm')),
-    agent_id TEXT,
-    workspace_id TEXT,
-    payload_json TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','denied','expired','consumed')),
-    reason TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    decided_at TEXT,
-    decided_by TEXT,
-    expires_at TEXT
-  );
-  CREATE INDEX IF NOT EXISTS idx_approvals_status ON approval_requests(status, created_at DESC);
+
   -- Self-service elevation grants, minted from the policy's elevated envelope.
   CREATE TABLE IF NOT EXISTS elevation_grants (
     id TEXT PRIMARY KEY,
-    agent_id TEXT NOT NULL,
-    workspace_id TEXT NOT NULL,
-    request_id TEXT,
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     ops_json TEXT NOT NULL,
     scopes_json TEXT NOT NULL,
     granted_by TEXT NOT NULL DEFAULT 'local',
@@ -100,19 +93,23 @@ export const SCHEMA = `
     revoked_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_grants_active ON elevation_grants(agent_id, workspace_id, expires_at);
+
   CREATE TABLE IF NOT EXISTS saved_views (
     id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     description TEXT,
     engine TEXT NOT NULL CHECK(engine IN ('postgres','mongodb')),
     definition_json TEXT NOT NULL,
     params_json TEXT NOT NULL DEFAULT '[]',
     shared_agent_ids_json TEXT NOT NULL DEFAULT '[]',
+    owner_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(workspace_id, name)
   );
+
+  -- Truncated-result continuation pages. Temporary data, cleaned by expiry.
   CREATE TABLE IF NOT EXISTS result_pages (
     query_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -125,6 +122,7 @@ export const SCHEMA = `
     PRIMARY KEY (query_id, seq)
   );
   CREATE INDEX IF NOT EXISTS idx_result_pages_expiry ON result_pages(expires_at);
+
   CREATE TABLE IF NOT EXISTS policy_alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -135,6 +133,7 @@ export const SCHEMA = `
     acknowledged INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_alerts_ts ON policy_alerts(ts DESC);
+
   CREATE TABLE IF NOT EXISTS app_user (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     password_hash TEXT NOT NULL,
@@ -142,18 +141,22 @@ export const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login TEXT
   );
+
   CREATE TABLE IF NOT EXISTS auth_sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);
+
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+
   CREATE TABLE IF NOT EXISTS schema_layouts (
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     engine TEXT NOT NULL CHECK(engine IN ('postgres','mongodb')),
     scope TEXT NOT NULL,
     positions_json TEXT NOT NULL,

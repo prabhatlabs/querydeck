@@ -132,23 +132,10 @@ export function updateWorkspace(
 }
 
 export function deleteWorkspace(db: Db, id: string): boolean {
-  // Clean every table with an FK to workspaces first (agent_policies,
-  // agent_workspaces, saved_views, schema_layouts) — with foreign_keys=ON a bare
-  // DELETE would throw an FK constraint error for any workspace referenced by one of them.
-  // FK-less audit tables (query_log, policy_alerts) intentionally keep their rows.
-  db.exec("BEGIN");
-  let changes = 0;
-  try {
-    db.prepare(`DELETE FROM agent_policies WHERE workspace_id = ?`).run(id);
-    db.prepare(`DELETE FROM agent_workspaces WHERE workspace_id = ?`).run(id);
-    db.prepare(`DELETE FROM saved_views WHERE workspace_id = ?`).run(id);
-    db.prepare(`DELETE FROM schema_layouts WHERE workspace_id = ?`).run(id);
-    changes = Number(db.prepare(`DELETE FROM workspaces WHERE id = ?`).run(id).changes);
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
+  // FK cascades remove agent bindings, policies, policy versions, elevation grants,
+  // saved views and schema layouts. FK-less audit tables (query_log, policy_alerts)
+  // intentionally keep their rows.
+  const changes = Number(db.prepare(`DELETE FROM workspaces WHERE id = ?`).run(id).changes);
   if (changes > 0) {
     uriCache.delete(id);
     invalidateWorkspaceConnections(id);
@@ -253,20 +240,29 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
   const old = getPassphrase();
   const previous = readPreviousPassphrase();
   const rows = listWorkspaces(db).filter((w) => !!w.connection_uri_enc || !!w.replica_uri_enc);
-  const decrypt = (enc: string, name: string): string => {
-    const uri =
+  const decrypt = (enc: string, label: string): string => {
+    const value =
       tryDecrypt(enc, old) ?? (previous ? tryDecrypt(enc, previous) : null) ?? tryDecrypt(enc, DEV_PASSPHRASE);
-    if (uri === null) {
-      throw new QueryDeckError(`workspace "${name}" cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
+    if (value === null) {
+      throw new QueryDeckError(`${label} cannot be decrypted with the current key`, "DECRYPT_FAILED", 500);
     }
-    return uri;
+    return value;
   };
   const uris = new Map<string, { primary: string | null; replica: string | null }>();
   for (const w of rows) {
     uris.set(w.id, {
-      primary: w.connection_uri_enc ? decrypt(w.connection_uri_enc, w.name) : null,
-      replica: w.replica_uri_enc ? decrypt(w.replica_uri_enc, w.name) : null,
+      primary: w.connection_uri_enc ? decrypt(w.connection_uri_enc, `workspace "${w.name}"`) : null,
+      replica: w.replica_uri_enc ? decrypt(w.replica_uri_enc, `workspace "${w.name}"`) : null,
     });
+  }
+  // Agent tokens share the local key — re-encrypt them in the same transaction.
+  const agentRows = db.prepare(`SELECT id, token_enc FROM agents WHERE token_enc IS NOT NULL`).all() as {
+    id: string;
+    token_enc: string;
+  }[];
+  const agentTokens = new Map<string, string>();
+  for (const agent of agentRows) {
+    agentTokens.set(agent.id, decrypt(agent.token_enc, `agent "${agent.id}" token`));
   }
   // Phase 1: new key active, old key retained as fallback for readers.
   saveLocalPassphrase(newPassphrase, old);
@@ -278,6 +274,9 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
         replica ? encryptSecret(replica, newPassphrase) : null,
         id,
       );
+    }
+    for (const [id, token] of agentTokens) {
+      db.prepare(`UPDATE agents SET token_enc = ? WHERE id = ?`).run(encryptSecret(token, newPassphrase), id);
     }
     db.exec("COMMIT");
   } catch (err) {

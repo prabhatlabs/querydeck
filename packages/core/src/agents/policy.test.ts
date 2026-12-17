@@ -152,17 +152,16 @@ describe("non-throwing listing checks", () => {
     expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(false);
   });
 
-  test("a denied binding blocks access even though the policy allows it", () => {
+  test("removing the binding blocks access immediately even though the policy allows it", () => {
     const db = memoryDb();
     const ws = seedWorkspace(db, "m5");
     db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES (?, ?, ?)`).run("a6", "a6", "hash6");
-    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id, approval_status) VALUES (?, ?, 'denied')`).run(
-      "a6",
-      ws,
-    );
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES (?, ?)`).run("a6", ws);
     setPolicy(db, "a6", ws, sqlPolicy([]));
     const agent = { type: "agent" as const, id: "a6" };
 
+    expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(true);
+    db.prepare(`DELETE FROM agent_workspaces WHERE agent_id = ? AND workspace_id = ?`).run("a6", ws);
     expect(isSqlOperationAllowed(db, agent, ws, "read", { schema: "public", table: "users" })).toBe(false);
   });
 

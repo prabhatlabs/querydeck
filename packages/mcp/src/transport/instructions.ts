@@ -24,7 +24,15 @@ export const MONGO_TOOL_NAMES = [
   "mongo_write",
 ] as const;
 
-export const META_TOOL_NAMES = ["request_elevation", "list_my_grants", "list_saved_views", "run_saved_view"] as const;
+export const META_TOOL_NAMES = [
+  "request_elevation",
+  "list_my_grants",
+  "list_saved_views",
+  "run_saved_view",
+  "create_saved_view",
+  "update_saved_view",
+  "delete_saved_view",
+] as const;
 
 export const HELP_TOOL_NAMES = ["list_help_topics", "search_help", "read_help_topic"] as const;
 
@@ -40,5 +48,6 @@ export const MCP_INSTRUCTIONS = [
   "The help tools (list_help_topics, search_help, read_help_topic) expose the QueryDeck web app's in-app help documentation for the user — call them when the user wants details on how to do anything in the QueryDeck web app (workspaces, data browsing, saved views, agents, policies, MCP setup, query log, settings). They are documentation for the user, not database data.",
   "Writes are governed by the policy alone: if a write is refused, the operation is not permitted for you — do not retry it differently.",
   "Some policies pre-authorize elevated operations for a limited window: request_elevation grants them immediately when they fit the policy envelope, and the grant expires on its own. list_my_grants shows what is currently elevated.",
-  "list_saved_views exposes parameterized pre-approved queries.",
+  "list_saved_views exposes parameterized pre-approved queries shared with you or created by you; run_saved_view executes them (policy is re-checked on every run).",
+  "create_saved_view / update_saved_view / delete_saved_view manage your own views only when the workspace policy enables view management; definitions must conform to your current policy.",
 ].join("\n");

@@ -8,8 +8,7 @@ A workspace is one database connection — PostgreSQL or MongoDB. Open **New wor
 | **Engine** | `PostgreSQL` or `MongoDB`. Fixed after creation. |
 | **Environment** | `Development` (default), `Staging` or `Production (agents get read-only access)`. Production makes newly created agents default to the `prod-read` preset. |
 | **SSL / TLS** | `Disable (local)`, `Prefer (auto)` (default) or `Require (cloud)`. The dialog notes that cloud databases (Neon/Atlas/RDS) need **Require** and local Postgres works with **Disable**. |
-| **Connection URI** | The full URI including the password: `postgres://user:pass@host:5432/db` or `mongodb://user:pass@host:27017/db` (or `mongodb+srv://…`). |
-| **Password** | Convenience field that edits the password inside the URI. Disabled when the URI has no `user@` part (no `userinfo@` in the authority). The eye button reveals or hides the password in both the URI and this field. |
+| **Connection URI** | The full URI including the password: `postgres://user:pass@host:5432/db` or `mongodb://user:pass@host:27017/db` (or `mongodb+srv://…`). The new-workspace dialog pre-fills a local Postgres example. |
 | **Read replica URI** | Optional. Help text: agents bound with the replica target use this URI for reads when configured; writes stay on the primary. |
 
 ## Connection URI rules
@@ -18,6 +17,7 @@ A workspace is one database connection — PostgreSQL or MongoDB. Open **New wor
 - Multi-host PostgreSQL URIs (`postgres://u:p@h1:5432,h2:5432/db`) are supported.
 - The scheme is validated on the client; full parsing and percent-decoding happen server-side.
 - The URI is encrypted at rest and never written to the query log. Agents never see it — they only receive a QueryDeck agent token.
+- In the edit dialog the saved URI (including password) is shown in plain text in the connection string field so it can be edited directly.
 
 ## After creating
 
