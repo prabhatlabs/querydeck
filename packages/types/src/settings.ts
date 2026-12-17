@@ -33,6 +33,20 @@ export interface UiPreferences {
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = { palette: "amoled", effect: "none" };
 
+// Log retention (Settings page + Query Log delete dialog). "never" disables the
+// age-based prune, but a 20,000-row cap still applies so the log stays bounded.
+export const LOG_RETENTIONS = ["7", "14", "30", "never"] as const;
+export type LogRetention = (typeof LOG_RETENTIONS)[number];
+export const DEFAULT_LOG_RETENTION: LogRetention = "14";
+
+export function isLogRetention(value: unknown): value is LogRetention {
+  return typeof value === "string" && (LOG_RETENTIONS as readonly string[]).includes(value);
+}
+
+export interface LogRetentionResponse {
+  retention: LogRetention;
+}
+
 // Encryption settings (Settings page). Describes where the workspace-encryption key lives.
 // Never contains the key itself.
 export type EncryptionSource = "env" | "local-key" | "dev-fallback";

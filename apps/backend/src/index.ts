@@ -5,8 +5,9 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { openDb, logQuery, pruneLog, serverAddress, isQueryDeckError, VERSION } from "@querydeck/core";
+import { openDb, logQuery, serverAddress, isQueryDeckError, VERSION } from "@querydeck/core";
 import { hostOriginGuard, bodyLimitGuard, requireAuth, isLocalOrigin } from "./middleware.js";
+import { startRetentionSweep } from "./retention.js";
 import { authRoute } from "./routes/auth.js";
 import { settingsRoute } from "./routes/settings.js";
 import { workspacesRoute } from "./routes/workspaces.js";
@@ -128,10 +129,8 @@ if (existsSync(join(WEB_DIST, "index.html"))) {
   console.log(JSON.stringify({ msg: "web_dist_mounted", dist: WEB_DIST }));
 }
 
-// Log retention (spec §9.3): prune at startup and daily.
-pruneLog(db);
-const pruneTimer = setInterval(() => pruneLog(db), 24 * 60 * 60 * 1000);
-pruneTimer.unref?.();
+// Log retention (spec §9.3): sweep at startup and every 30 minutes using the saved setting.
+startRetentionSweep(db);
 
 console.log(JSON.stringify({ msg: "querydeck_listening", host: HOST, port: PORT, pid: process.pid }));
 serve({ fetch: app.fetch, port: PORT, hostname: HOST });

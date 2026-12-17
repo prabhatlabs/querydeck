@@ -11,6 +11,10 @@ import type {
   SslMode,
   LogListResponse,
   LogQuery,
+  LogPurgeRequest,
+  LogPurgeResponse,
+  LogRetention,
+  LogRetentionResponse,
   SchemaRow,
   TableRow,
   DescribeTable,
@@ -201,6 +205,8 @@ export const api = {
 
   // log
   log: (query: LogQuery = {}) => req<LogListResponse>(`/api/log?${qs(query)}`),
+  purgeLog: (b: LogPurgeRequest) =>
+    req<LogPurgeResponse>("/api/log/purge", { method: "POST", body: JSON.stringify(b) }),
 
   // mongo
   mongoDatabases: (w: string) => req<DatabaseRow[]>(`/api/mongo/databases?${qs({ workspace: w })}`),
@@ -250,6 +256,12 @@ export const api = {
   uiPreferences: () => req<UiPreferences>("/api/settings/ui"),
   updateUiPreferences: (prefs: UiPreferences) =>
     req<UiPreferences>("/api/settings/ui", { method: "PUT", body: JSON.stringify(prefs) }),
+  logRetention: () => req<LogRetentionResponse>("/api/settings/log-retention"),
+  updateLogRetention: (retention: LogRetention) =>
+    req<LogRetentionResponse>("/api/settings/log-retention", {
+      method: "PUT",
+      body: JSON.stringify({ retention }),
+    }),
 
   // agents
   agents: () => req<AgentPublic[]>("/api/agents"),

@@ -37,3 +37,17 @@ export interface LogQuery {
   policy?: PolicyDecision;
   workspace?: string;
 }
+
+/** Manual purge requested from the Query Log page (human-only; never an MCP tool). */
+export type LogPurgeScope = "all" | "older-than";
+
+export interface LogPurgeRequest {
+  scope: LogPurgeScope;
+  /** Required when scope is "older-than": delete entries older than this many days. */
+  days?: number;
+}
+
+export interface LogPurgeResponse {
+  ok: boolean;
+  deleted: number;
+}

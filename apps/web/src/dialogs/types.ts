@@ -15,6 +15,7 @@ export const DIALOGS = [
   "schemaView",
   "shareView",
   "helpSearch",
+  "deleteLogs",
 ] as const;
 
 export type DialogType = (typeof DIALOGS)[number];
@@ -79,6 +80,7 @@ export type DialogPayloadMap = {
   };
   shareView: { viewId: string };
   helpSearch: undefined;
+  deleteLogs: undefined;
 };
 
 // Discriminated union so DialogHost can narrow payload by type.

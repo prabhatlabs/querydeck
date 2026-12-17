@@ -1,18 +1,20 @@
-// Settings controllers (spec §9.1). Encryption status + key rotation, plus app-wide
-// UI preferences (palette + background effect). The key itself is never returned;
-// rotation re-encrypts every saved URI server-side (two-phase key file — see core
-// rotateWorkspacePassphrase).
+// Settings controllers (spec §9.1). Encryption status + key rotation, app-wide UI
+// preferences (palette + background effect), and log retention. The key itself is
+// never returned; rotation re-encrypts every saved URI server-side (two-phase key
+// file — see core rotateWorkspacePassphrase).
 import type { Context } from "hono";
 import {
   openDb,
   HUMAN_ACTOR,
   encryptionStatus,
+  getLogRetention,
   getUiPreferences,
   rotateWorkspacePassphrase,
+  setLogRetention,
   setUiPreferences,
   withQueryLog,
 } from "@querydeck/core";
-import { RotateEncryptionSchema, UpdateUiPreferencesSchema } from "@querydeck/types/zod";
+import { RotateEncryptionSchema, UpdateLogRetentionSchema, UpdateUiPreferencesSchema } from "@querydeck/types/zod";
 import { parseBody } from "../http.js";
 
 const db = openDb();
@@ -28,6 +30,15 @@ export function uiPreferencesHandler(c: Context) {
 export async function updateUiPreferencesHandler(c: Context) {
   const prefs = await parseBody(c, UpdateUiPreferencesSchema);
   return c.json(setUiPreferences(db, prefs));
+}
+
+export function logRetentionHandler(c: Context) {
+  return c.json({ retention: getLogRetention(db) });
+}
+
+export async function updateLogRetentionHandler(c: Context) {
+  const { retention } = await parseBody(c, UpdateLogRetentionSchema);
+  return c.json({ retention: setLogRetention(db, retention) });
 }
 
 export async function rotateEncryptionHandler(c: Context) {

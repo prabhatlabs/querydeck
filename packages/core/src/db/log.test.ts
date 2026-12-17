@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { memoryDb } from "../testing/db.js";
 import type { Db } from "./client.js";
-import { listLog, logQuery, withQueryLog } from "./log.js";
+import { listLog, logQuery, pruneExpiredData, pruneLogRows, purgeLog, withQueryLog } from "./log.js";
 import { markElevated } from "./audit-context.js";
 
 function seedLogs(db: Db) {
@@ -108,5 +108,108 @@ describe("break-glass tagging", () => {
     const rows = listLog(db, { actor: "agent-1" });
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe("failure");
+  });
+});
+
+describe("retention pruning and purge", () => {
+  function daysAgo(days: number): string {
+    return new Date(Date.now() - days * 86_400_000).toISOString();
+  }
+
+  /** Four rows aged 1, 10, 20 and 40 days (inserted oldest last, so cache tip is the 40d row). */
+  function seedAged(db: Db) {
+    for (const days of [1, 10, 20, 40]) {
+      logQuery(db, {
+        ts: daysAgo(days),
+        actor_type: "human",
+        actor_id: "local",
+        operation: `${days}d`,
+        policy_decision: "n/a",
+        status: "success",
+      });
+    }
+  }
+
+  function operations(db: Db): string[] {
+    return listLog(db, { limit: 500 }).map((row) => row.operation);
+  }
+
+  test("age-based pruning drops entries older than the window", () => {
+    const db = memoryDb();
+    seedAged(db);
+    expect(pruneLogRows(db, { maxAgeDays: 14, maxRows: 100 })).toBe(2);
+    expect(operations(db)).toEqual(["1d", "10d"]);
+  });
+
+  test("row cap applies even when age pruning is disabled (never mode)", () => {
+    const db = memoryDb();
+    seedAged(db);
+    expect(pruneLogRows(db, { maxAgeDays: null, maxRows: 2 })).toBe(2);
+    expect(operations(db)).toEqual(["1d", "10d"]);
+  });
+
+  test("purge all removes every entry", () => {
+    const db = memoryDb();
+    seedAged(db);
+    expect(purgeLog(db, { scope: "all" })).toBe(4);
+    expect(listLog(db)).toHaveLength(0);
+  });
+
+  test("purge older-than removes only entries past the day threshold", () => {
+    const db = memoryDb();
+    seedAged(db);
+    expect(purgeLog(db, { scope: "older-than", days: 7 })).toBe(3);
+    expect(operations(db)).toEqual(["1d"]);
+  });
+
+  test("purge older-than requires a day count", () => {
+    const db = memoryDb();
+    expect(() => purgeLog(db, { scope: "older-than" })).toThrow();
+  });
+
+  test("the hash chain continues from the newest surviving row after a purge", () => {
+    const db = memoryDb();
+    seedAged(db);
+    purgeLog(db, { scope: "older-than", days: 7 });
+    const survivor = listLog(db)[0]!;
+    logQuery(db, {
+      actor_type: "human",
+      actor_id: "local",
+      operation: "after-purge",
+      policy_decision: "n/a",
+      status: "success",
+    });
+    expect(listLog(db)[0]!.prev_hash).toBe(survivor.row_hash);
+  });
+
+  test("the hash chain restarts from genesis after deleting everything", () => {
+    const db = memoryDb();
+    seedAged(db);
+    purgeLog(db, { scope: "all" });
+    logQuery(db, {
+      actor_type: "human",
+      actor_id: "local",
+      operation: "fresh",
+      policy_decision: "n/a",
+      status: "success",
+    });
+    expect(listLog(db)[0]!.prev_hash).toBe("genesis");
+  });
+
+  test("expired result pages and acknowledged alerts are cleaned by housekeeping", () => {
+    const db = memoryDb();
+    db.prepare(
+      `INSERT INTO result_pages (query_id, seq, actor_id, workspace_id, payload_json, row_count, expires_at)
+       VALUES ('q-expired', 0, 'local', 'ws-1', '[]', 0, ?), ('q-live', 0, 'local', 'ws-1', '[]', 0, ?)`,
+    ).run(daysAgo(1), daysAgo(-1));
+    db.prepare(
+      `INSERT INTO policy_alerts (ts, kind, detail_json, acknowledged)
+       VALUES (?, 'break_glass', '{}', 1), (?, 'break_glass', '{}', 0)`,
+    ).run(daysAgo(40), daysAgo(40));
+    pruneExpiredData(db);
+    const pages = db.prepare(`SELECT query_id FROM result_pages`).all() as { query_id: string }[];
+    const alerts = db.prepare(`SELECT acknowledged FROM policy_alerts`).all() as { acknowledged: number }[];
+    expect(pages.map((p) => p.query_id)).toEqual(["q-live"]);
+    expect(alerts).toHaveLength(1);
   });
 });

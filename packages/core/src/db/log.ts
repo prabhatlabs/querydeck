@@ -3,7 +3,7 @@
 // policy_decision from QueryDeckError.blocked, and maintains a tamper-evident hash chain.
 // v2 adds target/filter hash/row counts/deny reason/elevation (break-glass) tagging,
 // query-text retention modes and policy alerts.
-import type { Actor, LogQuery, LogRow } from "@querydeck/types";
+import type { Actor, LogPurgeScope, LogQuery, LogRow } from "@querydeck/types";
 import type { Db } from "./client.js";
 import { QueryDeckError, errorMessage } from "../errors.js";
 import { sha256Hex } from "../crypto/hash.js";
@@ -295,15 +295,46 @@ export function listLog(db: Db, opts: LogQuery = {}): LogRow[] {
     .all(...params, limit) as unknown as LogRow[];
 }
 
-/** Retention: drop entries older than maxAgeDays and keep at most maxRows newest. */
-export function pruneLog(db: Db, opts: { maxAgeDays?: number; maxRows?: number } = {}): void {
-  const maxAgeDays = opts.maxAgeDays ?? 30;
-  const maxRows = opts.maxRows ?? 10_000;
-  db.prepare(`DELETE FROM query_log WHERE ts < datetime('now', ?)`).run(`-${maxAgeDays} days`);
-  db.prepare(`DELETE FROM query_log WHERE id NOT IN (SELECT id FROM query_log ORDER BY ts DESC, id DESC LIMIT ?)`).run(
-    maxRows,
+/** Row cap for age-based retention modes (7/14/30 days). */
+export const LOG_MAX_ROWS = 10_000;
+/** Row cap when retention is "never" — no age delete, but the log stays bounded. */
+export const LOG_NEVER_MAX_ROWS = 20_000;
+
+/**
+ * Retention sweep for query_log: drop entries older than `maxAgeDays` (skipped when null)
+ * and keep at most `maxRows` newest. Returns the number of rows deleted.
+ */
+export function pruneLogRows(db: Db, opts: { maxAgeDays: number | null; maxRows: number }): number {
+  let deleted = 0;
+  if (opts.maxAgeDays !== null) {
+    deleted += Number(
+      db.prepare(`DELETE FROM query_log WHERE ts < datetime('now', ?)`).run(`-${opts.maxAgeDays} days`).changes,
+    );
+  }
+  deleted += Number(
+    db
+      .prepare(`DELETE FROM query_log WHERE id NOT IN (SELECT id FROM query_log ORDER BY ts DESC, id DESC LIMIT ?)`)
+      .run(opts.maxRows).changes,
   );
-  // Housekeeping for v2 tables.
+  if (deleted > 0) chainTip.delete(db);
+  return deleted;
+}
+
+/** Explicit human purge (Query Log page). Returns the number of rows deleted. */
+export function purgeLog(db: Db, opts: { scope: LogPurgeScope; days?: number }): number {
+  let deleted = 0;
+  if (opts.scope === "all") {
+    deleted = Number(db.prepare(`DELETE FROM query_log`).run().changes);
+  } else {
+    if (!opts.days || opts.days < 1) throw new QueryDeckError("days is required for older-than", "INVALID_BODY", 400);
+    deleted = Number(db.prepare(`DELETE FROM query_log WHERE ts < datetime('now', ?)`).run(`-${opts.days} days`).changes);
+  }
+  if (deleted > 0) chainTip.delete(db);
+  return deleted;
+}
+
+/** Housekeeping for temporary tables, independent of query-log retention. */
+export function pruneExpiredData(db: Db): void {
   db.prepare(`DELETE FROM result_pages WHERE expires_at < ?`).run(new Date().toISOString());
   db.prepare(`DELETE FROM policy_alerts WHERE acknowledged = 1 AND ts < datetime('now', ?)`).run("-30 days");
 }

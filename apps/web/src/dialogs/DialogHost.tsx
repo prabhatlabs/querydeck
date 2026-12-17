@@ -13,6 +13,7 @@ import { AddColumnDialog } from "./AddColumnDialog";
 import { EditColumnDialog } from "./EditColumnDialog";
 import { ShareViewDialog } from "./ShareViewDialog";
 import { HelpSearchDialog } from "./HelpSearchDialog";
+import { DeleteLogsDialog } from "./DeleteLogsDialog";
 import type { OpenDialog } from "./types";
 
 // Each stack entry renders its OWN root so dialog kinds never share a container.
@@ -83,6 +84,7 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         {dialog.type === "sqlEditColumn" && <EditColumnDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "shareView" && <ShareViewDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "helpSearch" && <HelpSearchDialog id={dialog.id} />}
+        {dialog.type === "deleteLogs" && <DeleteLogsDialog id={dialog.id} />}
       </DialogContent>
     </Dialog>
   );

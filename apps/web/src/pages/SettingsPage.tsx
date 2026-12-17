@@ -1,11 +1,13 @@
-import type { BgEffect, EncryptionStatus, ThemePalette } from "@querydeck/types";
+import type { BgEffect, EncryptionStatus, LogRetention, ThemePalette } from "@querydeck/types";
+import { DEFAULT_LOG_RETENTION, isLogRetention } from "@querydeck/types";
 import { Page, PageBody, PageHeader } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
-import { KeyRound, Layers, LogOut, Palette, ShieldCheck, Sun } from "lucide-react";
+import { KeyRound, Layers, LogOut, Palette, ShieldCheck, Sun, Trash2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { api } from "../lib/api";
 import { useThemeSettings } from "../providers/theme-settings";
 import { useAuthStore } from "../store/auth";
@@ -30,6 +32,13 @@ const EFFECT_OPTIONS: { value: BgEffect; label: string }[] = [
   { value: "bayer-dither", label: "Bayer Dither" },
 ];
 
+const RETENTION_OPTIONS: { value: LogRetention; label: string }[] = [
+  { value: "7", label: "7 days" },
+  { value: "14", label: "14 days" },
+  { value: "30", label: "30 days" },
+  { value: "never", label: "Never" },
+];
+
 function sourceText(s: EncryptionStatus): string {
   if (s.source === "env")
     return "Key comes from the QUERYDECK_PASSPHRASE environment variable. Unset it to manage the key here.";
@@ -47,6 +56,7 @@ export default function SettingsPage() {
   const logout = useAuthStore((s) => s.logout);
   const nav = useNavigate();
   const [enc, setEnc] = useState<EncryptionStatus | null>(null);
+  const [retention, setRetention] = useState<LogRetention | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +72,34 @@ export default function SettingsPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .logRetention()
+      .then((res) => {
+        if (!cancelled) setRetention(res.retention);
+      })
+      .catch(() => {
+        /* select stays disabled */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const changeRetention = async (next: LogRetention) => {
+    const previous = retention;
+    setRetention(next);
+    try {
+      const saved = await api.updateLogRetention(next);
+      setRetention(saved.retention);
+      toast.success("Log retention updated");
+    } catch (err) {
+      setRetention(previous);
+      toast.error(err instanceof Error ? err.message : "Could not save log retention");
+    }
+  };
 
   return (
     <Page>
@@ -126,6 +164,43 @@ export default function SettingsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {EFFECT_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 font-medium">
+                <Trash2 className="size-4" /> Log retention
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Automatically delete audit log entries older than this. Runs at startup and every 30 minutes.
+              </p>
+              {retention === "never" && (
+                <p className="mt-1 text-xs text-destructive">
+                  Even with "Never", only the newest 20,000 entries are kept — older entries are still removed once the
+                  log passes that count.
+                </p>
+              )}
+            </div>
+            <div className="w-fit shrink-0">
+              <Select
+                value={retention ?? DEFAULT_LOG_RETENTION}
+                onValueChange={(v) => {
+                  if (isLogRetention(v)) void changeRetention(v);
+                }}
+                disabled={retention === null}
+              >
+                <SelectTrigger className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RETENTION_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
                     </SelectItem>

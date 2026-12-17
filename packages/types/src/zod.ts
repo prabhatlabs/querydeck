@@ -195,6 +195,17 @@ export const UpdateUiPreferencesSchema = z.object({
   palette: ThemePaletteSchema,
   effect: BgEffectSchema,
 });
+export const LogRetentionSchema = z.enum(["7", "14", "30", "never"]);
+export const UpdateLogRetentionSchema = z.object({ retention: LogRetentionSchema });
+export const PurgeLogSchema = z
+  .object({
+    scope: z.enum(["all", "older-than"]),
+    days: z.coerce.number().int().min(1).max(3650).optional(),
+  })
+  .refine((value) => value.scope !== "older-than" || value.days !== undefined, {
+    message: "days is required when scope is older-than",
+    path: ["days"],
+  });
 // Query params arrive as strings — coerce numeric fields.
 export const DataQuerySchema = z.object({
   workspace: z.string().min(1),

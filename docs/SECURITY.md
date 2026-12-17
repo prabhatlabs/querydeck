@@ -93,7 +93,7 @@ Agents may create, update and delete their own views only when the workspace pol
 - One append-only `query_log` entry per operation (success, failure or blocked) via `withQueryLog`.
 - Fields: actor, workspace, target, operation, policy decision, status, duration, row count, deny reason/rule, filter hash, query text retention mode, `query_id`, cost estimate, break-glass flag.
 - Query text is retained per policy (`full`, `hash` or `redact`).
-- A SHA-256 hash chain (`prev_hash`/`row_hash`) makes tampering detectable (`verifyLogChain`). There is no edit API; retention pruning is the only deletion path.
+- A SHA-256 hash chain (`prev_hash`/`row_hash`) makes tampering detectable (`verifyLogChain`). There is no edit API. Entries are deleted only by scheduled retention (configurable 7/14/30 days, or Never with a 20,000-row cap) and the human-session-only `POST /api/log/purge` endpoint used by the Query Log page; agents and MCP have no delete path, and each manual purge is itself recorded as a new log row.
 - Alerts (`policy_alerts`) fire on break-glass, prod writes (when enabled) and deny spikes.
 - Agents cannot modify or delete log entries or change their own profiles.
 - The UI states plainly that the log covers only activity routed through QueryDeck.

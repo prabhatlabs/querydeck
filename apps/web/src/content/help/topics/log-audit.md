@@ -26,6 +26,10 @@ Narrow the list by **status**, **policy decision**, **actor** (the local human o
 
 ## Retention
 
-The log is pruned at startup and once a day with fixed defaults: entries older than 30 days are dropped, and only the newest 10,000 rows are kept. There are no environment variables for these values. The same prune clears expired stored result pages and acknowledged policy alerts older than 30 days.
+Choose **Log retention** in **Settings** to automatically delete entries older than **7 days**, **14 days** (default), **30 days**, or **Never**. The backend applies the setting once at startup and then every 30 minutes while it is running. Age-based modes also keep only the newest 10,000 rows. **Never** disables age-based deletion, but a 20,000-row cap still applies so the log stays bounded. The same sweep clears expired stored result pages and acknowledged policy alerts older than 30 days.
+
+## Deleting logs
+
+The **Delete all logs** button in the Query Log page header opens a confirmation dialog that permanently removes every log entry. Deleting is irreversible, and the purge itself is recorded as a new log entry. There is no edit API, and agents cannot delete log entries.
 
 Query text retention for agent operations follows the policy's `audit.queryText` setting: `full`, `hash` or `redact`. Human operations keep their full operation text.
