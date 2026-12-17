@@ -1,0 +1,24 @@
+Open a MongoDB workspace and pick a collection in the explorer.
+
+## Explorer
+
+- Databases → collections tree; the search box filters by name.
+- Selecting a collection opens `/workspaces/:id/docs/:db/:collection`.
+- MongoDB views are listed as collections and read like any other collection.
+
+## Documents tab
+
+- **Filters** — a structured filter builder plus an **Advanced (JSON)** panel with raw Filter and Sort editors. Builder values are parsed as JSON when possible (numbers, booleans, objects); otherwise they are used as strings. Nested fields use dot notation. Press **Apply** to run pending JSON filter/sort changes.
+- **Sort** — the Sort menu sets a single field to ascending or descending (`{ "field": 1 | -1 }`); use the Advanced (JSON) Sort editor for multi-field or arbitrary sorts.
+- **Fields** — the Fields menu hides or shows columns in the current view (`_id` stays visible).
+- **View mode** — the header toggle switches between JSON cards and a table view.
+- **Write menu** — **Insert document**, **Update documents** and **Delete documents** open a JSON editor dialog. Writes are policy-checked server-side; `$out`, `$merge`, `$where`, `$function`, `$accumulator`, `$currentOp`, session/stats and change-stream stages are always rejected, `$lookup` / `$graphLookup` / `$unionWith` require `mongo.aggregate.lookup.enabled`, and `$facet` requires `mongo.aggregate.facet.enabled`. Update and delete with an empty filter are refused (`BROAD_FILTER`).
+- **Export** — download the collection as CSV or JSON from the header menu.
+
+## Structure tab
+
+Summary tiles for namespace, document count, size on disk and average document size; inferred fields from the sampled documents (types, presence count and a mixed-type marker); and the collection's indexes.
+
+## Role script
+
+The workspace menu's **Role script** dialog generates the equivalent least-privilege MongoDB role script for `read` or `write` mode. QueryDeck never runs it.

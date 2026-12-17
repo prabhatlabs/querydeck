@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "sections": [
+    {
+      "id": "getting-started",
+      "title": "Getting started",
+      "description": "What QueryDeck is and how to get it running.",
+      "order": 1,
+      "topics": [
+        {
+          "id": "overview",
+          "title": "What QueryDeck is",
+          "description": "A local database client with a policy gateway for AI agents.",
+          "file": "topics/getting-started-overview.md",
+          "keywords": ["intro", "overview", "about", "human", "agent", "parity", "safe by default"],
+          "order": 1
+        },
+        {
+          "id": "install",
+          "title": "Install & run",
+          "description": "Dev servers, single-server mode, ports and environment variables.",
+          "file": "topics/getting-started-install.md",
+          "keywords": ["setup", "install", "dev", "start", "port", "environment", "bun"],
+          "order": 2
+        },
+        {
+          "id": "sign-in",
+          "title": "Sign in & password",
+          "description": "First login, changing the password and sessions.",
+          "file": "topics/getting-started-sign-in.md",
+          "keywords": ["login", "password", "session", "logout", "admin"],
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "workspaces",
+      "title": "Workspaces",
+      "description": "Connections to Postgres and MongoDB databases.",
+      "order": 2,
+      "topics": [
+        {
+          "id": "create",
+          "title": "Creating a workspace",
+          "description": "What to put in every field of the New workspace dialog.",
+          "file": "topics/workspaces-create.md",
+          "keywords": ["connection", "uri", "ssl", "engine", "postgres", "mongodb", "replica"],
+          "order": 1
+        },
+        {
+          "id": "manage",
+          "title": "Test, edit & delete",
+          "description": "Connection checks, edits, removal and encryption at rest.",
+          "file": "topics/workspaces-manage.md",
+          "keywords": ["ping", "test", "delete", "encryption", "secret", "connection"],
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "exploring",
+      "title": "Exploring data",
+      "description": "Browse, query and edit data in Postgres and MongoDB.",
+      "order": 3,
+      "topics": [
+        {
+          "id": "sql",
+          "title": "SQL data browser",
+          "description": "Tables, filters, sorting, writes, columns, exports and role scripts.",
+          "file": "topics/exploring-sql.md",
+          "keywords": ["table", "viewer", "filter", "sort", "pagination", "export", "write", "column", "role", "structure"],
+          "order": 1
+        },
+        {
+          "id": "mongo",
+          "title": "MongoDB document browser",
+          "description": "Collections, document viewer, filters, writes and exports.",
+          "file": "topics/exploring-mongo.md",
+          "keywords": ["collection", "document", "filter", "projection", "export", "write", "aggregate", "structure"],
+          "order": 2
+        },
+        {
+          "id": "editors",
+          "title": "SQL & MongoDB editors",
+          "description": "Run queries, EXPLAIN, truncated results and the Mongo JSON editor.",
+          "file": "topics/exploring-editors.md",
+          "keywords": ["query", "explain", "resume", "truncation", "monaco", "aggregate", "find"],
+          "order": 3
+        },
+        {
+          "id": "schema",
+          "title": "Schema canvas",
+          "description": "Visual table and collection relationships with a remembered layout.",
+          "file": "topics/exploring-schema.md",
+          "keywords": ["graph", "relationships", "layout", "positions", "canvas"],
+          "order": 4
+        }
+      ]
+    },
+    {
+      "id": "views",
+      "title": "Saved views",
+      "description": "Parameterized, pre-approved query templates shared with agents.",
+      "order": 4,
+      "topics": [
+        {
+          "id": "create",
+          "title": "Creating a view",
+          "description": "What to put in the definition and parameter JSON, with examples.",
+          "file": "topics/views-create.md",
+          "keywords": ["saved view", "definition", "sql-table", "mongo-find", "mongo-aggregate", "params", "parameter", "share"],
+          "order": 1
+        },
+        {
+          "id": "run-share",
+          "title": "Running & sharing views",
+          "description": "Parameter forms, results, editing and agent access.",
+          "file": "topics/views-run-share.md",
+          "keywords": ["run", "share", "agent access", "edit", "delete", "result"],
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "Agents",
+      "description": "Named AI profiles, tokens and their per-workspace policies.",
+      "order": 5,
+      "topics": [
+        {
+          "id": "create",
+          "title": "Creating an agent",
+          "description": "Name, bound workspaces, the one-time token, revoking and re-binding.",
+          "file": "topics/agents-create.md",
+          "keywords": ["token", "revoke", "reactivate", "binding", "workspaces", "profile", "api"],
+          "order": 1
+        },
+        {
+          "id": "policy",
+          "title": "Policy model",
+          "description": "Operations, presets, limits, scopes, masking, rate limits and the simulator.",
+          "file": "topics/agents-policy.md",
+          "keywords": ["operations", "presets", "limits", "scopes", "masking", "rate", "audit", "simulator", "version", "controls"],
+          "order": 2
+        },
+        {
+          "id": "elevated",
+          "title": "Elevated access",
+          "description": "Time-boxed grants an agent can request under the policy envelope.",
+          "file": "topics/agents-elevated.md",
+          "keywords": ["elevation", "grant", "ttl", "envelope", "request_elevation", "break-glass"],
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "title": "AI clients (MCP)",
+      "description": "Connect Claude Code, Codex, OpenCode and other MCP clients.",
+      "order": 6,
+      "topics": [
+        {
+          "id": "connect",
+          "title": "Connecting a client",
+          "description": "stdio and streamable HTTP setup, token placement and verification.",
+          "file": "topics/mcp-connect.md",
+          "keywords": ["mcp", "stdio", "http", "token", "claude", "codex", "opencode", "config"],
+          "order": 1
+        },
+        {
+          "id": "tools",
+          "title": "Tool reference",
+          "description": "Every MCP tool, engine scoping, the workspace-id rule and redaction.",
+          "file": "topics/mcp-tools.md",
+          "keywords": ["sql_query", "mongo_find", "list_workspaces", "get_permissions", "tools", "workflow", "workspace id"],
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "title": "Query log",
+      "description": "Audit trail for every human and agent action.",
+      "order": 7,
+      "topics": [
+        {
+          "id": "audit",
+          "title": "Query log & audit trail",
+          "description": "What is recorded, the columns, filters and the hash chain.",
+          "file": "topics/log-audit.md",
+          "keywords": ["audit", "hash", "chain", "filters", "blocked", "retention"],
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings & security",
+      "description": "Appearance, encryption keys and the security model.",
+      "order": 8,
+      "topics": [
+        {
+          "id": "appearance",
+          "title": "Appearance",
+          "description": "Color mode, theme palettes and background effects.",
+          "file": "topics/settings-appearance.md",
+          "keywords": ["theme", "palette", "color", "background", "dark", "light"],
+          "order": 1
+        },
+        {
+          "id": "security",
+          "title": "Security & keys",
+          "description": "Encryption at rest, key rotation, sessions, DB roles and limits of the model.",
+          "file": "topics/settings-security.md",
+          "keywords": ["encryption", "key", "rotate", "passphrase", "password", "session", "roles"],
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "description": "Field-by-field JSON references, hard limits and troubleshooting.",
+      "order": 9,
+      "topics": [
+        {
+          "id": "view-definition",
+          "title": "Saved view definition reference",
+          "description": "Every field of a view definition and its parameters.",
+          "file": "topics/reference-view-definition.md",
+          "keywords": ["json", "fields", "columns", "where", "orderBy", "pipeline", "projection", "sort"],
+          "order": 1
+        },
+        {
+          "id": "policy-fields",
+          "title": "Policy JSON reference",
+          "description": "Every top-level policy key and control section.",
+          "file": "topics/reference-policy-fields.md",
+          "keywords": ["json", "operations", "limits", "controls", "sql", "mongo", "elevated", "fields"],
+          "order": 2
+        },
+        {
+          "id": "limits",
+          "title": "Hard limits & environment",
+          "description": "Server ceilings a policy can only lower, and the env vars QueryDeck reads.",
+          "file": "topics/reference-limits.md",
+          "keywords": ["caps", "rows", "bytes", "timeout", "rate", "env", "QUERYDECK_PASSPHRASE"],
+          "order": 3
+        },
+        {
+          "id": "troubleshooting",
+          "title": "Troubleshooting",
+          "description": "Common errors and how to fix them.",
+          "file": "topics/reference-troubleshooting.md",
+          "keywords": ["errors", "blocked", "401", "mismatch", "missing", "fix"],
+          "order": 4
+        }
+      ]
+    }
+  ]
+}

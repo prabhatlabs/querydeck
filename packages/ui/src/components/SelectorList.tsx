@@ -12,16 +12,18 @@ export function AsideFrame({
   description,
   children,
 }: {
-  title: string;
-  description: string;
+  title?: string;
+  description?: string;
   children: ReactNode;
 }) {
   return (
     <aside className="flex h-full flex-col">
-      <div className="border-b p-2">
-        <h3 className="font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
+      {(title || description) && (
+        <div className="border-b p-2">
+          {title && <h3 className="font-semibold">{title}</h3>}
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">{children}</div>
     </aside>
   );

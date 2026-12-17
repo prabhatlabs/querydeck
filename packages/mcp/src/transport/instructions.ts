@@ -26,6 +26,8 @@ export const MONGO_TOOL_NAMES = [
 
 export const META_TOOL_NAMES = ["request_elevation", "list_my_grants", "list_saved_views", "run_saved_view"] as const;
 
+export const HELP_TOOL_NAMES = ["list_help_topics", "search_help", "read_help_topic"] as const;
+
 /** Injected into clients' system prompts at MCP initialization (most clients support it). */
 export const MCP_INSTRUCTIONS = [
   "QueryDeck is read-only by default; writes require an explicit per-workspace policy grant.",
@@ -35,6 +37,7 @@ export const MCP_INSTRUCTIONS = [
   "Tool visibility is engine-scoped; it is not authorization. Policy, limits and binding are re-checked server-side on every call.",
   "Credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are redacted from all tool results.",
   "Use get_permissions for effective policy and limits, and querydeck_help for the available tool list.",
+  "The help tools (list_help_topics, search_help, read_help_topic) expose the QueryDeck web app's in-app help documentation for the user — call them when the user wants details on how to do anything in the QueryDeck web app (workspaces, data browsing, saved views, agents, policies, MCP setup, query log, settings). They are documentation for the user, not database data.",
   "Writes are governed by the policy alone: if a write is refused, the operation is not permitted for you — do not retry it differently.",
   "Some policies pre-authorize elevated operations for a limited window: request_elevation grants them immediately when they fit the policy envelope, and the grant expires on its own. list_my_grants shows what is currently elevated.",
   "list_saved_views exposes parameterized pre-approved queries.",

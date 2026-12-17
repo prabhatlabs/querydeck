@@ -791,3 +791,52 @@ export const MongoDistinctSchema = z.object({
   filter: z.record(z.unknown()).optional(),
 });
 export const PolicyVersionQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
+
+// --- In-app help content -------------------------------------------------------------
+// The help page manifest: sections -> topics, each topic pointing at one Markdown file.
+export const HelpTopicSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "topic id must be kebab-case"),
+    title: z.string().min(1),
+    description: z.string().optional(),
+    file: z.string().min(1),
+    keywords: z.array(z.string().min(1)).optional(),
+    order: z.number().int().optional(),
+  })
+  .strict();
+
+export const HelpSectionSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "section id must be kebab-case"),
+    title: z.string().min(1),
+    description: z.string().optional(),
+    order: z.number().int().optional(),
+    topics: z.array(HelpTopicSchema).min(1),
+  })
+  .strict();
+
+export const HelpManifestSchema = z
+  .object({
+    version: z.literal(1),
+    sections: z.array(HelpSectionSchema).min(1),
+  })
+  .strict()
+  .superRefine((manifest, ctx) => {
+    const sectionIds = new Set<string>();
+    for (const section of manifest.sections) {
+      if (sectionIds.has(section.id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `duplicate section id "${section.id}"` });
+      }
+      sectionIds.add(section.id);
+      const topicIds = new Set<string>();
+      for (const topic of section.topics) {
+        if (topicIds.has(topic.id)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `duplicate topic id "${topic.id}" in section "${section.id}"`,
+          });
+        }
+        topicIds.add(topic.id);
+      }
+    }
+  });

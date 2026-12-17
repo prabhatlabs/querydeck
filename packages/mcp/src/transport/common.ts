@@ -23,8 +23,10 @@ import { sqlTools } from "../tools/sql.js";
 import { mongoTools } from "../tools/mongo.js";
 import { elevationTools } from "../tools/elevation.js";
 import { viewTools } from "../tools/views.js";
+import { helpTools } from "../tools/help.js";
 import { getPermissions } from "../tools/permissions.js";
 import {
+  HELP_TOOL_NAMES,
   MCP_INSTRUCTIONS,
   META_TOOL_NAMES,
   MONGO_TOOL_NAMES,
@@ -300,7 +302,8 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "querydeck_help",
     {
       title: "QueryDeck help",
-      description: "Read-only. Returns the recommended workflow, workspace rule and available tool names.",
+      description:
+        "Read-only. Returns the recommended workflow, workspace rule and available tool names. For user-facing QueryDeck web app documentation, use list_help_topics, search_help and read_help_topic.",
       inputSchema: z.object({}),
     },
     async () => {
@@ -326,13 +329,73 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
               "get_permissions",
               ...META_TOOL_NAMES,
               "querydeck_help",
+              ...HELP_TOOL_NAMES,
               ...(groups.sql ? SQL_TOOL_NAMES : []),
               ...(groups.mongo ? MONGO_TOOL_NAMES : []),
             ],
-            note: "Tool visibility is engine-scoped; policy is enforced server-side on every call.",
+            note: "Tool visibility is engine-scoped; policy is enforced server-side on every call. The help tools expose QueryDeck web app documentation for the user.",
           }),
         ),
       );
+    },
+  );
+
+  server.registerTool(
+    "list_help_topics",
+    {
+      title: "List QueryDeck web app help topics (for the user)",
+      description:
+        "For the user. Lists the in-app QueryDeck web app help documentation (sections and topics) covering how to do things in the QueryDeck web app — workspaces, data browsing, saved views, agents, policies, MCP setup, query log and settings. Use when the user wants details on how to use QueryDeck; not for database contents.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked("list_help_topics", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
+        return limited;
+      }
+      return logMeta("list_help_topics", async () => respond(helpTools.list_help_topics()));
+    },
+  );
+
+  server.registerTool(
+    "search_help",
+    {
+      title: "Search QueryDeck web app help (for the user)",
+      description:
+        "For the user. Searches the in-app QueryDeck web app help documentation (the same content as the Help page) when the user wants details on how to do anything in the QueryDeck web app. Returns matching topics with snippets; call read_help_topic for the full Markdown.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(200),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    },
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked("search_help", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
+        return limited;
+      }
+      return logMeta("search_help", async () => respond(helpTools.search_help(args)));
+    },
+  );
+
+  server.registerTool(
+    "read_help_topic",
+    {
+      title: "Read a QueryDeck web app help topic (for the user)",
+      description:
+        "For the user. Returns one QueryDeck web app help topic as Markdown (the same content as the Help page) when the user wants details on how to do anything in the QueryDeck web app. Pass a ref from list_help_topics/search_help (sectionId/topicId), a unique topic id, or a sectionId/topicId path like getting-started/overview.",
+      inputSchema: z.object({
+        topic: z.string().min(1).max(200),
+      }),
+    },
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        logMetaBlocked("read_help_topic", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
+        return limited;
+      }
+      return logMeta("read_help_topic", async () => respond(helpTools.read_help_topic(args)));
     },
   );
 

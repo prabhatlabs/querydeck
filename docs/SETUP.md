@@ -64,6 +64,7 @@ Tool visibility is engine-scoped: an agent bound only to Postgres workspaces see
 2. Pass that id as `workspace` to every `sql_*` / `mongo_*` tool. A display name is accepted only when it matches exactly one of the agent's bound workspaces; ambiguous or unknown names fail with a message listing the available bound ids. If the agent is bound to exactly one workspace of the tool's engine, `workspace` can be omitted entirely.
 3. Explore with `list_*` → `describe_*` → `find`/`query`. Use `filter`, `projection` and small `limit` values — only request fields the task needs.
 4. `querydeck_help` returns the workflow and the enabled tool list; `querydeck_ping` returns the bound workspaces and engine groups.
+5. When the user wants details on how to do anything in the QueryDeck web app, use the user-facing help tools: `list_help_topics`, `search_help` and `read_help_topic` (they serve the same Markdown help documentation as the in-app Help page).
 
 Clients that support MCP server instructions receive this guidance automatically at connect time. Credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are redacted from **all** MCP tool results; the web UI and REST API still return full data to the local user.
 

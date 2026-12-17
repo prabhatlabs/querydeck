@@ -1,0 +1,50 @@
+## The agent cannot see a workspace
+
+It is not bound to it. Open **Agents → (agent) → Workspaces**, tick the workspace and save. `list_workspaces` only returns bound workspaces.
+
+## The agent sees SQL tools but not Mongo tools (or vice versa)
+
+Tool visibility is engine-scoped. Bind the agent to a workspace of the other engine.
+
+## An agent call is refused with "blocked"
+
+The policy denied the operation. Open **Agents → (agent) → Policy** for that workspace and check the operation, limits and object rules — or use **Simulate** to test the exact statement. If the operation is meant to be requestable, enable the **Elevated access** envelope. The Query Log entry shows the deny reason and the rule.
+
+## The tool cannot resolve the workspace
+
+The agent passed a display name that does not match exactly one bound workspace of that engine, or an id it is not bound to. Call `list_workspaces` and pass its `id` field; a display name works only when it matches exactly one bound workspace of that engine. Omit `workspace` when the agent has exactly one bound workspace of that engine.
+
+## View creation or running fails
+
+- `Kind "..." does not match this postgres/mongodb workspace` — use `sql-table` for PostgreSQL, `mongo-find` or `mongo-aggregate` for MongoDB. The server error code is `VIEW_KIND_MISMATCH`.
+- `VIEW_INVALID` — reported when running a view whose definition is incomplete: `schema` and `table` for `sql-table`; `db` and `collection` for any Mongo kind; a non-empty `pipeline` for `mongo-aggregate`.
+- `VIEW_PARAM_MISSING` / `VIEW_PARAM_UNKNOWN` / `VIEW_PARAM_INVALID` — check the parameter names and types declared in the Parameters JSON. A placeholder must be exactly `":name"`, and a `number` parameter must be numeric.
+- Definition and parameter JSON are validated strictly; unknown fields are rejected with a validation message naming the field.
+
+## Agent calls return 401
+
+The token was revoked or the profile was deleted. **Reactivate** a revoked agent to make the same token work again, or create a new agent and copy the new token.
+
+## A query hits the row or size limit
+
+Truncated SQL results carry a `query_id` resume handle. The web editor has no resume control — resume through the MCP tool `sql_resume` or `POST /api/sql/resume` instead of re-running the query; stored pages expire after 15 minutes. Policy limits (`maxRows`/`maxDocs`, `maxBytes`) can be raised up to the server ceilings; the server caps themselves cannot.
+
+## "Too many requests" / rate limited
+
+The actor exceeded the per-minute rate or the agent exceeded its concurrency limit. Raise `controls.rate.perMinute` in the agent policy (up to the ceiling) or slow the client down. Login is separately limited to 10 attempts per minute.
+
+## "Test connection" fails
+
+**Test connection** shows a toast using the stored URI — there is no custom-URI dialog and no latency figure. Check the URI scheme (`postgres://`, `postgresql://`, `mongodb://`, `mongodb+srv://`), the SSL mode (cloud hosts usually need **Require**), and that the database is reachable from this machine. The toast shows the driver error on failure.
+
+## I forgot the password
+
+The single local user's password hash is stored in the app database at `~/.querydeck/querydeck.db` (or `QUERYDECK_DB_PATH`). There is no reset command: while signed in, change it from **Settings → Password**. Deleting the app state database resets the password to the default but also wipes workspaces, agents, saved views and logs. Changing the default password also removes the `admin@123` hint from the login page.
+
+## The connection URI is masked
+
+In edit mode the URI shows `••••` in place of the password. Use the eye button to reveal or hide it. Leaving the URI untouched keeps the stored connection; if you edit the masked URI without changing the password, the stored password is kept too.
+
+## Help search finds nothing
+
+Search is a case-insensitive **substring** match (not whole-word). All whitespace-separated terms must match somewhere in a topic's title, keywords, headings, description or body (AND), and only the top 20 matches are shown. Use fewer, shorter terms.

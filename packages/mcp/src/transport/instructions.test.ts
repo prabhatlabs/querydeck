@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  HELP_TOOL_NAMES,
   MCP_INSTRUCTIONS,
   META_TOOL_NAMES,
   MONGO_TOOL_NAMES,
@@ -36,5 +37,14 @@ describe("MCP guidance", () => {
     expect(MONGO_TOOL_NAMES).toContain("mongo_aggregate");
     expect(META_TOOL_NAMES).toContain("request_elevation");
     expect(META_TOOL_NAMES).not.toContain("request_write_confirm");
+  });
+
+  test("help tools are documented as user-facing QueryDeck web app help", () => {
+    expect(HELP_TOOL_NAMES).toContain("list_help_topics");
+    expect(HELP_TOOL_NAMES).toContain("search_help");
+    expect(HELP_TOOL_NAMES).toContain("read_help_topic");
+    expect(MCP_INSTRUCTIONS).toContain("list_help_topics");
+    expect(MCP_INSTRUCTIONS).toContain("for the user");
+    expect(MCP_INSTRUCTIONS).toContain("QueryDeck web app");
   });
 });

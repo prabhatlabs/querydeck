@@ -8,7 +8,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@querydeck/ui/components/ui/dropdown-menu";
-import { Bookmark, ChevronsUpDown, Database, Plus, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
+import {
+  Bookmark,
+  ChevronsUpDown,
+  CircleHelp,
+  Database,
+  Plus,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -170,6 +180,11 @@ export function TopNavbar() {
           </Link>
         </Button>
         <Button asChild variant="outline" size="icon-sm" className="ml-auto">
+          <Link to="/help" aria-label="Help">
+            <CircleHelp className="size-4" />
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="icon-sm">
           <Link to="/settings" aria-label="Settings">
             <Settings className="size-4" />
           </Link>

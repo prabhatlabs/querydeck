@@ -9,6 +9,7 @@ export * from "./policy.js";
 export * from "./agent.js";
 export * from "./grant.js";
 export * from "./savedView.js";
+export * from "./help.js";
 export * from "./schemaLayout.js";
 export * from "./simulation.js";
 export * from "./connection.js";
