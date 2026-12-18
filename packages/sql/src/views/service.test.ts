@@ -85,4 +85,52 @@ describe("validateSqlSavedViewForAgent", () => {
     const filtered = { ...def, where: { id: ":id" } };
     expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", filtered, params))).toBeNull();
   });
+
+  test("accepts operator filters with parameter placeholders", () => {
+    const db = dbWithPolicy(sqlPolicy());
+    const params = [{ name: "term", type: "string" as const, required: true }];
+    const filtered = { ...def, filters: [{ column: "name", op: "contains" as const, value: ":term" }] };
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", filtered, params))).toBeNull();
+  });
+
+  test("accepts a read-only raw SQL view", () => {
+    const db = dbWithPolicy(sqlPolicy());
+    const params = [{ name: "term", type: "string" as const, required: true }];
+    const raw = { kind: "sql-query" as const, sql: "SELECT id FROM public.users WHERE name ILIKE $1" };
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", raw, params))).toBeNull();
+  });
+
+  test("rejects write, multi-statement and locking raw SQL views", () => {
+    const db = dbWithPolicy(sqlPolicy());
+    const del = { kind: "sql-query" as const, sql: "DELETE FROM public.users" };
+    const multi = { kind: "sql-query" as const, sql: "SELECT 1; SELECT 2" };
+    const locking = { kind: "sql-query" as const, sql: "SELECT id FROM public.users FOR UPDATE" };
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", del))).toBe("VIEW_INVALID");
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", multi))).toBe("VIEW_INVALID");
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", locking))).toBe("VIEW_INVALID");
+  });
+
+  test("rejects raw SQL whose placeholder exceeds declared params", () => {
+    const db = dbWithPolicy(sqlPolicy());
+    const raw = { kind: "sql-query" as const, sql: "SELECT id FROM public.users WHERE id = $2" };
+    const params = [{ name: "id", type: "number" as const }];
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", raw, params))).toBe("VIEW_INVALID");
+  });
+
+  test("rejects raw SQL reading a table denied by policy", () => {
+    const db = dbWithPolicy(
+      sqlPolicy((p) => {
+        p.scopes = [
+          {
+            scope: "table",
+            schema: "public",
+            table: "secrets",
+            operations: { read: false, insert: false, update: false, delete: false, ddl: false },
+          },
+        ];
+      }),
+    );
+    const raw = { kind: "sql-query" as const, sql: "SELECT id FROM public.secrets" };
+    expect(codeOf(() => validateSqlSavedViewForAgent(db, "a1", "ws-1", raw))).toBe("POLICY_DENIED");
+  });
 });

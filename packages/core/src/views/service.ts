@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "../db/client.js";
 import { QueryDeckError } from "../errors.js";
 import { getMongoPolicy, getSqlPolicy } from "../agents/policy.js";
+import { assertNoOpShapedWhere, assertValidSqlFilters } from "./filters.js";
 import type { Engine, SavedViewDefinition, SavedViewParam, SavedViewPublic } from "@querydeck/types";
 
 interface SavedViewRow {
@@ -51,7 +52,10 @@ function workspaceEngine(db: Db, workspaceId: string): Engine {
 }
 
 function assertEngineKind(engine: Engine, definition: SavedViewDefinition): void {
-  const ok = engine === "postgres" ? definition.kind === "sql-table" : definition.kind.startsWith("mongo-");
+  const ok =
+    engine === "postgres"
+      ? definition.kind === "sql-table" || definition.kind === "sql-query"
+      : definition.kind.startsWith("mongo-");
   if (!ok) {
     throw new QueryDeckError(
       `view kind "${definition.kind}" does not match a ${engine} workspace`,
@@ -61,14 +65,55 @@ function assertEngineKind(engine: Engine, definition: SavedViewDefinition): void
   }
 }
 
+const SQL_QUERY_FORBIDDEN_FIELDS = ["schema", "table", "columns", "where", "filters", "orderBy", "limit"] as const;
+
+function validateSqlTableView(definition: SavedViewDefinition): void {
+  if (!definition.schema || !definition.table) {
+    throw new QueryDeckError("SQL saved view must define kind=sql-table, schema and table", "VIEW_INVALID", 400);
+  }
+  if (definition.sql !== undefined) {
+    throw new QueryDeckError(
+      `sql-table saved view must not define "sql" — use kind=sql-query for raw SQL`,
+      "VIEW_INVALID",
+      400,
+    );
+  }
+  assertNoOpShapedWhere(definition.where);
+  if (definition.filters !== undefined) assertValidSqlFilters(definition.filters);
+}
+
+function validateSqlQueryView(definition: SavedViewDefinition): void {
+  if (typeof definition.sql !== "string" || definition.sql.trim() === "") {
+    throw new QueryDeckError("sql-query saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+  }
+  for (const field of SQL_QUERY_FORBIDDEN_FIELDS) {
+    if (definition[field] !== undefined) {
+      throw new QueryDeckError(
+        `sql-query saved view must not define "${field}" — put the query in "sql"`,
+        "VIEW_INVALID",
+        400,
+      );
+    }
+  }
+}
+
 /** Structural validation shared by the human and agent view endpoints. */
 export function validateSavedViewShape(engine: Engine, definition: SavedViewDefinition): void {
   assertEngineKind(engine, definition);
   if (definition.kind === "sql-table") {
-    if (!definition.schema || !definition.table) {
-      throw new QueryDeckError("SQL saved view must define kind=sql-table, schema and table", "VIEW_INVALID", 400);
-    }
+    validateSqlTableView(definition);
     return;
+  }
+  if (definition.kind === "sql-query") {
+    validateSqlQueryView(definition);
+    return;
+  }
+  if (definition.sql !== undefined || definition.filters !== undefined) {
+    throw new QueryDeckError(
+      `Mongo saved views do not accept "sql" or "filters" — use filter/pipeline`,
+      "VIEW_INVALID",
+      400,
+    );
   }
   if (!definition.db || !definition.collection) {
     throw new QueryDeckError("Mongo saved view must define db and collection", "VIEW_INVALID", 400);

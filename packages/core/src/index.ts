@@ -24,6 +24,7 @@ export * from "./policy/fields.js";
 export * from "./results/spool.js";
 export * from "./views/service.js";
 export * from "./views/params.js";
+export * from "./views/filters.js";
 export * from "./schema-layout/service.js";
 export * from "./auth/password.js";
 export * from "./auth/user.js";

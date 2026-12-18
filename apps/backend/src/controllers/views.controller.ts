@@ -11,7 +11,7 @@ import {
   openDb,
   updateSavedView,
 } from "@querydeck/core";
-import { runSqlSavedView } from "@querydeck/sql";
+import { runSqlSavedView, validateSqlSavedViewDefinition } from "@querydeck/sql";
 import { runMongoSavedView } from "@querydeck/mongo";
 import {
   CreateSavedViewSchema,
@@ -28,8 +28,18 @@ export async function listViewsHandler(c: Context) {
   return c.json(listSavedViews(db, workspace));
 }
 
+function validateSqlViewDefinition(
+  definition: Parameters<typeof validateSqlSavedViewDefinition>[0],
+  params: Parameters<typeof validateSqlSavedViewDefinition>[1],
+) {
+  if (definition.kind === "sql-table" || definition.kind === "sql-query") {
+    validateSqlSavedViewDefinition(definition, params);
+  }
+}
+
 export async function createViewHandler(c: Context) {
   const body = await parseBody(c, CreateSavedViewSchema);
+  validateSqlViewDefinition(body.definition, body.params);
   const view = createSavedView(db, body);
   logQuery(db, {
     actor_type: "human",
@@ -45,7 +55,10 @@ export async function createViewHandler(c: Context) {
 
 export async function updateViewHandler(c: Context) {
   const body = await parseBody(c, UpdateSavedViewSchema);
-  const view = updateSavedView(db, c.req.param("id")!, body);
+  const current = getSavedView(db, c.req.param("id")!);
+  if (!current) throw new QueryDeckError("saved view not found", "VIEW_NOT_FOUND", 404);
+  validateSqlViewDefinition(body.definition ?? current.definition, body.params ?? current.params);
+  const view = updateSavedView(db, current.id, body);
   if (!view) throw new QueryDeckError("saved view not found", "VIEW_NOT_FOUND", 404);
   return c.json(view);
 }

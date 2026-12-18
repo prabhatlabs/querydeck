@@ -10,7 +10,13 @@ import { errorMessage } from "../../lib/valueUtils";
 import { useViewsStore } from "../../store/views";
 import { AgentCheckboxList } from "./AgentCheckboxList";
 import { ViewFormFields, ViewFormIssues } from "./ViewFormFields";
-import { defaultDefinition, defaultParams, kindMatchesEngine, parseViewDraft } from "./viewFormat";
+import {
+  defaultParams,
+  defaultViewDraft,
+  kindMatchesEngine,
+  parseViewDraft,
+  type ViewDefinitionDraft,
+} from "./viewFormat";
 
 export function ViewCreateForm({
   workspaces,
@@ -28,20 +34,24 @@ export function ViewCreateForm({
   const [workspaceId, setWorkspaceId] = useState(initial?.id ?? "");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [definitionText, setDefinitionText] = useState(
-    JSON.stringify(defaultDefinition(initial?.engine ?? "postgres"), null, 2),
-  );
+  const [draft, setDraft] = useState<ViewDefinitionDraft>(() => defaultViewDraft(initial?.engine ?? "postgres"));
   const [paramsText, setParamsText] = useState(JSON.stringify(defaultParams(), null, 2));
   const [shared, setShared] = useState<string[]>([]);
   const [issues, setIssues] = useState<string[] | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const selected = workspaces.find((item) => item.id === workspaceId);
+
+  function updateDraft(patch: Partial<ViewDefinitionDraft>) {
+    setDraft((current) => ({ ...current, ...patch }));
+  }
 
   function selectWorkspace(id: string) {
     const next = workspaces.find((workspace) => workspace.id === id);
     const prev = workspaces.find((workspace) => workspace.id === workspaceId);
     setWorkspaceId(id);
     if (next && next.engine !== prev?.engine) {
-      setDefinitionText(JSON.stringify(defaultDefinition(next.engine), null, 2));
+      setDraft(defaultViewDraft(next.engine));
     }
   }
 
@@ -49,9 +59,9 @@ export function ViewCreateForm({
     const workspace = workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
 
-    const draft = parseViewDraft(definitionText, paramsText);
-    if ("issues" in draft) {
-      setIssues(draft.issues);
+    const parsedDraft = parseViewDraft(draft, paramsText);
+    if ("issues" in parsedDraft) {
+      setIssues(parsedDraft.issues);
       return;
     }
 
@@ -59,8 +69,8 @@ export function ViewCreateForm({
       workspaceId: workspace.id,
       name: name.trim(),
       description: description.trim() || undefined,
-      definition: draft.definition,
-      params: draft.params,
+      definition: parsedDraft.definition,
+      params: parsedDraft.params,
       sharedAgentIds: shared,
     });
     if (!parsed.success) {
@@ -118,12 +128,13 @@ export function ViewCreateForm({
           </div>
           <ViewFormFields
             idPrefix="view"
+            engine={selected?.engine ?? "postgres"}
             name={name}
             onNameChange={setName}
             description={description}
             onDescriptionChange={setDescription}
-            definitionText={definitionText}
-            onDefinitionTextChange={setDefinitionText}
+            draft={draft}
+            onDraftChange={updateDraft}
             paramsText={paramsText}
             onParamsTextChange={setParamsText}
           />

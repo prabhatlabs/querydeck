@@ -21,7 +21,7 @@ import type { SavedViewDefinition, SavedViewParam } from "@querydeck/types";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
 function engineForKind(kind: SavedViewDefinition["kind"]): "postgres" | "mongodb" {
-  return kind === "sql-table" ? "postgres" : "mongodb";
+  return kind === "sql-table" || kind === "sql-query" ? "postgres" : "mongodb";
 }
 
 function resolveCreateWorkspace(ctx: AgentCtx, workspace: string | undefined, kind: SavedViewDefinition["kind"]) {

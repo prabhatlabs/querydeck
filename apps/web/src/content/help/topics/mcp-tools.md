@@ -34,6 +34,8 @@ Every `sql_*` and `mongo_*` tool takes a `workspace` argument:
 | `search_help` | For the user: searches the QueryDeck web app help docs with snippets |
 | `read_help_topic` | For the user: returns one QueryDeck web app help topic as Markdown |
 
+Saved views (`create_saved_view` / `update_saved_view`): `sql-table` views accept equality `where` plus an operator `filters` array (`eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `like`, `ilike`, `contains`, `starts_with`, `ends_with`, `in`, `is_null`, `is_not_null`); `sql-query` views hold one read-only Postgres SQL statement with positional `$1`, `$2`, … parameters; `mongo-find` holds a raw find filter and `mongo-aggregate` a raw JSON aggregation pipeline. Definitions must conform to the agent's current policy, and every run re-checks policy.
+
 ## SQL tools (PostgreSQL-bound agents)
 
 | Tool | What it does |

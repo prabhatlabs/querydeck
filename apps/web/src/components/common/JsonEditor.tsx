@@ -12,6 +12,8 @@ export interface JsonEditorProps {
   id?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Monaco language id; defaults to "json". Use "sql" for raw SQL text. */
+  language?: "json" | "sql";
   "aria-invalid"?: boolean;
 }
 
@@ -23,14 +25,17 @@ export default function JsonEditor({
   id,
   placeholder,
   disabled,
+  language = "json",
   "aria-invalid": ariaInvalid,
 }: JsonEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
+  const languageRef = useRef(language);
   valueRef.current = value;
   onChangeRef.current = onChange;
+  languageRef.current = language;
 
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
@@ -45,7 +50,7 @@ export default function JsonEditor({
       if (disposed || !mountRef.current) return;
       editorRef.current = monaco.editor.create(mountRef.current, {
         value: valueRef.current,
-        language: "json",
+        language: languageRef.current,
         theme: themeRef.current,
         minimap: { enabled: false },
         automaticLayout: true,

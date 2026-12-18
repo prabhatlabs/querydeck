@@ -12,7 +12,8 @@ import JsonEditor from "../common/JsonEditor";
 import { errorMessage } from "../../lib/valueUtils";
 import { useViewsStore } from "../../store/views";
 import { ViewFormIssues } from "./ViewFormFields";
-import { kindMatchesEngine, parseViewDraft } from "./viewFormat";
+import { ViewKindEditor } from "./ViewKindEditor";
+import { draftFromDefinition, kindMatchesEngine, parseViewDraft, type ViewDefinitionDraft } from "./viewFormat";
 import { ViewMeta } from "./ViewMeta";
 import { ViewResult } from "./ViewResult";
 
@@ -34,23 +35,27 @@ export function ViewEditForm({
   const stored = useViewsStore((s) => s.results[view.id]);
   const [name, setName] = useState(view.name);
   const [description, setDescription] = useState(view.description ?? "");
-  const [definitionText, setDefinitionText] = useState(() => JSON.stringify(view.definition, null, 2));
+  const [draft, setDraft] = useState<ViewDefinitionDraft>(() => draftFromDefinition(view.definition));
   const [paramsText, setParamsText] = useState(() => JSON.stringify(view.params, null, 2));
   const [issues, setIssues] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
 
+  function updateDraft(patch: Partial<ViewDefinitionDraft>) {
+    setDraft((current) => ({ ...current, ...patch }));
+  }
+
   async function saveEdit() {
-    const draft = parseViewDraft(definitionText, paramsText);
-    if ("issues" in draft) {
-      setIssues(draft.issues);
+    const parsedDraft = parseViewDraft(draft, paramsText);
+    if ("issues" in parsedDraft) {
+      setIssues(parsedDraft.issues);
       return;
     }
 
     const parsed = UpdateSavedViewSchema.safeParse({
       name: name.trim(),
       description: description.trim() || null,
-      definition: draft.definition,
-      params: draft.params,
+      definition: parsedDraft.definition,
+      params: parsedDraft.params,
     });
     if (!parsed.success) {
       setIssues(parsed.error.issues.map((issue) => `${issue.path.join(".") || "view"}: ${issue.message}`));
@@ -108,7 +113,7 @@ export function ViewEditForm({
       <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
         <ViewFormIssues issues={issues} />
         <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-1 gap-4">
-          <div className="flex min-h-0 min-w-0 flex-col gap-1">
+          <div className="flex min-h-0 min-w-0 flex-col gap-1 overflow-auto pr-1">
             <div className="shrink-0 space-y-1">
               <Label htmlFor={`edit-${view.id}-params`}>Parameters</Label>
               <JsonEditor id={`edit-${view.id}-params`} value={paramsText} onChange={setParamsText} rows={6} />
@@ -116,19 +121,8 @@ export function ViewEditForm({
                 JSON array of name, type (string, number, boolean), and required.
               </p>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-1 border-t pt-3">
-              <Label htmlFor={`edit-${view.id}-definition`}>Definition</Label>
-              <JsonEditor
-                id={`edit-${view.id}-definition`}
-                value={definitionText}
-                onChange={setDefinitionText}
-                rows={12}
-                className="min-h-0 flex-1"
-              />
-              <p className="text-xs text-muted-foreground">
-                Postgres uses sql-table. MongoDB uses mongo-find or mongo-aggregate. Reference a parameter as
-                &quot;:name&quot;.
-              </p>
+            <div className="flex flex-col gap-2 border-t pt-3">
+              <ViewKindEditor idPrefix={`edit-${view.id}`} engine={view.engine} draft={draft} onChange={updateDraft} />
             </div>
           </div>
 

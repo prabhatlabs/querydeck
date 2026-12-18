@@ -1,26 +1,30 @@
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import JsonEditor from "../common/JsonEditor";
+import { ViewKindEditor } from "./ViewKindEditor";
+import type { ViewDefinitionDraft, ViewEngine } from "./viewFormat";
 
-/** Name, description, definition, and parameters fields for the create view form. */
+/** Name, description, kind-aware definition editor, and parameters fields for the create view form. */
 export function ViewFormFields({
   idPrefix,
+  engine,
   name,
   onNameChange,
   description,
   onDescriptionChange,
-  definitionText,
-  onDefinitionTextChange,
+  draft,
+  onDraftChange,
   paramsText,
   onParamsTextChange,
 }: {
   idPrefix: string;
+  engine: ViewEngine;
   name: string;
   onNameChange: (value: string) => void;
   description: string;
   onDescriptionChange: (value: string) => void;
-  definitionText: string;
-  onDefinitionTextChange: (value: string) => void;
+  draft: ViewDefinitionDraft;
+  onDraftChange: (patch: Partial<ViewDefinitionDraft>) => void;
   paramsText: string;
   onParamsTextChange: (value: string) => void;
 }) {
@@ -44,14 +48,7 @@ export function ViewFormFields({
           placeholder="Optional note for people reviewing this template"
         />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor={`${idPrefix}-definition`}>Definition</Label>
-        <JsonEditor id={`${idPrefix}-definition`} value={definitionText} onChange={onDefinitionTextChange} rows={12} />
-        <p className="text-xs text-muted-foreground">
-          Postgres uses sql-table. MongoDB uses mongo-find or mongo-aggregate. Reference a parameter as
-          &quot;:name&quot;.
-        </p>
-      </div>
+      <ViewKindEditor idPrefix={idPrefix} engine={engine} draft={draft} onChange={onDraftChange} />
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-params`}>Parameters</Label>
         <JsonEditor id={`${idPrefix}-params`} value={paramsText} onChange={onParamsTextChange} rows={6} />

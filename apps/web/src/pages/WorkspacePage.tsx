@@ -10,7 +10,7 @@ import MongoExplorer from "../components/mongo/MongoExplorer";
 import SqlExplorer from "../components/sql/SqlExplorer";
 import { WorkspaceActionsMenu } from "../components/workspaces/WorkspaceActionsMenu";
 import { useMongoBrowserStore } from "../store/mongoBrowser";
-import { useWorkspaceLayoutStore, ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, asideSnapSizes } from "../store/workspaceLayout";
+import { ASIDE_MAX_WIDTH, ASIDE_MIN_WIDTH, asideSnapSizes, useWorkspaceLayoutStore } from "../store/workspaceLayout";
 import { useWorkspacesStore } from "../store/workspaces";
 
 export default function WorkspacePage() {
@@ -109,10 +109,18 @@ export default function WorkspacePage() {
       onAsideSizeChange={setAsideWidth}
       aside={
         <aside className="flex h-full flex-col">
-          <div className="flex flex-col gap-1 border-b p-2">
-            <div className="flex items-center gap-1 w-full">
-              <h2 className="font-semibold">{ws.name}</h2>
-              <EngineBadge engine={ws.engine} />
+          <div className="flex flex-col gap-2 border-b p-2">
+            <div className="flex items-center justify-between gap-1 w-full">
+              <div>
+                <h2 className="font-semibold leading-4">{ws.name}</h2>
+                <EngineBadge engine={ws.engine} />
+              </div>
+              <WorkspaceActionsMenu
+                workspace={ws}
+                triggerVariant="ghost"
+                triggerSize="icon-sm"
+                options={{ onDeleted: () => nav("/", { replace: true }) }}
+              />
             </div>
             <div className="flex flex-wrap gap-2 items-center">
               <Button
@@ -130,12 +138,6 @@ export default function WorkspacePage() {
               >
                 {isPg ? "SQL Editor" : "JSON Editor"}
               </Button>
-              <WorkspaceActionsMenu
-                workspace={ws}
-                triggerVariant="outline"
-                triggerSize="icon-sm"
-                options={{ onDeleted: () => nav("/", { replace: true }) }}
-              />
             </div>
             <Input
               type="search"
