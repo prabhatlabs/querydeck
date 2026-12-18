@@ -1,7 +1,7 @@
 // Saved view in read mode: run it, inspect its definition, share it or delete it.
 // The edit form lives in ViewEditForm — the route decides which one renders.
 import { useState } from "react";
-import type { SavedViewParam, SavedViewPublic } from "@querydeck/types";
+import { isSqlSavedViewDefinition, type SavedViewParam, type SavedViewPublic } from "@querydeck/types";
 import { JsonViewer } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import {
@@ -181,7 +181,19 @@ export function ViewDetail({
 
             <div className="flex min-h-0 flex-1 flex-col gap-1 border-t pt-3">
               <Label>Definition</Label>
-              <JsonViewer value={view.definition} fill maxHeight="max-h-none" className="min-h-0 flex-1" />
+              {isSqlSavedViewDefinition(view.definition) ? (
+                <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-muted p-3 font-mono text-xs">
+                  {view.definition.sql}
+                </pre>
+              ) : (
+                <JsonViewer
+                  value={view.definition.pipeline}
+                  fill
+                  maxHeight="max-h-none"
+                  className="min-h-0 flex-1"
+                  emptyMessage="This pipeline is empty."
+                />
+              )}
             </div>
           </div>
 

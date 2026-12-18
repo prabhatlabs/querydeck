@@ -108,7 +108,7 @@
           "title": "Creating a view",
           "description": "What to put in the definition and parameter JSON, with examples.",
           "file": "topics/views-create.md",
-          "keywords": ["saved view", "definition", "sql-table", "mongo-find", "mongo-aggregate", "params", "parameter", "share"],
+          "keywords": ["saved view", "definition", "sql", "sql query", "aggregation pipeline", "mongodb", "params", "parameter", "placeholder", "share"],
           "order": 1
         },
         {

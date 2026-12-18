@@ -17,18 +17,18 @@ import {
 } from "@querydeck/core";
 import { runSqlSavedView, validateSqlSavedViewForAgent } from "@querydeck/sql";
 import { runMongoSavedView, validateMongoSavedViewForAgent } from "@querydeck/mongo";
-import type { SavedViewDefinition, SavedViewParam } from "@querydeck/types";
+import { isSqlSavedViewDefinition, type SavedViewDefinition, type SavedViewParam } from "@querydeck/types";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
-function engineForKind(kind: SavedViewDefinition["kind"]): "postgres" | "mongodb" {
-  return kind === "sql-table" || kind === "sql-query" ? "postgres" : "mongodb";
+function engineForDefinition(definition: SavedViewDefinition): "postgres" | "mongodb" {
+  return isSqlSavedViewDefinition(definition) ? "postgres" : "mongodb";
 }
 
-function resolveCreateWorkspace(ctx: AgentCtx, workspace: string | undefined, kind: SavedViewDefinition["kind"]) {
+function resolveCreateWorkspace(ctx: AgentCtx, workspace: string | undefined, definition: SavedViewDefinition) {
   if (workspace && workspace.trim() !== "") {
     return resolveAgentWorkspaceRefAnyEngine(db, ctx.agent.id, workspace);
   }
-  return resolveAgentWorkspaceRef(db, ctx.agent.id, undefined, engineForKind(kind));
+  return resolveAgentWorkspaceRef(db, ctx.agent.id, undefined, engineForDefinition(definition));
 }
 
 function resolveViewRef(ctx: AgentCtx, viewRef: string, workspace: string | undefined) {
@@ -95,7 +95,7 @@ export const viewTools = {
       params?: SavedViewParam[];
     },
   ) {
-    const workspace = resolveCreateWorkspace(ctx, args.workspace, args.definition.kind);
+    const workspace = resolveCreateWorkspace(ctx, args.workspace, args.definition);
     assertAgentCanManageViews(db, ctx.agent.id, workspace.id, workspace.engine);
     validateDefinitionForAgent(ctx, workspace.id, workspace.engine, args.definition, args.params ?? []);
     const view = createAgentSavedView(db, ctx.agent.id, {

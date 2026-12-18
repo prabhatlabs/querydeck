@@ -54,8 +54,8 @@ describe("canonical schema", () => {
        VALUES ('g', 'a', 'ws', '[]', '[]', '2999-01-01T00:00:00.000Z')`,
     ).run();
     db.prepare(
-      `INSERT INTO saved_views (id, workspace_id, name, engine, definition_json, owner_agent_id)
-       VALUES ('v', 'ws', 'v', 'postgres', '{"kind":"sql-table"}', 'a')`,
+      `INSERT INTO saved_views (id, workspace_id, name, engine, sql, owner_agent_id)
+       VALUES ('v', 'ws', 'v', 'postgres', 'SELECT 1', 'a')`,
     ).run();
     db.prepare(
       `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json) VALUES ('ws', 'postgres', 'public', '{}')`,

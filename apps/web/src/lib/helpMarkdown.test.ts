@@ -56,9 +56,9 @@ describe("renderMarkdown", () => {
   });
 
   test("renders fenced code blocks verbatim and never parses their contents", () => {
-    const result = renderMarkdown("```json\n{\n  \"kind\": \"sql-table\"\n}\n```");
+    const result = renderMarkdown("```json\n{\n  \"sql\": \"SELECT 1\"\n}\n```");
     expect(result.html).toContain('<pre data-lang="json"><code>');
-    expect(result.html).toContain("&quot;kind&quot;");
+    expect(result.html).toContain("&quot;sql&quot;");
     expect(result.headings).toEqual([]);
     expect(result.html).not.toContain("<h");
   });
@@ -135,7 +135,7 @@ describe("searchHelp", () => {
       topicId: "views-create",
       topicTitle: "Creating a view",
       topicDescription: "Definition and parameter JSON.",
-      keywords: ["saved view", "sql-table"],
+      keywords: ["saved view", "sql"],
       headings: [{ id: "definition", text: "Definition JSON", depth: 2 }],
       body: "A saved view is a parameterized query template shared with agents.",
     }),
@@ -160,7 +160,7 @@ describe("searchHelp", () => {
   });
 
   test("matches keywords and points at the best heading", () => {
-    const keywordHit = searchHelp(index, "sql-table")[0];
+    const keywordHit = searchHelp(index, "sql")[0];
     expect(keywordHit?.topicId).toBe("views-create");
     expect(keywordHit?.headingId).toBeNull();
 

@@ -9,11 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { errorMessage } from "../../lib/valueUtils";
 import { useViewsStore } from "../../store/views";
 import { AgentCheckboxList } from "./AgentCheckboxList";
-import { ViewFormFields, ViewFormIssues } from "./ViewFormFields";
+import { ViewDefinitionEditor } from "./ViewDefinitionEditor";
+import { ViewFormIssues, ViewMetadataFields, ViewParamsField } from "./ViewFormFields";
 import {
   defaultParams,
   defaultViewDraft,
-  kindMatchesEngine,
   parseViewDraft,
   type ViewDefinitionDraft,
 } from "./viewFormat";
@@ -52,6 +52,8 @@ export function ViewCreateForm({
     setWorkspaceId(id);
     if (next && next.engine !== prev?.engine) {
       setDraft(defaultViewDraft(next.engine));
+    } else if (next?.engine === "mongodb") {
+      setDraft((current) => ({ ...current, db: "", collection: "" }));
     }
   }
 
@@ -59,7 +61,7 @@ export function ViewCreateForm({
     const workspace = workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
 
-    const parsedDraft = parseViewDraft(draft, paramsText);
+    const parsedDraft = parseViewDraft(workspace.engine, draft, paramsText);
     if ("issues" in parsedDraft) {
       setIssues(parsedDraft.issues);
       return;
@@ -75,11 +77,6 @@ export function ViewCreateForm({
     });
     if (!parsed.success) {
       setIssues(parsed.error.issues.map((issue) => `${issue.path.join(".") || "view"}: ${issue.message}`));
-      return;
-    }
-    const kind = parsed.data.definition.kind;
-    if (!kindMatchesEngine(workspace.engine, kind)) {
-      setIssues([`Kind "${kind}" does not match this ${workspace.engine} workspace.`]);
       return;
     }
 
@@ -105,42 +102,49 @@ export function ViewCreateForm({
       </CardHeader>
       <CardContent>
         <form
-          className="space-y-3"
+          className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <div className="space-y-1">
-            <Label htmlFor="view-workspace">Workspace</Label>
-            <Select value={workspaceId} onValueChange={selectWorkspace}>
-              <SelectTrigger id="view-workspace" className="w-full">
-                <SelectValue placeholder="Workspace…" />
-              </SelectTrigger>
-              <SelectContent>
-                {workspaces.map((workspace) => (
-                  <SelectItem key={workspace.id} value={workspace.id}>
-                    {workspace.name} ({workspace.engine})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="view-workspace">Workspace</Label>
+              <Select value={workspaceId} onValueChange={selectWorkspace}>
+                <SelectTrigger id="view-workspace" className="w-full">
+                  <SelectValue placeholder="Workspace…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {workspaces.map((workspace) => (
+                    <SelectItem key={workspace.id} value={workspace.id}>
+                      {workspace.name} ({workspace.engine})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <ViewMetadataFields
+              idPrefix="view"
+              name={name}
+              onNameChange={setName}
+              description={description}
+              onDescriptionChange={setDescription}
+            />
           </div>
-          <ViewFormFields
+          <ViewDefinitionEditor
             idPrefix="view"
+            workspaceId={workspaceId}
             engine={selected?.engine ?? "postgres"}
-            name={name}
-            onNameChange={setName}
-            description={description}
-            onDescriptionChange={setDescription}
             draft={draft}
-            onDraftChange={updateDraft}
-            paramsText={paramsText}
-            onParamsTextChange={setParamsText}
+            onChange={updateDraft}
           />
-          <div className="space-y-1">
-            <Label>Share with agents</Label>
-            <AgentCheckboxList agents={agents} selected={shared} onChange={setShared} idPrefix="create-view-agent" />
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <ViewParamsField idPrefix="view" paramsText={paramsText} onParamsTextChange={setParamsText} />
+            <div className="space-y-1">
+              <Label>Share with agents</Label>
+              <AgentCheckboxList agents={agents} selected={shared} onChange={setShared} idPrefix="create-view-agent" />
+            </div>
           </div>
           <ViewFormIssues issues={issues} />
           <div className="flex gap-2">

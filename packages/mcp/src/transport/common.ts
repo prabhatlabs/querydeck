@@ -318,7 +318,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     {
       title: "Create a saved view",
       description:
-        'Creates a saved view in a bound workspace for this agent. Requires the workspace policy to allow view management, and the definition must conform to the agent\'s current policy. Kinds: sql-table (structured Postgres table read: equality `where` plus operator `filters`, e.g. { column: "name", op: "contains", value: ":term" }), sql-query (raw read-only Postgres SQL, positional $1.. params), mongo-find (raw MongoDB find filter), mongo-aggregate (raw JSON aggregation pipeline).',
+        'Creates a saved view in a bound workspace for this agent. Requires the workspace policy to allow view management, and the definition must conform to the agent\'s current policy. PostgreSQL definition: { sql } — one read-only SQL statement with named :name placeholders (bound as positional parameters internally). MongoDB definition: { db, collection, pipeline } — a non-empty JSON aggregation pipeline; cross-collection stages are policy-checked.',
       inputSchema: z.object({
         workspace: WorkspaceRefSchema,
         name: z.string().min(1).max(100),
@@ -349,7 +349,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     {
       title: "Update a saved view",
       description:
-        "Updates a saved view created by this agent. Requires the workspace policy to allow view management, and the updated definition must conform to the agent's current policy. Same kinds and filter operators as create_saved_view.",
+        "Updates a saved view created by this agent. Requires the workspace policy to allow view management, and the updated definition must conform to the agent's current policy. Uses the engine-specific definition shape: { sql } for PostgreSQL or { db, collection, pipeline } for MongoDB.",
       inputSchema: z.object({
         view: z.string().min(1),
         workspace: WorkspaceRefSchema,

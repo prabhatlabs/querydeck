@@ -1,32 +1,20 @@
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import JsonEditor from "../common/JsonEditor";
-import { ViewKindEditor } from "./ViewKindEditor";
-import type { ViewDefinitionDraft, ViewEngine } from "./viewFormat";
 
-/** Name, description, kind-aware definition editor, and parameters fields for the create view form. */
-export function ViewFormFields({
+/** Name and description fields shared by view creation and saving from an editor. */
+export function ViewMetadataFields({
   idPrefix,
-  engine,
   name,
   onNameChange,
   description,
   onDescriptionChange,
-  draft,
-  onDraftChange,
-  paramsText,
-  onParamsTextChange,
 }: {
   idPrefix: string;
-  engine: ViewEngine;
   name: string;
   onNameChange: (value: string) => void;
   description: string;
   onDescriptionChange: (value: string) => void;
-  draft: ViewDefinitionDraft;
-  onDraftChange: (patch: Partial<ViewDefinitionDraft>) => void;
-  paramsText: string;
-  onParamsTextChange: (value: string) => void;
 }) {
   return (
     <>
@@ -48,15 +36,26 @@ export function ViewFormFields({
           placeholder="Optional note for people reviewing this template"
         />
       </div>
-      <ViewKindEditor idPrefix={idPrefix} engine={engine} draft={draft} onChange={onDraftChange} />
-      <div className="space-y-1">
-        <Label htmlFor={`${idPrefix}-params`}>Parameters</Label>
-        <JsonEditor id={`${idPrefix}-params`} value={paramsText} onChange={onParamsTextChange} rows={6} />
-        <p className="text-xs text-muted-foreground">
-          JSON array of name, type (string, number, boolean), and required.
-        </p>
-      </div>
     </>
+  );
+}
+
+/** Parameters JSON editor shared by view creation and saving from an editor. */
+export function ViewParamsField({
+  idPrefix,
+  paramsText,
+  onParamsTextChange,
+}: {
+  idPrefix: string;
+  paramsText: string;
+  onParamsTextChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={`${idPrefix}-params`}>Parameters</Label>
+      <JsonEditor id={`${idPrefix}-params`} value={paramsText} onChange={onParamsTextChange} rows={6} />
+      <p className="text-xs text-muted-foreground">JSON array of name, type (string, number, boolean), and required.</p>
+    </div>
   );
 }
 

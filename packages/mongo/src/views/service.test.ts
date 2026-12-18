@@ -36,67 +36,38 @@ function codeOf(fn: () => void): string | null {
   }
 }
 
-const findDef = {
-  kind: "mongo-find" as const,
+const agg = {
   db: "app",
-  collection: "users",
-  filter: { active: true },
-  projection: { _id: 1 },
+  collection: "orders",
+  pipeline: [{ $match: { active: true } }],
 };
 
 describe("validateMongoSavedViewForAgent", () => {
-  test("accepts a find permitted by the default policy", () => {
+  test("accepts an allowed aggregate pipeline", () => {
     const db = dbWithPolicy(mongoPolicy());
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", findDef))).toBeNull();
-  });
-
-  test("rejects find when the operation is disabled", () => {
-    const db = dbWithPolicy(mongoPolicy((p) => (p.operations.find = false)));
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", findDef))).toBe("POLICY_DENIED");
-  });
-
-  test("rejects a collection denied by object controls", () => {
-    const db = dbWithPolicy(mongoPolicy((p) => p.controls.objects.tablesDeny.push("users")));
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", findDef))).toBe("OBJECT_DENIED");
-  });
-
-  test("rejects an empty filter when the policy requires non-empty filters", () => {
-    const db = dbWithPolicy(mongoPolicy((p) => (p.mongo.find.emptyFilter = "deny")));
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", { ...findDef, filter: {} }))).toBe(
-      "MONGO_EMPTY_FILTER",
-    );
+    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", agg))).toBeNull();
   });
 
   test("rejects aggregate when aggregate is disabled", () => {
     const db = dbWithPolicy(mongoPolicy((p) => (p.operations.aggregate = false)));
-    const agg = {
-      kind: "mongo-aggregate" as const,
-      db: "app",
-      collection: "users",
-      pipeline: [{ $match: { active: true } }],
-    };
     expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", agg))).toBe("POLICY_DENIED");
+  });
+
+  test("rejects a collection denied by object controls", () => {
+    const db = dbWithPolicy(mongoPolicy((p) => p.controls.objects.tablesDeny.push("orders")));
+    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", agg))).toBe("OBJECT_DENIED");
   });
 
   test("rejects blocked pipeline stages even when aggregate is allowed", () => {
     const db = dbWithPolicy(mongoPolicy());
-    const agg = {
-      kind: "mongo-aggregate" as const,
-      db: "app",
-      collection: "users",
-      pipeline: [{ $out: "stolen" }],
-    };
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", agg))).toBe("MONGO_PIPELINE_BLOCKED");
+    const blocked = { ...agg, pipeline: [{ $out: "stolen" }] };
+    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", blocked))).toBe("MONGO_PIPELINE_BLOCKED");
   });
 
-  test("accepts an allowed aggregate pipeline", () => {
+  test("rejects an empty pipeline", () => {
     const db = dbWithPolicy(mongoPolicy());
-    const agg = {
-      kind: "mongo-aggregate" as const,
-      db: "app",
-      collection: "users",
-      pipeline: [{ $match: { active: true } }, { $limit: 10 }],
-    };
-    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", agg))).toBeNull();
+    expect(codeOf(() => validateMongoSavedViewForAgent(db, "a1", "ws-1", { ...agg, pipeline: [] }))).toBe(
+      "VIEW_INVALID",
+    );
   });
 });

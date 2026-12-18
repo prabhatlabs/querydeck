@@ -1,21 +1,26 @@
-// Saved SQL views (v2): a restricted, parameterized table read (`sql-table`) or a
-// read-only raw SQL statement (`sql-query`). Parameters are bound, never interpolated;
-// the normal executeQuery pipeline then applies policy/limits.
+// Saved SQL views (v2): one read-only SQL statement with named `:name` parameter
+// placeholders compiled to positional `$1..` bindings. Parameters are bound, never
+// interpolated; the normal executeQuery pipeline then applies policy/limits.
 import {
   QueryDeckError,
   evalSqlOperation,
   getSqlPolicy,
-  resolveTemplateValue,
   resolveViewParams,
   sqlObjectAllowed,
   type Db,
 } from "@querydeck/core";
-import type { Actor, SavedViewDefinition, SavedViewParam, SavedViewPublic } from "@querydeck/types";
-import { quoteIdentifier } from "../ident.js";
+import {
+  isSqlSavedViewDefinition,
+  type Actor,
+  type SavedViewDefinition,
+  type SavedViewParam,
+  type SavedViewPublic,
+  type SqlSavedViewDefinition,
+} from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { enforceSqlPolicy } from "../parser/guard.js";
 import { executeQuery } from "../query/executor.js";
-import { compileSqlFilters } from "./filters.js";
+import { compileSqlPlaceholders } from "./placeholders.js";
 
 type ClassifiedSql = ReturnType<typeof classifySql>;
 
@@ -43,84 +48,29 @@ function assertSqlViewReadOnly(classified: ClassifiedSql): void {
   }
 }
 
-/** Highest positional `$n` referenced by the SQL, or 0 when it has no parameters. */
-function maxSqlParameter(classified: ClassifiedSql): number {
-  let max = 0;
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-      return;
-    }
-    if (!value || typeof value !== "object") return;
-    const node = value as { type?: unknown; name?: unknown };
-    if (node.type === "parameter" && typeof node.name === "string") {
-      const match = /^\$(\d+)$/.exec(node.name);
-      if (match) max = Math.max(max, Number(match[1]));
-    }
-    Object.values(value as Record<string, unknown>).forEach(walk);
-  };
-  walk(classified.ast);
-  return max;
-}
-
-function sqlTableViewQuery(
-  definition: SavedViewDefinition,
-  resolved: Record<string, unknown>,
-): { sql: string; values: unknown[] } {
-  if (!definition.schema || !definition.table) {
-    throw new QueryDeckError("SQL saved view must define kind=sql-table, schema and table", "VIEW_INVALID", 400);
-  }
-  const columns =
-    definition.columns && definition.columns.length > 0 ? definition.columns.map(quoteIdentifier).join(", ") : "*";
-  const resolve = (raw: unknown) => resolveTemplateValue(raw, resolved);
-  const clauses: string[] = [];
-  const values: unknown[] = [];
-  for (const [column, raw] of Object.entries(definition.where ?? {})) {
-    clauses.push(`${quoteIdentifier(column)} = $${values.length + 1}`);
-    values.push(resolve(raw));
-  }
-  const compiled = compileSqlFilters(definition.filters, resolve, values.length);
-  clauses.push(...compiled.clauses);
-  values.push(...compiled.values);
-  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
-  const order = definition.orderBy
-    ? ` ORDER BY ${quoteIdentifier(definition.orderBy.column)} ${definition.orderBy.dir === "desc" ? "DESC" : "ASC"}`
-    : "";
-  const limit = definition.limit ? ` LIMIT ${Math.max(1, Math.floor(definition.limit))}` : "";
-  const sql = `SELECT ${columns} FROM ${quoteIdentifier(definition.schema)}.${quoteIdentifier(definition.table)}${where}${order}${limit}`;
-  return { sql, values };
-}
-
-function sqlRawViewQuery(
-  definition: SavedViewDefinition,
+function sqlViewQuery(
+  definition: SqlSavedViewDefinition,
   params: SavedViewParam[],
   resolved: Record<string, unknown>,
 ): { sql: string; values: unknown[] } {
   if (typeof definition.sql !== "string" || definition.sql.trim() === "") {
-    throw new QueryDeckError("sql-query saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+    throw new QueryDeckError("SQL saved view must define a non-empty sql string", "VIEW_INVALID", 400);
   }
-  const classified = classifyViewSql(definition.sql);
+  const compiled = compileSqlPlaceholders(definition.sql);
+  const declared = new Set(params.map((param) => param.name));
+  for (const name of compiled.names) {
+    if (!declared.has(name)) {
+      throw new QueryDeckError(
+        `saved view SQL references undeclared parameter ":${name}"`,
+        "VIEW_PARAM_UNKNOWN",
+        400,
+      );
+    }
+  }
+  const classified = classifyViewSql(compiled.sql);
   assertSqlViewReadOnly(classified);
-  const maxParam = maxSqlParameter(classified);
-  if (maxParam > params.length) {
-    throw new QueryDeckError(
-      `sql-query references $${maxParam} but only ${params.length} parameter(s) are declared`,
-      "VIEW_INVALID",
-      400,
-    );
-  }
-  const values = params.slice(0, maxParam).map((param) => resolved[param.name]);
-  return { sql: definition.sql, values };
-}
-
-function sqlViewQuery(
-  definition: SavedViewDefinition,
-  params: SavedViewParam[],
-  resolved: Record<string, unknown>,
-): { sql: string; values: unknown[] } {
-  if (definition.kind === "sql-table") return sqlTableViewQuery(definition, resolved);
-  if (definition.kind === "sql-query") return sqlRawViewQuery(definition, params, resolved);
-  throw new QueryDeckError(`SQL saved view must define kind=sql-table or kind=sql-query`, "VIEW_INVALID", 400);
+  const values = compiled.names.map((name) => resolved[name]);
+  return { sql: compiled.sql, values };
 }
 
 function sampleParams(params: SavedViewParam[]): Record<string, unknown> {
@@ -140,6 +90,9 @@ export async function runSqlSavedView(
   if (view.engine !== "postgres") {
     throw new QueryDeckError("this saved view belongs to a MongoDB workspace", "VIEW_ENGINE_MISMATCH", 400);
   }
+  if (!isSqlSavedViewDefinition(view.definition)) {
+    throw new QueryDeckError("SQL saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+  }
   const params = resolveViewParams(view.params, inputParams);
   const { sql, values } = sqlViewQuery(view.definition, view.params, params);
   return executeQuery(db, actor, view.workspaceId, sql, values);
@@ -147,12 +100,14 @@ export async function runSqlSavedView(
 
 /**
  * Structural validation of an agent- or human-authored SQL view (no db, no policy):
- * query shape, read-only classification, placeholder count and filter shape.
- * Uses the same query builder as execution.
+ * query shape, read-only classification and placeholder names.
  */
-export function validateSqlSavedViewDefinition(definition: SavedViewDefinition, params: SavedViewParam[] = []): void {
-  if (definition.kind !== "sql-table" && definition.kind !== "sql-query") {
-    throw new QueryDeckError(`unsupported SQL view kind "${definition.kind}"`, "VIEW_INVALID", 400);
+export function validateSqlSavedViewDefinition(
+  definition: SavedViewDefinition,
+  params: SavedViewParam[] = [],
+): void {
+  if (!isSqlSavedViewDefinition(definition)) {
+    throw new QueryDeckError("PostgreSQL saved view must define a non-empty sql string", "VIEW_INVALID", 400);
   }
   sqlViewQuery(definition, params, sampleParams(params));
 }
@@ -169,15 +124,15 @@ export function validateSqlSavedViewForAgent(
   definition: SavedViewDefinition,
   params: SavedViewParam[] = [],
 ): void {
+  if (!isSqlSavedViewDefinition(definition)) {
+    throw new QueryDeckError("PostgreSQL saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+  }
   const policy = getSqlPolicy(db, agentId, workspaceId);
   const sample = sampleParams(params);
   const { sql } = sqlViewQuery(definition, params, sample);
   const classified = classifyViewSql(sql);
   assertSqlViewReadOnly(classified);
-  const scopeChecks =
-    definition.kind === "sql-query"
-      ? classified.scopes.map((scope) => ({ schema: scope.schema, table: scope.table }))
-      : [{ schema: definition.schema, table: definition.table }];
+  const scopeChecks = classified.scopes.map((scope) => ({ schema: scope.schema, table: scope.table }));
   for (const scope of scopeChecks) {
     const ev = evalSqlOperation(policy, "read", scope);
     if (!ev.allowed) {

@@ -16,8 +16,9 @@ The agent passed a display name that does not match exactly one bound workspace 
 
 ## View creation or running fails
 
-- `Kind "..." does not match this postgres/mongodb workspace` — use `sql-table` for PostgreSQL, `mongo-find` or `mongo-aggregate` for MongoDB. The server error code is `VIEW_KIND_MISMATCH`.
-- `VIEW_INVALID` — reported when running a view whose definition is incomplete: `schema` and `table` for `sql-table`; `db` and `collection` for any Mongo kind; a non-empty `pipeline` for `mongo-aggregate`.
+- `VIEW_INVALID` — reported when creating, updating or running a view whose definition is invalid or incomplete: empty `sql` for PostgreSQL; missing `db`/`collection` or a non-empty `pipeline` for MongoDB; SQL with writes, multiple statements, locking clauses or raw positional `$n` placeholders; or a definition in the other engine's shape.
+- `VIEW_ENGINE_MISMATCH` — the view belongs to a workspace of the other engine.
+- `VIEW_PARAM_UNKNOWN` — a supplied parameter or a `:name` / `":name"` placeholder is not declared in the view's `params`.
 - `VIEW_PARAM_MISSING` / `VIEW_PARAM_UNKNOWN` / `VIEW_PARAM_INVALID` — check the parameter names and types declared in the Parameters JSON. A placeholder must be exactly `":name"`, and a `number` parameter must be numeric.
 - Definition and parameter JSON are validated strictly; unknown fields are rejected with a validation message naming the field.
 

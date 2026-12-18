@@ -80,7 +80,7 @@ Masking is key/path-based: a query that aliases a secret to an innocuous field n
 
 ## Saved approved views
 
-A saved view is a parameterized, pre-approved query template (`sql-table`, `mongo-find` or `mongo-aggregate`). Parameters are bound as data, never interpolated/code. Agents see views explicitly shared with them or created by them (while bound to the workspace); every run still passes through the normal policy pipeline (`packages/{sql,mongo}/src/views`).
+A saved view is a parameterized, pre-approved query template. PostgreSQL definitions hold one read-only SQL statement; MongoDB definitions hold an aggregation pipeline. Parameters are bound as data, never interpolated/code. Agents see views explicitly shared with them or created by them (while bound to the workspace); every run still passes through the normal policy pipeline (`packages/{sql,mongo}/src/views`).
 
 Agents may create, update and delete their own views only when the workspace policy enables `controls.views.manage` (off by default). Every create/update is validated against the agent's current base policy with the same engine parser/validators used at runtime — tables/collections, fields, statement and pipeline controls must all be permitted; time-boxed elevation grants never justify persistent view metadata. Agents can never change sharing (`sharedAgentIds`); sharing remains human-controlled, and policy tightening at runtime still blocks existing views.
 

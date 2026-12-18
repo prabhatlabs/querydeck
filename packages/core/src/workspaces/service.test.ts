@@ -23,7 +23,7 @@ describe("deleteWorkspace", () => {
       // saved_views has been an FK to workspaces since v2 — deleting a workspace that
       // has saved views used to die here with `FOREIGN KEY constraint failed`.
       db.prepare(
-        `INSERT INTO saved_views (id, workspace_id, name, engine, definition_json) VALUES (?, ?, ?, 'postgres', '{}')`,
+        `INSERT INTO saved_views (id, workspace_id, name, engine, sql) VALUES (?, ?, ?, 'postgres', 'SELECT 1')`,
       ).run(`view-${id}`, id, `view-${id}`);
       // schema_layouts is an FK to workspaces too (remembered canvas positions).
       db.prepare(

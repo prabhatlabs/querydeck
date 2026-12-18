@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SQL_VIEW_FILTER_OPS } from "./savedView.js";
 import {
   DEFAULT_AUDIT,
   DEFAULT_CONTROLS,
@@ -780,11 +779,6 @@ export const GrantListQuerySchema = z.object({
 });
 
 // --- v2 saved views -----------------------------------------------------------------
-export const SavedViewKindSchema = z
-  .enum(["sql-table", "sql-query", "mongo-find", "mongo-aggregate"])
-  .describe(
-    "View kind. Postgres: sql-table (structured table read), sql-query (raw read-only SQL). MongoDB: mongo-find (raw find filter), mongo-aggregate (raw JSON aggregation pipeline).",
-  );
 export const SavedViewParamSchema = z
   .object({
     name: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid parameter name"),
@@ -793,70 +787,41 @@ export const SavedViewParamSchema = z
     description: z.string().max(500).optional(),
   })
   .strict();
-export const SqlViewFilterSchema = z
+export const SqlSavedViewDefinitionSchema = z
   .object({
-    column: z.string().min(1).max(128),
-    op: z.enum(SQL_VIEW_FILTER_OPS),
-    value: z.unknown().optional(),
-  })
-  .strict()
-  .describe(
-    'One sql-table operator clause. op is one of eq, ne, lt, lte, gt, gte, like, ilike, contains, starts_with, ends_with, in, is_null, is_not_null. value is required except for is_null/is_not_null; for in it must be a non-empty array. A scalar string ":name" references a parameter.',
-  );
-export const SavedViewDefinitionSchema = z
-  .object({
-    kind: SavedViewKindSchema,
-    schema: z.string().min(1).max(128).optional().describe("sql-table: schema name (required)."),
-    table: z.string().min(1).max(128).optional().describe("sql-table: table or view name (required)."),
-    columns: z
-      .array(z.string().min(1).max(128))
-      .max(500)
-      .optional()
-      .describe("sql-table: columns to select; omit for *."),
-    where: z
-      .record(z.unknown())
-      .optional()
-      .describe("sql-table: equality clauses { column: value } joined with AND. Use filters for operators."),
-    filters: z
-      .array(SqlViewFilterSchema)
-      .max(50)
-      .optional()
-      .describe(
-        'sql-table: operator clauses [{ column, op, value }] joined with AND, e.g. { column: "name", op: "contains", value: ":term" }.',
-      ),
-    orderBy: z
-      .object({ column: z.string().min(1).max(128), dir: z.enum(["asc", "desc"]).optional() })
-      .strict()
-      .nullable()
-      .optional()
-      .describe('sql-table: { column, dir?: "asc" | "desc" }.'),
     sql: z
       .string()
       .min(1)
       .max(100_000)
-      .optional()
       .describe(
-        "sql-query: one read-only SQL statement. Bind parameters positionally as $1, $2, ...; params[0] binds $1, params[1] binds $2, ...",
+        "PostgreSQL definition: one read-only SQL statement. Reference parameters by name as :name; QueryDeck binds them as positional $n parameters internally.",
       ),
-    db: z.string().min(1).max(128).optional().describe("Mongo: database name (required)."),
-    collection: z.string().min(1).max(128).optional().describe("Mongo: collection name (required)."),
-    filter: z
-      .record(z.unknown())
-      .optional()
-      .describe("mongo-find: raw MongoDB filter document; placeholders resolve anywhere inside it."),
-    projection: z.record(z.unknown()).optional().describe("mongo-find: projection document (not templated)."),
-    sort: z
-      .record(z.union([z.literal(1), z.literal(-1)]))
-      .optional()
-      .describe("mongo-find: sort document."),
-    pipeline: z
-      .array(z.record(z.unknown()))
-      .max(200)
-      .optional()
-      .describe("mongo-aggregate: raw JSON aggregation pipeline (required, non-empty); placeholders resolve anywhere."),
-    limit: z.number().int().min(1).max(10_000).optional().describe("Row/document cap, 1-10000."),
   })
   .strict();
+export const MongoSavedViewDefinitionSchema = z
+  .object({
+    db: z.string().min(1).max(128).describe("MongoDB definition: database name (required)."),
+    collection: z
+      .string()
+      .min(1)
+      .max(128)
+      .describe(
+        "MongoDB definition: starting collection name (required). Cross-collection stages in the pipeline are policy-checked.",
+      ),
+    pipeline: z
+      .array(z.record(z.unknown()))
+      .min(1)
+      .max(200)
+      .describe(
+        "MongoDB definition: non-empty JSON aggregation pipeline (at most 200 stages); placeholders resolve anywhere.",
+      ),
+  })
+  .strict();
+export const SavedViewDefinitionSchema = z
+  .union([SqlSavedViewDefinitionSchema, MongoSavedViewDefinitionSchema])
+  .describe(
+    "Engine-specific definition. PostgreSQL: { sql } (one read-only SQL statement with named :name placeholders). MongoDB: { db, collection, pipeline } (aggregation pipeline with \":name\" placeholders).",
+  );
 export const CreateSavedViewSchema = z.object({
   workspaceId: z.string().min(1),
   name: z.string().min(1).max(100),

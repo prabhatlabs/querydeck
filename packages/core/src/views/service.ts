@@ -1,11 +1,19 @@
 // Saved approved views storage (v2). Engine-agnostic metadata; execution lives in the
 // SQL/Mongo slices so the same policy pipeline runs for UI and agents.
+//
+// Definitions are engine-specific: PostgreSQL views store a raw SQL statement and
+// MongoDB views store a database, starting collection and aggregation pipeline.
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db/client.js";
 import { QueryDeckError } from "../errors.js";
 import { getMongoPolicy, getSqlPolicy } from "../agents/policy.js";
-import { assertNoOpShapedWhere, assertValidSqlFilters } from "./filters.js";
-import type { Engine, SavedViewDefinition, SavedViewParam, SavedViewPublic } from "@querydeck/types";
+import {
+  isSqlSavedViewDefinition,
+  type Engine,
+  type SavedViewDefinition,
+  type SavedViewParam,
+  type SavedViewPublic,
+} from "@querydeck/types";
 
 interface SavedViewRow {
   id: string;
@@ -13,7 +21,10 @@ interface SavedViewRow {
   name: string;
   description: string | null;
   engine: "postgres" | "mongodb";
-  definition_json: string;
+  sql: string | null;
+  db: string | null;
+  collection: string | null;
+  pipeline_json: string | null;
   params_json: string;
   shared_agent_ids_json: string;
   owner_agent_id: string | null;
@@ -29,6 +40,17 @@ function parse<T>(json: string, fallback: T): T {
   }
 }
 
+function rowDefinition(row: SavedViewRow): SavedViewDefinition {
+  if (row.engine === "postgres") {
+    return { sql: row.sql ?? "" };
+  }
+  return {
+    db: row.db ?? "",
+    collection: row.collection ?? "",
+    pipeline: parse<Record<string, unknown>[]>(row.pipeline_json ?? "[]", []),
+  };
+}
+
 function toPublic(row: SavedViewRow): SavedViewPublic {
   return {
     id: row.id,
@@ -36,7 +58,7 @@ function toPublic(row: SavedViewRow): SavedViewPublic {
     name: row.name,
     description: row.description,
     engine: row.engine,
-    definition: parse<SavedViewDefinition>(row.definition_json, { kind: "sql-table" }),
+    definition: rowDefinition(row),
     params: parse<SavedViewParam[]>(row.params_json, []),
     sharedAgentIds: parse<string[]>(row.shared_agent_ids_json, []),
     ownerAgentId: row.owner_agent_id ?? null,
@@ -45,82 +67,74 @@ function toPublic(row: SavedViewRow): SavedViewPublic {
   };
 }
 
+function definitionColumns(engine: Engine, definition: SavedViewDefinition) {
+  if (engine === "postgres") {
+    return {
+      sql: isSqlSavedViewDefinition(definition) ? definition.sql : null,
+      db: null,
+      collection: null,
+      pipelineJson: null,
+    };
+  }
+  if (isSqlSavedViewDefinition(definition)) {
+    return { sql: null, db: null, collection: null, pipelineJson: null };
+  }
+  return {
+    sql: null,
+    db: definition.db,
+    collection: definition.collection,
+    pipelineJson: JSON.stringify(definition.pipeline),
+  };
+}
+
 function workspaceEngine(db: Db, workspaceId: string): Engine {
-  const w = db.prepare(`SELECT engine FROM workspaces WHERE id = ?`).get(workspaceId) as { engine: Engine } | undefined;
+  const w = db.prepare(`SELECT engine FROM workspaces WHERE id = ?`).get(workspaceId) as
+    { engine: Engine } | undefined;
   if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
   return w.engine;
 }
 
-function assertEngineKind(engine: Engine, definition: SavedViewDefinition): void {
-  const ok =
-    engine === "postgres"
-      ? definition.kind === "sql-table" || definition.kind === "sql-query"
-      : definition.kind.startsWith("mongo-");
-  if (!ok) {
+function validateSqlDefinitionShape(definition: SavedViewDefinition): void {
+  const raw = definition as unknown as Record<string, unknown>;
+  const extra = Object.keys(raw).filter((key) => key !== "sql");
+  if (extra.length > 0) {
     throw new QueryDeckError(
-      `view kind "${definition.kind}" does not match a ${engine} workspace`,
-      "VIEW_KIND_MISMATCH",
-      400,
-    );
-  }
-}
-
-const SQL_QUERY_FORBIDDEN_FIELDS = ["schema", "table", "columns", "where", "filters", "orderBy", "limit"] as const;
-
-function validateSqlTableView(definition: SavedViewDefinition): void {
-  if (!definition.schema || !definition.table) {
-    throw new QueryDeckError("SQL saved view must define kind=sql-table, schema and table", "VIEW_INVALID", 400);
-  }
-  if (definition.sql !== undefined) {
-    throw new QueryDeckError(
-      `sql-table saved view must not define "sql" — use kind=sql-query for raw SQL`,
+      `PostgreSQL saved view definition only accepts "sql" (unexpected "${extra[0]}")`,
       "VIEW_INVALID",
       400,
     );
   }
-  assertNoOpShapedWhere(definition.where);
-  if (definition.filters !== undefined) assertValidSqlFilters(definition.filters);
+  if (typeof raw.sql !== "string" || raw.sql.trim() === "") {
+    throw new QueryDeckError("SQL saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+  }
 }
 
-function validateSqlQueryView(definition: SavedViewDefinition): void {
-  if (typeof definition.sql !== "string" || definition.sql.trim() === "") {
-    throw new QueryDeckError("sql-query saved view must define a non-empty sql string", "VIEW_INVALID", 400);
+function validateMongoDefinitionShape(definition: SavedViewDefinition): void {
+  const raw = definition as unknown as Record<string, unknown>;
+  const allowed = new Set(["db", "collection", "pipeline"]);
+  const extra = Object.keys(raw).filter((key) => !allowed.has(key));
+  if (extra.length > 0) {
+    throw new QueryDeckError(
+      `MongoDB saved view definition only accepts "db", "collection" and "pipeline" (unexpected "${extra[0]}")`,
+      "VIEW_INVALID",
+      400,
+    );
   }
-  for (const field of SQL_QUERY_FORBIDDEN_FIELDS) {
-    if (definition[field] !== undefined) {
-      throw new QueryDeckError(
-        `sql-query saved view must not define "${field}" — put the query in "sql"`,
-        "VIEW_INVALID",
-        400,
-      );
-    }
+  if (typeof raw.db !== "string" || raw.db.trim() === "" || typeof raw.collection !== "string" || raw.collection.trim() === "") {
+    throw new QueryDeckError("MongoDB saved view must define db and collection", "VIEW_INVALID", 400);
+  }
+  if (!Array.isArray(raw.pipeline) || raw.pipeline.length === 0) {
+    throw new QueryDeckError("MongoDB saved view must define a non-empty pipeline", "VIEW_INVALID", 400);
+  }
+  if (raw.pipeline.some((stage) => !stage || typeof stage !== "object" || Array.isArray(stage))) {
+    throw new QueryDeckError("MongoDB saved view pipeline must be an array of stage objects", "VIEW_INVALID", 400);
   }
 }
 
 /** Structural validation shared by the human and agent view endpoints. */
 export function validateSavedViewShape(engine: Engine, definition: SavedViewDefinition): void {
-  assertEngineKind(engine, definition);
-  if (definition.kind === "sql-table") {
-    validateSqlTableView(definition);
-    return;
-  }
-  if (definition.kind === "sql-query") {
-    validateSqlQueryView(definition);
-    return;
-  }
-  if (definition.sql !== undefined || definition.filters !== undefined) {
-    throw new QueryDeckError(
-      `Mongo saved views do not accept "sql" or "filters" — use filter/pipeline`,
-      "VIEW_INVALID",
-      400,
-    );
-  }
-  if (!definition.db || !definition.collection) {
-    throw new QueryDeckError("Mongo saved view must define db and collection", "VIEW_INVALID", 400);
-  }
-  if (definition.kind === "mongo-aggregate" && (!definition.pipeline || definition.pipeline.length === 0)) {
-    throw new QueryDeckError("aggregate view must define a pipeline", "VIEW_INVALID", 400);
-  }
+  if (engine === "postgres") validateSqlDefinitionShape(definition);
+  else validateMongoDefinitionShape(definition);
 }
 
 function normalizedName(name: string): string {
@@ -152,18 +166,22 @@ function insertSavedViewRow(
 ): SavedViewPublic {
   const id = randomUUID();
   const name = normalizedName(row.name);
+  const cols = definitionColumns(row.engine, row.definition);
   try {
     db.prepare(
       `INSERT INTO saved_views
-         (id, workspace_id, name, description, engine, definition_json, params_json, shared_agent_ids_json, owner_agent_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, workspace_id, name, description, engine, sql, db, collection, pipeline_json, params_json, shared_agent_ids_json, owner_agent_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       row.workspaceId,
       name,
       row.description ?? null,
       row.engine,
-      JSON.stringify(row.definition),
+      cols.sql,
+      cols.db,
+      cols.collection,
+      cols.pipelineJson,
       JSON.stringify(row.params ?? []),
       JSON.stringify(row.sharedAgentIds ?? []),
       row.ownerAgentId ?? null,
@@ -267,15 +285,20 @@ export function updateSavedView(
   if (!current) return null;
   const definition = input.definition ?? current.definition;
   validateSavedViewShape(current.engine, definition);
+  const cols = definitionColumns(current.engine, definition);
   const name = normalizedName(input.name ?? current.name);
   try {
     db.prepare(
-      `UPDATE saved_views SET name = ?, description = ?, definition_json = ?, params_json = ?, shared_agent_ids_json = ?, updated_at = CURRENT_TIMESTAMP
+      `UPDATE saved_views
+       SET name = ?, description = ?, sql = ?, db = ?, collection = ?, pipeline_json = ?, params_json = ?, shared_agent_ids_json = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
     ).run(
       name,
       input.description !== undefined ? input.description : current.description,
-      JSON.stringify(definition),
+      cols.sql,
+      cols.db,
+      cols.collection,
+      cols.pipelineJson,
       JSON.stringify(input.params ?? current.params),
       JSON.stringify(input.sharedAgentIds ?? current.sharedAgentIds),
       id,
@@ -308,15 +331,20 @@ export function updateAgentSavedView(
   assertAgentCanManageViews(db, agentId, current.workspaceId, engine);
   const definition = input.definition ?? current.definition;
   validateSavedViewShape(engine, definition);
+  const cols = definitionColumns(engine, definition);
   const name = normalizedName(input.name ?? current.name);
   try {
     db.prepare(
-      `UPDATE saved_views SET name = ?, description = ?, definition_json = ?, params_json = ?, updated_at = CURRENT_TIMESTAMP
+      `UPDATE saved_views
+       SET name = ?, description = ?, sql = ?, db = ?, collection = ?, pipeline_json = ?, params_json = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
     ).run(
       name,
       input.description !== undefined ? input.description : current.description,
-      JSON.stringify(definition),
+      cols.sql,
+      cols.db,
+      cols.collection,
+      cols.pipelineJson,
       JSON.stringify(input.params ?? current.params),
       viewId,
     );
@@ -350,7 +378,8 @@ function hasAgentBinding(db: Db, agentId: string, workspaceId: string): boolean 
 
 function assertAgentActive(db: Db, agentId: string): void {
   const row = db.prepare(`SELECT revoked_at FROM agents WHERE id = ?`).get(agentId) as
-    { revoked_at: string | null } | undefined;
+    | { revoked_at: string | null }
+    | undefined;
   if (!row || row.revoked_at) {
     throw QueryDeckError.blocked("agent not found or revoked", "AGENT_REVOKED", 401);
   }

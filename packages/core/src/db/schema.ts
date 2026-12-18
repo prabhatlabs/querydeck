@@ -100,13 +100,21 @@ export const SCHEMA = `
     name TEXT NOT NULL,
     description TEXT,
     engine TEXT NOT NULL CHECK(engine IN ('postgres','mongodb')),
-    definition_json TEXT NOT NULL,
+    sql TEXT,
+    db TEXT,
+    collection TEXT,
+    pipeline_json TEXT,
     params_json TEXT NOT NULL DEFAULT '[]',
     shared_agent_ids_json TEXT NOT NULL DEFAULT '[]',
     owner_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(workspace_id, name)
+    UNIQUE(workspace_id, name),
+    CHECK (
+      (engine = 'postgres' AND sql IS NOT NULL AND db IS NULL AND collection IS NULL AND pipeline_json IS NULL)
+      OR
+      (engine = 'mongodb' AND sql IS NULL AND db IS NOT NULL AND collection IS NOT NULL AND pipeline_json IS NOT NULL)
+    )
   );
 
   -- Truncated-result continuation pages. Temporary data, cleaned by expiry.

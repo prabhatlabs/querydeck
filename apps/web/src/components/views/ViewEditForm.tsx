@@ -11,9 +11,9 @@ import { Label } from "@querydeck/ui/components/ui/label";
 import JsonEditor from "../common/JsonEditor";
 import { errorMessage } from "../../lib/valueUtils";
 import { useViewsStore } from "../../store/views";
+import { ViewDefinitionEditor } from "./ViewDefinitionEditor";
 import { ViewFormIssues } from "./ViewFormFields";
-import { ViewKindEditor } from "./ViewKindEditor";
-import { draftFromDefinition, kindMatchesEngine, parseViewDraft, type ViewDefinitionDraft } from "./viewFormat";
+import { draftFromDefinition, parseViewDraft, type ViewDefinitionDraft } from "./viewFormat";
 import { ViewMeta } from "./ViewMeta";
 import { ViewResult } from "./ViewResult";
 
@@ -45,7 +45,7 @@ export function ViewEditForm({
   }
 
   async function saveEdit() {
-    const parsedDraft = parseViewDraft(draft, paramsText);
+    const parsedDraft = parseViewDraft(view.engine, draft, paramsText);
     if ("issues" in parsedDraft) {
       setIssues(parsedDraft.issues);
       return;
@@ -59,11 +59,6 @@ export function ViewEditForm({
     });
     if (!parsed.success) {
       setIssues(parsed.error.issues.map((issue) => `${issue.path.join(".") || "view"}: ${issue.message}`));
-      return;
-    }
-    const kind = parsed.data.definition?.kind;
-    if (kind && !kindMatchesEngine(view.engine, kind)) {
-      setIssues([`Kind "${kind}" does not match this ${view.engine} workspace.`]);
       return;
     }
 
@@ -122,7 +117,13 @@ export function ViewEditForm({
               </p>
             </div>
             <div className="flex flex-col gap-2 border-t pt-3">
-              <ViewKindEditor idPrefix={`edit-${view.id}`} engine={view.engine} draft={draft} onChange={updateDraft} />
+              <ViewDefinitionEditor
+                idPrefix={`edit-${view.id}`}
+                workspaceId={view.workspaceId}
+                engine={view.engine}
+                draft={draft}
+                onChange={updateDraft}
+              />
             </div>
           </div>
 

@@ -13,6 +13,7 @@ import {
 } from "@querydeck/core";
 import { runSqlSavedView, validateSqlSavedViewDefinition } from "@querydeck/sql";
 import { runMongoSavedView } from "@querydeck/mongo";
+import { isSqlSavedViewDefinition, type SavedViewDefinition, type SavedViewParam } from "@querydeck/types";
 import {
   CreateSavedViewSchema,
   RunSavedViewSchema,
@@ -28,18 +29,15 @@ export async function listViewsHandler(c: Context) {
   return c.json(listSavedViews(db, workspace));
 }
 
-function validateSqlViewDefinition(
-  definition: Parameters<typeof validateSqlSavedViewDefinition>[0],
-  params: Parameters<typeof validateSqlSavedViewDefinition>[1],
-) {
-  if (definition.kind === "sql-table" || definition.kind === "sql-query") {
+function validateViewDefinition(definition: SavedViewDefinition, params: SavedViewParam[] | undefined) {
+  if (isSqlSavedViewDefinition(definition)) {
     validateSqlSavedViewDefinition(definition, params);
   }
 }
 
 export async function createViewHandler(c: Context) {
   const body = await parseBody(c, CreateSavedViewSchema);
-  validateSqlViewDefinition(body.definition, body.params);
+  validateViewDefinition(body.definition, body.params);
   const view = createSavedView(db, body);
   logQuery(db, {
     actor_type: "human",
@@ -48,7 +46,7 @@ export async function createViewHandler(c: Context) {
     operation: `create_view:${view.name}`,
     policy_decision: "n/a",
     status: "success",
-    summary: view.definition.kind,
+    summary: view.engine === "postgres" ? "sql" : "mongo-aggregate",
   });
   return c.json(view, 201);
 }
@@ -57,7 +55,7 @@ export async function updateViewHandler(c: Context) {
   const body = await parseBody(c, UpdateSavedViewSchema);
   const current = getSavedView(db, c.req.param("id")!);
   if (!current) throw new QueryDeckError("saved view not found", "VIEW_NOT_FOUND", 404);
-  validateSqlViewDefinition(body.definition ?? current.definition, body.params ?? current.params);
+  validateViewDefinition(body.definition ?? current.definition, body.params ?? current.params);
   const view = updateSavedView(db, current.id, body);
   if (!view) throw new QueryDeckError("saved view not found", "VIEW_NOT_FOUND", 404);
   return c.json(view);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SQL_POLICY, type SqlViewFilter } from "@querydeck/types";
+import { DEFAULT_SQL_POLICY, type SavedViewDefinition } from "@querydeck/types";
 import { SqlPolicySchema } from "@querydeck/types/zod";
 import { memoryDb, seedWorkspace } from "../testing/db.js";
 import { setPolicy } from "../agents/policy.js";
@@ -12,6 +12,7 @@ import {
   getSavedView,
   listSavedViewsForAgent,
   updateAgentSavedView,
+  updateSavedView,
 } from "./service.js";
 
 function seedAgent(db: Db, id: string, workspaceIds: string[]): void {
@@ -27,8 +28,8 @@ function policyWithManage(manage: boolean) {
   return policy;
 }
 
-function sqlDefinition(table = "users") {
-  return { kind: "sql-table" as const, schema: "public", table, columns: ["id"] };
+function sqlDefinition(table = "users"): SavedViewDefinition {
+  return { sql: `SELECT id FROM public.${table}` };
 }
 
 describe("agent saved views", () => {
@@ -122,87 +123,75 @@ describe("agent saved views", () => {
     ).toThrow(/already exists/i);
   });
 
-  test("definition shape is validated on create and update", () => {
-    const db = memoryDb();
-    const ws = seedWorkspace(db);
-    seedAgent(db, "a1", [ws]);
-    setPolicy(db, "a1", ws, policyWithManage(true));
-    expect(() =>
-      createAgentSavedView(db, "a1", {
-        workspaceId: ws,
-        name: "bad",
-        definition: { kind: "sql-table", schema: "public" },
-      }),
-    ).toThrow(/must define/i);
-    expect(() =>
-      createAgentSavedView(db, "a1", {
-        workspaceId: ws,
-        name: "bad-kind",
-        definition: { kind: "mongo-find", db: "app", collection: "users" },
-      }),
-    ).toThrow(/does not match/i);
-  });
-
-  test("rejects op-shaped where clauses and malformed filters", () => {
-    const db = memoryDb();
-    const ws = seedWorkspace(db);
-    const base = { kind: "sql-table" as const, schema: "public", table: "users" };
-    expect(() =>
-      createSavedView(db, {
-        workspaceId: ws,
-        name: "op-where",
-        definition: { ...base, where: { name: { op: "ilike", value: "%b%" } } },
-      }),
-    ).toThrow(/filters/);
-    expect(() =>
-      createSavedView(db, {
-        workspaceId: ws,
-        name: "bad-op",
-        definition: { ...base, filters: [{ column: "name", op: "regex", value: "x" } as unknown as SqlViewFilter] },
-      }),
-    ).toThrow(/filters\[0\]/);
-    expect(() =>
-      createSavedView(db, {
-        workspaceId: ws,
-        name: "missing-value",
-        definition: { ...base, filters: [{ column: "name", op: "eq" }] },
-      }),
-    ).toThrow(/requires a value/);
-  });
-
-  test("validates sql-query shape and kind field exclusivity", () => {
+  test("definition format is validated strictly by workspace engine", () => {
     const db = memoryDb();
     const ws = seedWorkspace(db);
     const mongoWs = seedWorkspace(db, "ws-mongo", "mongodb");
-    expect(() => createSavedView(db, { workspaceId: ws, name: "no-sql", definition: { kind: "sql-query" } })).toThrow(
-      /non-empty sql/,
-    );
+    seedAgent(db, "a1", [ws]);
+    setPolicy(db, "a1", ws, policyWithManage(true));
+
     expect(() =>
       createSavedView(db, {
         workspaceId: ws,
-        name: "mixed",
-        definition: { kind: "sql-query", sql: "SELECT 1", schema: "public" },
+        name: "empty-sql",
+        definition: { sql: "   " },
       }),
-    ).toThrow(/must not define "schema"/);
+    ).toThrow(/non-empty sql/);
+
+    const mongoDefinition = { db: "app", collection: "users", pipeline: [{ $match: {} }] };
     expect(() =>
       createSavedView(db, {
         workspaceId: ws,
-        name: "mixed-2",
-        definition: { ...sqlDefinition(), sql: "SELECT 1" },
+        name: "mongo-in-postgres",
+        definition: mongoDefinition as unknown as SavedViewDefinition,
       }),
-    ).toThrow(/must not define "sql"/);
+    ).toThrow(/only accepts "sql"/);
+
     expect(() =>
       createSavedView(db, {
         workspaceId: mongoWs,
-        name: "mongo-filters",
-        definition: { kind: "mongo-find", db: "app", collection: "users", filters: [] },
+        name: "sql-in-mongo",
+        definition: { sql: "SELECT 1" },
       }),
-    ).toThrow(/do not accept/);
+    ).toThrow(/only accepts "db", "collection" and "pipeline"/);
+
+    expect(() =>
+      createSavedView(db, {
+        workspaceId: mongoWs,
+        name: "empty-pipeline",
+        definition: { db: "app", collection: "users", pipeline: [] },
+      }),
+    ).toThrow(/non-empty pipeline/);
+
+    expect(() =>
+      createSavedView(db, {
+        workspaceId: mongoWs,
+        name: "bad-stage",
+        definition: { db: "app", collection: "users", pipeline: [null as never] },
+      }),
+    ).toThrow(/stage objects/);
+
     const raw = createSavedView(db, {
       workspaceId: ws,
       name: "raw",
-      definition: { kind: "sql-query", sql: "SELECT id FROM public.users" },
+      definition: { sql: "SELECT id FROM public.users" },
     });
-    expect(raw.definition.kind).toBe("sql-query");
+    expect(raw.definition).toEqual({ sql: "SELECT id FROM public.users" });
+
+    const agg = createSavedView(db, {
+      workspaceId: mongoWs,
+      name: "agg",
+      definition: { db: "app", collection: "orders", pipeline: [{ $match: { active: true } }] },
+    });
+    expect(agg.definition).toEqual({
+      db: "app",
+      collection: "orders",
+      pipeline: [{ $match: { active: true } }],
+    });
+
+    const updated = updateSavedView(db, agg.id, {
+      definition: { db: "app", collection: "orders", pipeline: [{ $limit: 5 }] },
+    });
+    expect(updated?.definition).toEqual({ db: "app", collection: "orders", pipeline: [{ $limit: 5 }] });
   });
 });

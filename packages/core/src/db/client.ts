@@ -19,6 +19,12 @@ export function openDb(): Db {
   mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
+  // Existing local databases predate the engine-specific saved-view columns; the old
+  // JSON-definition rows are not migrated, so the table is recreated from SCHEMA.
+  const savedViewColumns = db.prepare(`PRAGMA table_info(saved_views)`).all() as { name: string }[];
+  if (savedViewColumns.some((column) => column.name === "definition_json")) {
+    db.exec(`DROP TABLE saved_views`);
+  }
   db.exec(SCHEMA);
   // Existing local databases predate columns added to the canonical schema.
   const layoutColumns = db.prepare(`PRAGMA table_info(schema_layouts)`).all() as { name: string }[];

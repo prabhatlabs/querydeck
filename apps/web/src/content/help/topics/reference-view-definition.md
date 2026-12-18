@@ -2,68 +2,32 @@ The full field reference for a saved view's `definition` and `params` JSON. See 
 
 ## Shared rules
 
-- `kind` is required and must match the workspace engine: `sql-table` or `sql-query` for PostgreSQL, `mongo-find` or `mongo-aggregate` for MongoDB.
-- The definition is validated strictly: unknown fields are rejected, and each parameter object is strict too. Name max 100 characters, description max 1000 characters, max 50 parameters, max 50 `filters`.
-- `":name"` in a value position references a parameter; it is resolved as data and never as code. SQL substitutes scalar `where` values and scalar or array `filters` values; `sql-query` uses positional `$1`, `$2`, … binding; MongoDB substitutes anywhere inside `filter` and `pipeline`. `projection` and `sort` are not templated.
-- `limit`, where accepted, is 1 – 10000; `pipeline` accepts at most 200 stages.
+- The `definition` shape is engine-specific: `{ "sql": string }` for PostgreSQL, `{ "db": string, "collection": string, "pipeline": object[] }` for MongoDB. Neither definition accepts fields from the other engine.
+- The definition is validated strictly: unknown fields are rejected, and each parameter object is strict too. Name max 100 characters, description max 1000 characters, max 50 parameters.
+- `:name` placeholders reference parameters by name: PostgreSQL SQL uses `:name`, MongoDB pipeline JSON uses the string `":name"`; values resolve as data and are never interpolated or treated as code.
+- PostgreSQL SQL must contain exactly one read-only statement; writes, multiple statements and locking clauses are rejected. MongoDB `pipeline` accepts 1 – 200 stages.
 
-## `sql-table` fields
-
-| Field | Type | Required | Meaning |
-| --- | --- | --- | --- |
-| `kind` | `"sql-table"` | yes | Template kind |
-| `schema` | string | yes | Schema name |
-| `table` | string | yes | Table or view name |
-| `columns` | string[] | no | Columns to select; omit or empty for `*` |
-| `where` | object | no | `{ "column": value }` equality clauses joined with `AND`; a scalar `":name"` binds a parameter. An `{ "op": … }` object value is rejected — use `filters` |
-| `filters` | `{ column, op, value? }[]` | no | Operator clauses joined with `AND` alongside `where`; see below |
-| `orderBy` | object \| null | no | `{ "column": string, "dir"?: "asc" \| "desc" }` |
-| `limit` | number | no | 1 – 10000 |
-
-### `filters` operators
-
-| `op` | SQL | Value |
-| --- | --- | --- |
-| `eq` / `ne` | `= $n` / `<> $n` | scalar |
-| `lt` / `lte` / `gt` / `gte` | `< $n` … | scalar, typed (no cast) |
-| `like` / `ilike` | `LIKE $n` / `ILIKE $n` | pattern bound as given |
-| `contains` | `"col"::text ILIKE $n` | `%` + escaped value + `%` |
-| `starts_with` / `ends_with` | `"col"::text ILIKE $n` | escaped value + `%` / `%` + escaped value |
-| `in` | `IN ($1, $2, …)` | non-empty array |
-| `is_null` / `is_not_null` | `IS NULL` / `IS NOT NULL` | none |
-
-`value` is required except for `is_null` and `is_not_null` (where a value is rejected). `contains`, `starts_with` and `ends_with` escape `%`, `_` and `\`.
-
-## `sql-query` fields
+## PostgreSQL definition fields
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `kind` | `"sql-query"` | yes | Raw SQL template kind |
-| `sql` | string | yes | Exactly one read-only SQL statement (no writes, no locking clauses) |
+| `sql` | string | yes | One read-only SQL statement, max 100,000 characters |
 
-- Bind parameters positionally as `$1`, `$2`, … — `params[0]` binds `$1`, `params[1]` binds `$2`. The highest `$n` must not exceed the number of declared parameters.
-- Structured fields (`schema`, `table`, `columns`, `where`, `filters`, `orderBy`, `limit`) must not be present on a `sql-query` definition.
+- Reference parameters by name as `:name` (for example `:id`). QueryDeck compiles them to bound positional parameters internally; repeating a placeholder reuses the same binding. Every placeholder must be declared in `params`, otherwise `VIEW_PARAM_UNKNOWN`.
+- Raw positional `$1`, `$2`, … placeholders are rejected with `VIEW_INVALID`. Strings, comments, quoted identifiers and dollar-quoted blocks are left untouched.
+- Writes, multiple statements and locking clauses (`FOR UPDATE`/`FOR SHARE`) fail with `VIEW_INVALID`.
+- Every referenced table is checked against the agent's policy when the view is created/updated by an agent and on every run; masking, row caps and timeouts apply.
 
-## `mongo-find` fields
+## MongoDB definition fields
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `kind` | `"mongo-find"` | yes | Template kind |
 | `db` | string | yes | Database name |
-| `collection` | string | yes | Collection name |
-| `filter` | object | no | Raw MongoDB filter; placeholders resolve anywhere inside it |
-| `projection` | object | no | Fields to include/exclude; sent literally (no placeholders) |
-| `sort` | object | no | `{ "field": 1 \| -1 }`; sent literally (no placeholders) |
-| `limit` | number | no | 1 – 10000 |
+| `collection` | string | yes | Starting collection name |
+| `pipeline` | object[] | yes | Non-empty aggregation pipeline (1 – 200 stages); placeholders resolve anywhere inside it |
 
-## `mongo-aggregate` fields
-
-| Field | Type | Required | Meaning |
-| --- | --- | --- | --- |
-| `kind` | `"mongo-aggregate"` | yes | Template kind |
-| `db` | string | yes | Database name |
-| `collection` | string | yes | Collection name (required even when the pipeline starts elsewhere) |
-| `pipeline` | object[] | yes | Non-empty aggregation pipeline; placeholders resolve anywhere inside it |
+- The pipeline runs on `db.collection`. Cross-collection stages (`$lookup`, `$graphLookup`, `$unionWith`) require the policy setting `mongo.aggregate.lookup.enabled` and are policy-checked; `$facet` requires `mongo.aggregate.facet.enabled`.
+- Stages and operators `$out`, `$merge`, `$where`, `$function`, `$accumulator`, `$currentOp`, session/stats and change-stream stages are always rejected.
 
 ## Parameter fields
 
@@ -80,8 +44,7 @@ The full field reference for a saved view's `definition` and `params` JSON. See 
 
 | Code | Cause |
 | --- | --- |
-| `VIEW_KIND_MISMATCH` | `kind` does not match the workspace engine (checked when creating or updating) |
-| `VIEW_INVALID` | Missing required fields when the view runs (e.g. no `schema`/`table`, no `db`/`collection`, empty or missing pipeline, missing `sql`); malformed `filters` or an operator-shaped `where` value; a `sql-query` that is not a single read-only statement (or uses locking clauses) or references a `$n` beyond the declared parameters; structured fields on a kind that does not accept them |
+| `VIEW_INVALID` | The definition does not match the workspace engine's shape, or is incomplete: an empty `sql`, missing `db`/`collection`, an empty or invalid pipeline; SQL that is not a single read-only statement, uses locking clauses or uses raw positional `$n` placeholders |
 | `VIEW_ENGINE_MISMATCH` | The view belongs to a workspace of the other engine |
 | `VIEW_PARAM_MISSING` | A required parameter was not supplied |
 | `VIEW_PARAM_UNKNOWN` | A parameter was supplied that the view does not declare, or a placeholder names an undeclared parameter |
