@@ -1,6 +1,6 @@
 // Canonical app database schema (fresh installs). All tables and indexes are created
-// here; there are no additive-column or legacy-data migrations. `openDb` enables
-// `PRAGMA foreign_keys = ON`, so child rows are removed by the FKs below.
+// here; additive columns for existing local databases are handled in `openDb`.
+// `openDb` enables `PRAGMA foreign_keys = ON`, so child rows are removed by the FKs below.
 export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
@@ -161,6 +161,7 @@ export const SCHEMA = `
     scope TEXT NOT NULL,
     positions_json TEXT NOT NULL,
     viewport_json TEXT NOT NULL DEFAULT '{}',
+    hidden_nodes_json TEXT NOT NULL DEFAULT '[]',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (workspace_id, engine, scope)
   );

@@ -9,6 +9,7 @@ describe("workspace switch path", () => {
 
   test("preserves the schema section", () => {
     expect(workspaceSwitchPath("/workspaces/a/schema", "b")).toBe("/workspaces/b/schema");
+    expect(workspaceSwitchPath("/workspaces/a/schema/mydb", "b")).toBe("/workspaces/b/schema");
   });
 
   test("drops a table selection and lands on the workspace root", () => {

@@ -47,6 +47,41 @@ describe("schema layout storage", () => {
     expect(getSchemaLayout(db, { workspaceId: "ws-1", engine: "postgres", scope: "public" })?.viewport).toBeNull();
   });
 
+  test("stores hidden nodes next to the positions and defaults to none hidden", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    const initial = saveSchemaLayout(db, {
+      workspaceId: "ws-1",
+      engine: "postgres",
+      scope: "public",
+      positions: { a: { x: 1, y: 2 } },
+    });
+    expect(initial.hiddenNodes).toEqual([]);
+
+    const saved = saveSchemaLayout(db, {
+      workspaceId: "ws-1",
+      engine: "postgres",
+      scope: "public",
+      positions: { a: { x: 1, y: 2 } },
+      hiddenNodes: ["public.users", "public.orders"],
+    });
+    expect(saved.hiddenNodes).toEqual(["public.users", "public.orders"]);
+    expect(getSchemaLayout(db, { workspaceId: "ws-1", engine: "postgres", scope: "public" })?.hiddenNodes).toEqual([
+      "public.users",
+      "public.orders",
+    ]);
+  });
+
+  test("malformed hidden nodes are ignored instead of hiding the graph", () => {
+    const db = memoryDb();
+    seedWorkspace(db, "ws-1");
+    db.prepare(
+      `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json, hidden_nodes_json)
+       VALUES ('ws-1', 'postgres', 'public', '{}', '{"nope":true}')`,
+    ).run();
+    expect(getSchemaLayout(db, { workspaceId: "ws-1", engine: "postgres", scope: "public" })?.hiddenNodes).toEqual([]);
+  });
+
   test("a broken canvas view is ignored instead of crashing the canvas", () => {
     const db = memoryDb();
     seedWorkspace(db, "ws-1");

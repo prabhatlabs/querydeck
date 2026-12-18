@@ -21,6 +21,7 @@ export async function saveSchemaLayoutHandler(c: Context) {
     scope: body.scope,
     positions: body.positions,
     viewport: body.viewport ?? null,
+    hiddenNodes: body.hiddenNodes ?? [],
   });
   return c.json(layout);
 }

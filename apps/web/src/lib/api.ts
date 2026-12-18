@@ -223,6 +223,7 @@ export const api = {
     scope: string;
     positions: SchemaNodePositions;
     viewport?: SchemaViewport;
+    hiddenNodes?: string[];
   }) => req<SchemaLayout>("/api/schema-layout", { method: "PUT", body: JSON.stringify(b) }),
   deleteSchemaLayout: (w: string, engine: "postgres" | "mongodb", scope: string) =>
     req<{ deleted: boolean }>(`/api/schema-layout?${qs({ workspace: w, engine, scope })}`, { method: "DELETE" }),

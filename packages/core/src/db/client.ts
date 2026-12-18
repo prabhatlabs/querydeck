@@ -20,6 +20,11 @@ export function openDb(): Db {
   const db = new DatabaseSync(dbPath);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
   db.exec(SCHEMA);
+  // Existing local databases predate columns added to the canonical schema.
+  const layoutColumns = db.prepare(`PRAGMA table_info(schema_layouts)`).all() as { name: string }[];
+  if (!layoutColumns.some((column) => column.name === "hidden_nodes_json")) {
+    db.exec(`ALTER TABLE schema_layouts ADD COLUMN hidden_nodes_json TEXT NOT NULL DEFAULT '[]'`);
+  }
   instance = db;
   return db;
 }

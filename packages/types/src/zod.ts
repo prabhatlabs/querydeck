@@ -278,6 +278,9 @@ export const SchemaViewportSchema = z.object({
   y: z.number().finite(),
   zoom: z.number().finite().min(0.01).max(10),
 });
+export const SchemaHiddenNodesSchema = z
+  .array(z.string().min(1))
+  .refine((ids) => ids.length <= 2000, "too many hidden nodes in one layout");
 export const SaveSchemaLayoutSchema = z.object({
   workspace: z.string().min(1).max(200),
   engine: EngineSchema,
@@ -291,6 +294,7 @@ export const SaveSchemaLayoutSchema = z.object({
     )
     .refine((p) => Object.keys(p).length <= 2000, "too many nodes in one layout"),
   viewport: SchemaViewportSchema.optional(),
+  hiddenNodes: SchemaHiddenNodesSchema.optional(),
 });
 export const SetBindingSchema = z.object({ workspaceIds: z.array(z.string()) });
 

@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { applyPositions, collectPositions, defaultNodePosition, layoutKey, positionsWith } from "./canvasLayout";
+import {
+  applyPositions,
+  collectPositions,
+  defaultNodePosition,
+  layoutKey,
+  positionsWith,
+  resolveHiddenNodes,
+  toggleNodeVisibility,
+} from "./canvasLayout";
 
 const NODES = [
   { id: "public.users", position: { x: 0, y: 0 } },
@@ -48,8 +56,23 @@ describe("canvas layout", () => {
   });
 
   test("the layout key is scope aware", () => {
-    const layout = { positions: { a: { x: 1, y: 2 } }, viewport: null };
+    const layout = { positions: { a: { x: 1, y: 2 } }, viewport: null, hiddenNodes: [] };
     expect(layoutKey(layout, "public")).not.toBe(layoutKey(layout, "billing"));
     expect(layoutKey(layout, "public")).toBe(layoutKey(layout, "public"));
+  });
+
+  test("hidden nodes are limited to the current graph and empty means show all", () => {
+    const ids = ["public.users", "public.orders", "public.items"];
+    expect(resolveHiddenNodes([], ids)).toEqual([]);
+    expect(resolveHiddenNodes(["public.gone", "public.orders"], ids)).toEqual(["public.orders"]);
+    expect(resolveHiddenNodes(["public.users", "public.orders", "public.items"], ids)).toEqual([]);
+  });
+
+  test("toggling visibility hides and shows a node, and deselecting all shows every node", () => {
+    const ids = ["public.users", "public.orders"];
+    const hidden = toggleNodeVisibility([], ids, "public.users", false);
+    expect(hidden).toEqual(["public.users"]);
+    expect(toggleNodeVisibility(hidden, ids, "public.users", true)).toEqual([]);
+    expect(toggleNodeVisibility(hidden, ids, "public.orders", false)).toEqual([]);
   });
 });

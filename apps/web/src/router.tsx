@@ -78,7 +78,7 @@ const router = createBrowserRouter([
               { path: "table/:schema/:table", element: <SqlDataPage /> },
               { path: "docs/:db/:collection", element: <MongoDataPage /> },
               { path: "editor/:db?/:collection?", element: <EditorPage /> },
-              { path: "schema", element: <SchemaPage /> },
+              { path: "schema/:scope?", element: <SchemaPage /> },
             ],
           },
           { path: "*", element: <Navigate to="/" replace /> },
