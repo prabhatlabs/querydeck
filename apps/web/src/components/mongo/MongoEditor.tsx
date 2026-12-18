@@ -3,8 +3,10 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
-import type { FindResponse, AggregateResponse } from "@querydeck/types";
+import { isSqlSavedViewDefinition, type FindResponse, type AggregateResponse } from "@querydeck/types";
+import { MongoSavedViewDefinitionSchema } from "@querydeck/types/zod";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
+import { useDialogStore } from "../../store/dialog";
 import { mongoDocMenuItems } from "../../menus/rowMenu";
 import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
@@ -30,6 +32,29 @@ function flattenDocuments(docs: Record<string, unknown>[]) {
   return { columns, rows };
 }
 
+type MongoEditorBody = {
+  db: string;
+  collection: string;
+  body: Record<string, unknown>;
+};
+
+function parseMongoEditorBody(raw: string): { ok: true; value: MongoEditorBody } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    return { ok: false, error: `Invalid JSON: ${err instanceof Error ? err.message : "parse failed"}` };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, error: "JSON must be an object with db and collection" };
+  }
+  const body = parsed as Record<string, unknown>;
+  if (typeof body.db !== "string" || typeof body.collection !== "string" || !body.db || !body.collection) {
+    return { ok: false, error: "JSON must include db and collection" };
+  }
+  return { ok: true, value: { db: body.db, collection: body.collection, body } };
+}
+
 export default function MongoEditor({
   workspaceId,
   dbName,
@@ -41,6 +66,7 @@ export default function MongoEditor({
 }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
+  const pendingValueRef = useRef<string | null>(null);
   const [mode, setMode] = useState<"find" | "aggregate">("find");
   const [view, setView] = useState<"table" | "json">("table");
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
@@ -57,6 +83,7 @@ export default function MongoEditor({
       runAggregate: s.runAggregate,
     })),
   );
+  const openDialog = useDialogStore((s) => s.open);
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
 
@@ -78,8 +105,10 @@ export default function MongoEditor({
         mode === "aggregate"
           ? { db: dbName, collection, pipeline: [{ $match: {} }, { $count: "n" }] }
           : { db: dbName, collection, filter: {}, limit: 100 };
+      const pendingValue = pendingValueRef.current;
+      pendingValueRef.current = null;
       editorRef.current = monaco.editor.create(mountRef.current, {
-        value: JSON.stringify(initial, null, 2),
+        value: pendingValue ?? JSON.stringify(initial, null, 2),
         language: "json",
         theme: monacoTheme,
         minimap: { enabled: false },
@@ -106,36 +135,72 @@ export default function MongoEditor({
 
   function run() {
     setInputError(null);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(editorRef.current?.getValue() ?? "{}");
-    } catch (err) {
-      setInputError(`Invalid JSON: ${err instanceof Error ? err.message : "parse failed"}`);
+    const parsed = parseMongoEditorBody(editorRef.current?.getValue() ?? "{}");
+    if (!parsed.ok) {
+      setInputError(parsed.error);
       return;
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      setInputError("JSON must be an object with db and collection");
-      return;
-    }
-    const body = parsed as Record<string, unknown>;
-    if (typeof body.db !== "string" || typeof body.collection !== "string" || !body.db || !body.collection) {
-      setInputError("JSON must include db and collection");
-      return;
-    }
+    const { db, collection: targetCollection, body } = parsed.value;
     if (mode === "aggregate") {
       if (!Array.isArray(body.pipeline)) {
         setInputError("aggregate needs db, collection, pipeline[]");
         return;
       }
-      runAggregate(workspaceId, body.db, body.collection, body.pipeline as Record<string, unknown>[]);
+      runAggregate(workspaceId, db, targetCollection, body.pipeline as Record<string, unknown>[]);
     } else {
       setFindParam({
         filter: JSON.stringify(body.filter ?? {}),
         limit: typeof body.limit === "number" ? body.limit : 100,
         skip: 0,
       });
-      runFind(workspaceId, body.db, body.collection);
+      runFind(workspaceId, db, targetCollection);
     }
+  }
+
+  function saveAsView() {
+    if (mode !== "aggregate") return;
+    setInputError(null);
+    const parsed = parseMongoEditorBody(editorRef.current?.getValue() ?? "{}");
+    if (!parsed.ok) {
+      setInputError(parsed.error);
+      return;
+    }
+    const { db, collection: targetCollection, body } = parsed.value;
+    if (!Array.isArray(body.pipeline)) {
+      setInputError("aggregate needs db, collection, pipeline[]");
+      return;
+    }
+    const definition = MongoSavedViewDefinitionSchema.safeParse({
+      db,
+      collection: targetCollection,
+      pipeline: body.pipeline,
+    });
+    if (!definition.success) {
+      const issue = definition.error.issues[0];
+      setInputError(
+        issue ? `${issue.path.join(".") || "definition"}: ${issue.message}` : "Invalid aggregation view definition",
+      );
+      return;
+    }
+    openDialog("saveView", { workspaceId, definition: definition.data });
+  }
+
+  function openView() {
+    openDialog("openView", {
+      workspaceId,
+      onSelect: (definition) => {
+        if (isSqlSavedViewDefinition(definition)) return;
+        const text = JSON.stringify(definition, null, 2);
+        setInputError(null);
+        if (mode === "aggregate" && editorRef.current) {
+          pendingValueRef.current = null;
+          editorRef.current.setValue(text);
+          return;
+        }
+        pendingValueRef.current = text;
+        if (mode !== "aggregate") setMode("aggregate");
+      },
+    });
   }
 
   function toggleSort(col: string) {
@@ -189,6 +254,14 @@ export default function MongoEditor({
         <Button onClick={run} disabled={running}>
           {running ? "Running..." : "Run"}
         </Button>
+        <Button variant="outline" onClick={openView}>
+          Open view
+        </Button>
+        {mode === "aggregate" && (
+          <Button variant="outline" onClick={saveAsView}>
+            Save as view
+          </Button>
+        )}
         <span className="text-xs text-muted-foreground">
           Structured JSON only — banned: $out, $merge, $where, $function.
         </span>

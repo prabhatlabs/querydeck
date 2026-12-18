@@ -2,9 +2,17 @@ import { useRef, useState, useEffect } from "react";
 import { TriangleAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
+import { toast } from "sonner";
 import type * as monaco from "monaco-editor";
-import type { AsyncStatus, PageQuery, PageResult, ViewMode } from "@querydeck/types";
+import {
+  isSqlSavedViewDefinition,
+  type AsyncStatus,
+  type PageQuery,
+  type PageResult,
+  type ViewMode,
+} from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { useDialogStore } from "../../store/dialog";
 import { sortRows } from "../../lib/valueUtils";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
 import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
@@ -16,9 +24,11 @@ import TableDataBody from "./TableDataBody";
 export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
+  const pendingSqlRef = useRef<string | null>(null);
   const [view, setView] = useState("table");
   const [explain, setExplain] = useState(false);
   const { query, runQuery } = useSqlExplorerStore(useShallow((s) => ({ query: s.query, runQuery: s.runQuery })));
+  const openDialog = useDialogStore((s) => s.open);
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
 
@@ -100,8 +110,10 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     (async () => {
       const monaco = await import("monaco-editor");
       if (disposed || !mountRef.current) return;
+      const pendingSql = pendingSqlRef.current;
+      pendingSqlRef.current = null;
       editorRef.current = monaco.editor.create(mountRef.current, {
-        value: "SELECT * FROM information_schema.tables LIMIT 10;",
+        value: pendingSql ?? "SELECT * FROM information_schema.tables LIMIT 10;",
         language: "sql",
         theme: monacoTheme,
         minimap: { enabled: false },
@@ -128,6 +140,26 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
 
   const run = () => runQuery(workspaceId, editorRef.current?.getValue() ?? "", explain);
 
+  function saveAsView() {
+    const sql = editorRef.current?.getValue() ?? "";
+    if (!sql.trim()) {
+      toast.error("Enter a SQL query before saving a view.");
+      return;
+    }
+    openDialog("saveView", { workspaceId, definition: { sql } });
+  }
+
+  function openView() {
+    openDialog("openView", {
+      workspaceId,
+      onSelect: (definition) => {
+        if (!isSqlSavedViewDefinition(definition)) return;
+        if (editorRef.current) editorRef.current.setValue(definition.sql);
+        else pendingSqlRef.current = definition.sql;
+      },
+    });
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -136,6 +168,12 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
         </Button>
         <Button variant={explain ? "default" : "outline"} onClick={() => setExplain(!explain)}>
           EXPLAIN
+        </Button>
+        <Button variant="outline" onClick={openView}>
+          Open view
+        </Button>
+        <Button variant="outline" onClick={saveAsView}>
+          Save as view
         </Button>
         <span className="text-xs text-muted-foreground">Cancel via 30s timeout.</span>
         {queryResult?.writes && (

@@ -1,4 +1,4 @@
-import type { MongoWriteOp, SqlWriteOp } from "@querydeck/types";
+import type { MongoWriteOp, SavedViewDefinition, SqlWriteOp } from "@querydeck/types";
 
 export const DIALOGS = [
   "newWorkspace",
@@ -15,6 +15,8 @@ export const DIALOGS = [
   "sqlCreateTable",
   "mongoCreateCollection",
   "schemaView",
+  "openView",
+  "saveView",
   "shareView",
   "helpSearch",
   "deleteLogs",
@@ -90,6 +92,14 @@ export type DialogPayloadMap = {
     engine: "postgres" | "mongodb";
     schema?: string | null;
     db?: string | null;
+  };
+  openView: {
+    workspaceId: string;
+    onSelect: (definition: SavedViewDefinition) => void;
+  };
+  saveView: {
+    workspaceId: string;
+    definition: SavedViewDefinition;
   };
   shareView: { viewId: string };
   helpSearch: undefined;

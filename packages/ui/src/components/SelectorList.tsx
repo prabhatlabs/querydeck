@@ -35,6 +35,7 @@ export type SelectRowProps = {
   title: string;
   subtitle?: string;
   trailing?: ReactNode;
+  variant?: "outline" | "ghost";
 } & Omit<ComponentProps<"button">, "onClick" | "title">;
 
 /**
@@ -43,10 +44,10 @@ export type SelectRowProps = {
  * Extra button props are forwarded so the row can host a right-click menu
  * (the trigger handlers land on the underlying <button>).
  */
-export function SelectRow({ selected, onClick, title, subtitle, trailing, className, ...rest }: SelectRowProps) {
+export function SelectRow({ selected, onClick, title, subtitle, trailing, className, variant, ...rest }: SelectRowProps) {
   return (
     <Button
-      variant="ghost"
+      variant={variant || "ghost"}
       className={cn(
         "h-auto w-full justify-between gap-2 py-1.5 whitespace-normal",
         selectedItemClass(selected),
@@ -56,8 +57,8 @@ export function SelectRow({ selected, onClick, title, subtitle, trailing, classN
       {...rest}
     >
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate">{title}</span>
-        {subtitle && <span className="block truncate text-xs font-normal opacity-70">{subtitle}</span>}
+        <span className="line-clamp-1">{title}</span>
+        {subtitle && <span className="line-clamp-1 text-xs font-normal opacity-70">{subtitle}</span>}
       </span>
       {trailing}
     </Button>

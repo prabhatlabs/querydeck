@@ -1,8 +1,4 @@
-import {
-  isSqlSavedViewDefinition,
-  type SavedViewDefinition,
-  type SavedViewParam,
-} from "@querydeck/types";
+import { isSqlSavedViewDefinition, type SavedViewDefinition, type SavedViewParam } from "@querydeck/types";
 import { errorMessage } from "../../lib/valueUtils";
 
 export type ViewEngine = "postgres" | "mongodb";
@@ -46,6 +42,17 @@ export function draftFromDefinition(definition: SavedViewDefinition): ViewDefini
     collection: definition.collection,
     pipelineText: JSON.stringify(definition.pipeline, null, 2),
   };
+}
+
+export type ParseViewParamsResult = { params: unknown } | { issues: string[] };
+
+/** Parse the raw parameters JSON used by the create/edit/save view flows. */
+export function parseViewParams(paramsText: string): ParseViewParamsResult {
+  try {
+    return { params: paramsText.trim() ? JSON.parse(paramsText) : [] };
+  } catch (err) {
+    return { issues: [`Parameters: ${errorMessage(err, "Invalid JSON")}`] };
+  }
 }
 
 export type ParseViewDraftResult = { definition: SavedViewDefinition; params: unknown } | { issues: string[] };
@@ -94,12 +101,9 @@ export function parseViewDraft(
 ): ParseViewDraftResult {
   const issues: string[] = [];
   const definition = composeDefinition(engine, draft, issues);
-  let params: unknown;
-  try {
-    params = paramsText.trim() ? JSON.parse(paramsText) : [];
-  } catch (err) {
-    issues.push(`Parameters: ${errorMessage(err, "Invalid JSON")}`);
-  }
+  const parsedParams = parseViewParams(paramsText);
+  if ("issues" in parsedParams) issues.push(...parsedParams.issues);
+  const params = "params" in parsedParams ? parsedParams.params : [];
   if (issues.length > 0 || definition === null) {
     return { issues: issues.length > 0 ? issues : ["Definition: invalid view definition"] };
   }

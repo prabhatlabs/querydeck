@@ -13,6 +13,8 @@ import { AddColumnDialog } from "./AddColumnDialog";
 import { EditColumnDialog } from "./EditColumnDialog";
 import { CreateTableDialog } from "./CreateTableDialog";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import { OpenViewDialog } from "./OpenViewDialog";
+import { SaveViewDialog } from "./SaveViewDialog";
 import { ShareViewDialog } from "./ShareViewDialog";
 import { HelpSearchDialog } from "./HelpSearchDialog";
 import { DeleteLogsDialog } from "./DeleteLogsDialog";
@@ -70,12 +72,16 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
             ? "flex min-h-[320px] max-h-[80dvh] flex-col overflow-hidden sm:max-w-xl"
             : dialog.type === "shareView"
               ? "flex min-h-[400px] max-h-[80dvh] flex-col overflow-y-auto"
-              : dialog.type === "roleScript" ||
-                  dialog.type === "mongoWrite" ||
-                  dialog.type === "sqlWrite" ||
-                  dialog.type === "sqlCreateTable"
-                ? "sm:max-w-2xl"
-                : undefined
+              : dialog.type === "openView"
+                ? "flex min-h-[280px] max-h-[80dvh] flex-col sm:max-w-lg"
+                : dialog.type === "saveView"
+                  ? "max-h-[85dvh] overflow-y-auto sm:max-w-lg"
+                  : dialog.type === "roleScript" ||
+                      dialog.type === "mongoWrite" ||
+                      dialog.type === "sqlWrite" ||
+                      dialog.type === "sqlCreateTable"
+                    ? "sm:max-w-2xl"
+                    : undefined
         }
       >
         {dialog.type === "newWorkspace" && <WorkspaceDialog id={dialog.id} payload={undefined} />}
@@ -89,6 +95,8 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         {dialog.type === "sqlEditColumn" && <EditColumnDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "sqlCreateTable" && <CreateTableDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "mongoCreateCollection" && <CreateCollectionDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "openView" && <OpenViewDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "saveView" && <SaveViewDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "shareView" && <ShareViewDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "helpSearch" && <HelpSearchDialog id={dialog.id} />}
         {dialog.type === "deleteLogs" && <DeleteLogsDialog id={dialog.id} />}

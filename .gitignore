@@ -22,7 +22,9 @@ data/
 # OS / editor
 .DS_Store
 
-# Local docs kept out of git (report + spec + manual QA sheet)
-REPORT.md
-QueryDeck-Specification.md
-docs/MANUAL-QA-*.md
+# all md out of git, except these
+*.md
+!AGENT.md
+!README.md
+!CHANGELOG.md
+!apps/web/src/content/help/topics/*
