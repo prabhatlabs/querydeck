@@ -8,9 +8,8 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@que
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
+import { isValidSqlDefault, SQL_COLUMN_TYPES } from "../lib/sqlTypes";
 import type { DialogPayloadMap } from "./types";
-
-const TYPES = ["text", "varchar(255)", "integer", "bigint", "boolean", "timestamp", "date", "numeric", "jsonb", "uuid"];
 
 export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPayloadMap["sqlAddColumn"] }) {
   const close = useDialogStore((s) => s.close);
@@ -29,7 +28,7 @@ export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPa
       return;
     }
     const def = defaultValue.trim();
-    if (def && !/^(null|true|false|now\(\)|'(?:[^']|'')*'|[0-9.+-]+)$/i.test(def)) {
+    if (def && !isValidSqlDefault(def)) {
       setError("Default must be null, true, false, now(), a quoted string, or a number.");
       return;
     }
@@ -76,7 +75,7 @@ export function AddColumnDialog({ id, payload }: { id: string; payload: DialogPa
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {TYPES.map((t) => (
+              {SQL_COLUMN_TYPES.map((t) => (
                 <SelectItem key={t} value={t}>
                   {t}
                 </SelectItem>

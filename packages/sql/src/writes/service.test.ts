@@ -1,9 +1,94 @@
 import { describe, expect, test } from "bun:test";
 import { QueryDeckError } from "@querydeck/core";
-import { SqlEditColumnSchema } from "@querydeck/types/zod";
-import { buildEditColumnStatements } from "./service.js";
+import { SqlCreateTableSchema, SqlDropTableSchema, SqlEditColumnSchema } from "@querydeck/types/zod";
+import { buildCreateTableStatements, buildDropTableStatements, buildEditColumnStatements } from "./service.js";
 
 const target = { workspace: "workspace-id", schema: "public", table: "users", from: "age" };
+
+describe("table creation", () => {
+  test("builds CREATE TABLE with quoted identifiers, defaults, and a composite primary key", () => {
+    expect(
+      buildCreateTableStatements({
+        schema: "public",
+        table: "users",
+        columns: [
+          { name: "id", dataType: "uuid", primaryKey: true, nullable: false },
+          { name: "name", dataType: "varchar(255)", nullable: false, defaultValue: "'anon'" },
+          { name: "age", dataType: "integer" },
+          { name: "tenant_id", dataType: "integer", primaryKey: true },
+        ],
+      }),
+    ).toEqual([
+      {
+        sql: 'CREATE TABLE "public"."users" ("id" uuid NOT NULL, "name" varchar(255) NOT NULL DEFAULT \'anon\', "age" integer, "tenant_id" integer NOT NULL, PRIMARY KEY ("id", "tenant_id"))',
+        params: [],
+      },
+    ]);
+  });
+
+  test("rejects empty or duplicate columns", () => {
+    for (const columns of [
+      [],
+      [
+        { name: "id", dataType: "integer" },
+        { name: "id", dataType: "text" },
+      ],
+    ]) {
+      try {
+        buildCreateTableStatements({ schema: "public", table: "users", columns });
+        expect.unreachable("expected invalid create-table input to fail");
+      } catch (error) {
+        expect(error).toBeInstanceOf(QueryDeckError);
+        expect((error as QueryDeckError).code).toBe("INVALID_WRITE");
+      }
+    }
+  });
+
+  test("validates create-table requests at the API boundary", () => {
+    const base = {
+      workspace: "workspace-id",
+      schema: "public",
+      table: "users",
+      columns: [{ name: "id", dataType: "uuid", primaryKey: true }],
+    };
+    expect(SqlCreateTableSchema.safeParse(base).success).toBe(true);
+    expect(SqlCreateTableSchema.safeParse({ ...base, columns: [] }).success).toBe(false);
+    expect(
+      SqlCreateTableSchema.safeParse({
+        ...base,
+        columns: [
+          { name: "id", dataType: "uuid" },
+          { name: "id", dataType: "text" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      SqlCreateTableSchema.safeParse({
+        ...base,
+        table: "users; DROP TABLE x",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("table dropping", () => {
+  test("builds DROP TABLE and DROP VIEW with quoted identifiers", () => {
+    expect(buildDropTableStatements({ schema: "public", table: "users" })).toEqual([
+      { sql: 'DROP TABLE "public"."users"', params: [] },
+    ]);
+    expect(buildDropTableStatements({ schema: "public", table: "active_users", kind: "view" })).toEqual([
+      { sql: 'DROP VIEW "public"."active_users"', params: [] },
+    ]);
+  });
+
+  test("validates drop requests at the API boundary", () => {
+    const base = { workspace: "workspace-id", schema: "public", table: "users" };
+    expect(SqlDropTableSchema.safeParse(base).success).toBe(true);
+    expect(SqlDropTableSchema.safeParse({ ...base, kind: "view" }).success).toBe(true);
+    expect(SqlDropTableSchema.safeParse({ ...base, kind: "schema" }).success).toBe(false);
+    expect(SqlDropTableSchema.safeParse({ ...base, table: "" }).success).toBe(false);
+  });
+});
 
 describe("column editing", () => {
   test("builds a rename-only statement", () => {

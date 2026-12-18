@@ -121,6 +121,23 @@ export const MongoWriteSchema = z.object({
   document: z.unknown().optional(),
   update: z.unknown().optional(),
 });
+const MongoCollectionNameSchema = z
+  .string()
+  .min(1)
+  .max(120)
+  .refine((name) => !name.includes("\0") && !name.includes("$") && !name.startsWith("system."), {
+    message: "invalid collection name",
+  });
+export const MongoCreateCollectionSchema = z.object({
+  workspace: z.string().min(1),
+  db: z
+    .string()
+    .min(1)
+    .max(128)
+    .refine((name) => !name.includes("\0"), { message: "invalid database name" }),
+  collection: MongoCollectionNameSchema,
+});
+export const MongoDropCollectionSchema = MongoCreateCollectionSchema;
 export const SqlWriteSchema = z.object({
   workspace: z.string().min(1),
   op: SqlWriteOpSchema,
@@ -151,6 +168,30 @@ export const SqlAddColumnSchema = z.object({
   dataType: SqlDataTypeSchema,
   nullable: z.boolean().optional(),
   defaultValue: SqlDefaultValueSchema.optional(),
+});
+const SqlCreateTableColumnSchema = z.object({
+  name: SqlColumnNameSchema,
+  dataType: SqlDataTypeSchema,
+  nullable: z.boolean().optional(),
+  defaultValue: SqlDefaultValueSchema.optional(),
+  primaryKey: z.boolean().optional(),
+});
+export const SqlCreateTableSchema = z
+  .object({
+    workspace: z.string().min(1),
+    schema: z.string().min(1),
+    table: SqlColumnNameSchema,
+    columns: z.array(SqlCreateTableColumnSchema).min(1).max(100),
+  })
+  .refine((value) => new Set(value.columns.map((column) => column.name)).size === value.columns.length, {
+    message: "column names must be unique",
+    path: ["columns"],
+  });
+export const SqlDropTableSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  kind: z.enum(["table", "view"]).optional(),
 });
 
 export const SqlEditColumnSchema = z

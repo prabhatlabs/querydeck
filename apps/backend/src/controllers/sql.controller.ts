@@ -18,6 +18,8 @@ import {
   deleteRecord,
   addColumn,
   editColumn,
+  createTable,
+  dropTable,
   describeSchemaGraph,
   resumeSqlResult,
 } from "@querydeck/sql";
@@ -31,6 +33,8 @@ import {
   SqlWriteSchema,
   SqlAddColumnSchema,
   SqlEditColumnSchema,
+  SqlCreateTableSchema,
+  SqlDropTableSchema,
   SqlSchemaGraphQuerySchema,
   SqlResumeSchema,
 } from "@querydeck/types/zod";
@@ -96,6 +100,28 @@ export async function sqlWriteHandler(c: Context) {
   if (!body.where) throw new QueryDeckError("where is required for delete", "INVALID_WRITE", 400);
   return c.json(
     await deleteRecord(db, HUMAN_ACTOR, workspace, { schema, table, where: body.where as Record<string, unknown> }),
+  );
+}
+
+export async function createTableHandler(c: Context) {
+  const body = await parseBody(c, SqlCreateTableSchema);
+  return c.json(
+    await createTable(db, HUMAN_ACTOR, body.workspace, {
+      schema: body.schema,
+      table: body.table,
+      columns: body.columns,
+    }),
+  );
+}
+
+export async function dropTableHandler(c: Context) {
+  const body = await parseBody(c, SqlDropTableSchema);
+  return c.json(
+    await dropTable(db, HUMAN_ACTOR, body.workspace, {
+      schema: body.schema,
+      table: body.table,
+      kind: body.kind,
+    }),
   );
 }
 

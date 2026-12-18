@@ -2,6 +2,7 @@ import { SkeletonTree, StateMessage } from "@querydeck/ui";
 import { Eye, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useSqlSchemaMenuItems, useSqlTableMenuBuilder } from "../../menus/explorerMenu";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
 
@@ -115,6 +116,8 @@ function SchemaNode({
   const { entry, fetchTablesFor } = useSqlExplorerStore(
     useShallow((s) => ({ entry: s.tablesBySchema[schema], fetchTablesFor: s.fetchTablesFor })),
   );
+  const schemaMenu = useSqlSchemaMenuItems(workspaceId, schema, (table) => onSelect(schema, table));
+  const tableMenu = useSqlTableMenuBuilder(workspaceId, schema);
 
   useEffect(() => {
     if (open && (!entry || entry.status === "idle")) fetchTablesFor(workspaceId, schema);
@@ -126,6 +129,7 @@ function SchemaNode({
       label={schema}
       open={open}
       onToggle={onToggle}
+      menu={schemaMenu}
       entry={
         entry && {
           status: entry.status,
@@ -134,6 +138,7 @@ function SchemaNode({
             key: t.table_name,
             label: t.table_name,
             icon: t.table_type === "VIEW" ? <Eye className="size-3.5" /> : <Table className="size-3.5" />,
+            menu: tableMenu(t.table_name, t.table_type === "VIEW"),
           })),
         }
       }

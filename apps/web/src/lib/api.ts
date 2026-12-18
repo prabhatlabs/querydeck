@@ -19,6 +19,8 @@ import type {
   TableRow,
   DescribeTable,
   EditColumnInput,
+  CreateTableInput,
+  DropTableInput,
   PageQuery,
   PageResult,
   QueryResult,
@@ -26,6 +28,8 @@ import type {
   SortDir,
   DatabaseRow,
   CollectionRow,
+  CreateCollectionInput,
+  DropCollectionInput,
   DescribeCollection,
   FindInput,
   FindResponse,
@@ -198,6 +202,10 @@ export const api = {
   }) => req<WriteResult>("/api/sql/add-column", { method: "POST", body: JSON.stringify(b) }),
   sqlEditColumn: (b: EditColumnInput & { workspace: string }) =>
     req<WriteResult>("/api/sql/edit-column", { method: "POST", body: JSON.stringify(b) }),
+  sqlCreateTable: (b: CreateTableInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/create-table", { method: "POST", body: JSON.stringify(b) }),
+  sqlDropTable: (b: DropTableInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/drop-table", { method: "POST", body: JSON.stringify(b) }),
   sqlSchemaGraph: (w: string, schema: string) =>
     req<import("@querydeck/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
 
@@ -242,6 +250,10 @@ export const api = {
     document?: unknown;
     update?: unknown;
   }) => req<WriteResult>("/api/mongo/write", { method: "POST", body: JSON.stringify(b) }),
+  mongoCreateCollection: (b: CreateCollectionInput & { workspace: string }) =>
+    req<WriteResult>("/api/mongo/create-collection", { method: "POST", body: JSON.stringify(b) }),
+  mongoDropCollection: (b: DropCollectionInput & { workspace: string }) =>
+    req<WriteResult>("/api/mongo/drop-collection", { method: "POST", body: JSON.stringify(b) }),
   mongoRoleScript: (workspace: string, mode: RoleScriptMode, role: string) =>
     req<{ script: string }>(`/api/mongo/role-script?${qs({ workspace, mode, role })}`),
 

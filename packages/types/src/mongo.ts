@@ -6,6 +6,13 @@ export interface CollectionRow {
   name: string;
 }
 
+export interface CreateCollectionInput {
+  db: string;
+  collection: string;
+}
+
+export type DropCollectionInput = CreateCollectionInput;
+
 export interface DescribeCollection {
   namespace: string;
   count: number | null;

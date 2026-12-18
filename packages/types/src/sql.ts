@@ -62,6 +62,26 @@ export interface EditColumnInput {
   defaultValue?: string | null;
 }
 
+export interface CreateTableColumnInput {
+  name: string;
+  dataType: string;
+  nullable?: boolean;
+  defaultValue?: string | null;
+  primaryKey?: boolean;
+}
+
+export interface CreateTableInput {
+  schema: string;
+  table: string;
+  columns: CreateTableColumnInput[];
+}
+
+export interface DropTableInput {
+  schema: string;
+  table: string;
+  kind?: "table" | "view";
+}
+
 export interface SqlSchemaColumn {
   name: string;
   dataType: string;

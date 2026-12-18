@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { AsyncStatus } from "@querydeck/types";
-import { SkeletonTree, StateMessage, selectedItemClass } from "@querydeck/ui";
+import { ItemContextMenu, SkeletonTree, StateMessage, selectedItemClass, type ContextMenuEntry } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 
 export interface ExplorerItem {
   key: string;
   label: string;
   icon?: ReactNode;
+  /** Right-click actions for this row. */
+  menu?: ContextMenuEntry[];
 }
 
 export interface ExplorerEntry {
@@ -25,6 +27,8 @@ interface ExplorerSectionProps {
   onSelect: (key: string) => void;
   emptyLabel: string;
   searchQuery?: string;
+  /** Right-click actions for the section header (schema/database). */
+  menu?: ContextMenuEntry[];
 }
 
 export function matchesExplorerQuery(label: string, searchQuery: string) {
@@ -41,6 +45,7 @@ export function ExplorerSection({
   onSelect,
   emptyLabel,
   searchQuery = "",
+  menu = [],
 }: ExplorerSectionProps) {
   const hasSearch = searchQuery.trim().length > 0;
   const sectionMatches = matchesExplorerQuery(label, searchQuery);
@@ -51,23 +56,26 @@ export function ExplorerSection({
 
   return (
     <div>
-      <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
-        {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} {label}
-      </Button>
+      <ItemContextMenu label={label} items={menu}>
+        <Button variant="ghost" className="w-full justify-start" onClick={onToggle}>
+          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} {label}
+        </Button>
+      </ItemContextMenu>
       {open && (
         <div className="ml-4">
           {entry?.status === "error" && (
             <StateMessage variant="error" boxed={false} title={entry.error} className="px-2 py-1 text-xs" />
           )}
           {visibleItems?.map((item) => (
-            <Button
-              key={item.key}
-              variant="ghost"
-              className={`w-full justify-start pl-2 ${selectedItemClass(selectedKey === item.key)}`}
-              onClick={() => onSelect(item.key)}
-            >
-              {item.icon} {item.label}
-            </Button>
+            <ItemContextMenu key={item.key} label={item.label} items={item.menu ?? []}>
+              <Button
+                variant="ghost"
+                className={`w-full justify-start pl-2 ${selectedItemClass(selectedKey === item.key)}`}
+                onClick={() => onSelect(item.key)}
+              >
+                {item.icon} {item.label}
+              </Button>
+            </ItemContextMenu>
           ))}
           {entry?.status === "success" && visibleItems?.length === 0 && (
             <StateMessage

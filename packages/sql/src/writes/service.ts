@@ -13,7 +13,15 @@ import {
   type Db,
   type ResolvedGuard,
 } from "@querydeck/core";
-import type { Actor, EditColumnInput, SqlOperation, SqlPolicy, WriteResult } from "@querydeck/types";
+import type {
+  Actor,
+  CreateTableInput,
+  DropTableInput,
+  EditColumnInput,
+  SqlOperation,
+  SqlPolicy,
+  WriteResult,
+} from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
 import { isDdlAllowed } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
@@ -199,6 +207,76 @@ export async function deleteRecord(
       return { sql, params };
     },
     "delete",
+  );
+}
+
+export function buildCreateTableStatements(req: CreateTableInput): BuiltWrite[] {
+  if (req.columns.length === 0) {
+    throw new QueryDeckError("At least one column is required", "INVALID_WRITE", 400);
+  }
+  const seen = new Set<string>();
+  for (const column of req.columns) {
+    if (seen.has(column.name)) {
+      throw new QueryDeckError(`duplicate column name: ${column.name}`, "INVALID_WRITE", 400);
+    }
+    seen.add(column.name);
+  }
+  const definitions = req.columns.map((column) => {
+    const primary = column.primaryKey === true;
+    const nullable = primary || column.nullable === false ? " NOT NULL" : "";
+    const def = column.defaultValue ? ` DEFAULT ${column.defaultValue}` : "";
+    return `${quoteIdentifier(column.name)} ${column.dataType}${nullable}${def}`;
+  });
+  const primaryKey = req.columns
+    .filter((column) => column.primaryKey === true)
+    .map((column) => quoteIdentifier(column.name));
+  if (primaryKey.length > 0) {
+    definitions.push(`PRIMARY KEY (${primaryKey.join(", ")})`);
+  }
+  return [
+    {
+      sql: `CREATE TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} (${definitions.join(", ")})`,
+      params: [],
+    },
+  ];
+}
+
+export async function createTable(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: CreateTableInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildCreateTableStatements(req),
+    "create_table",
+  );
+}
+
+export function buildDropTableStatements(req: DropTableInput): BuiltWrite[] {
+  const object = req.kind === "view" ? "VIEW" : "TABLE";
+  return [
+    {
+      sql: `DROP ${object} ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)}`,
+      params: [],
+    },
+  ];
+}
+
+export async function dropTable(db: Db, actor: Actor, workspaceId: string, req: DropTableInput): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildDropTableStatements(req),
+    req.kind === "view" ? "drop_view" : "drop_table",
   );
 }
 

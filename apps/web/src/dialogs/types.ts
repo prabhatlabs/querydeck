@@ -12,6 +12,8 @@ export const DIALOGS = [
   "sqlWrite",
   "sqlAddColumn",
   "sqlEditColumn",
+  "sqlCreateTable",
+  "mongoCreateCollection",
   "schemaView",
   "shareView",
   "helpSearch",
@@ -66,11 +68,22 @@ export type DialogPayloadMap = {
     workspaceId: string;
     schema: string;
     table: string;
-    from: string;
-    dataType: string;
-    nullable: boolean;
-    defaultValue: string | null;
+    /** When omitted the dialog fetches the table columns and asks which one to edit. */
+    from?: string;
+    dataType?: string;
+    nullable?: boolean;
+    defaultValue?: string | null;
     onSuccess?: () => void;
+  };
+  sqlCreateTable: {
+    workspaceId: string;
+    schema: string;
+    onSuccess?: (table: string) => void;
+  };
+  mongoCreateCollection: {
+    workspaceId: string;
+    db: string;
+    onSuccess?: (collection: string) => void;
   };
   schemaView: {
     workspaceId: string;

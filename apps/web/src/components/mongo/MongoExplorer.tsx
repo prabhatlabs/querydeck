@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useMongoCollectionMenuBuilder, useMongoDatabaseMenuItems } from "../../menus/explorerMenu";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
 import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
@@ -115,6 +116,8 @@ function DbNode({
   const { entry, fetchCollections } = useMongoBrowserStore(
     useShallow((s) => ({ entry: s.collectionsByDb[dbName], fetchCollections: s.fetchCollections })),
   );
+  const databaseMenu = useMongoDatabaseMenuItems(workspaceId, dbName, (collection) => onSelect(dbName, collection));
+  const collectionMenu = useMongoCollectionMenuBuilder(workspaceId, dbName);
 
   useEffect(() => {
     if (open && (!entry || entry.status === "idle")) fetchCollections(workspaceId, dbName);
@@ -126,11 +129,16 @@ function DbNode({
       label={dbName}
       open={open}
       onToggle={onToggle}
+      menu={databaseMenu}
       entry={
         entry && {
           status: entry.status,
           error: entry.error,
-          items: entry.items.map((c) => ({ key: c.name, label: c.name })),
+          items: entry.items.map((c) => ({
+            key: c.name,
+            label: c.name,
+            menu: collectionMenu(c.name),
+          })),
         }
       }
       selectedKey={isSelected ? (selectedCollection ?? null) : null}

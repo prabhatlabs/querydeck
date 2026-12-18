@@ -12,6 +12,8 @@ import {
   aggregateDocs,
   distinctDocs,
   writeDocs,
+  createCollection,
+  dropCollection,
   exportDocs,
   generateMongoReadOnlyUser,
   generateMongoWriteUser,
@@ -22,6 +24,8 @@ import {
   MongoCountSchema,
   MongoAggregateSchema,
   MongoWriteSchema,
+  MongoCreateCollectionSchema,
+  MongoDropCollectionSchema,
   MongoExportQuerySchema,
   WorkspaceQuerySchema,
   MongoDbQuerySchema,
@@ -72,6 +76,16 @@ export async function distinctHandler(c: Context) {
 export async function writeDocsHandler(c: Context) {
   const body = await parseBody(c, MongoWriteSchema);
   return c.json(await writeDocs(db, HUMAN_ACTOR, body.workspace, body.op, body));
+}
+
+export async function createCollectionHandler(c: Context) {
+  const body = await parseBody(c, MongoCreateCollectionSchema);
+  return c.json(await createCollection(db, HUMAN_ACTOR, body.workspace, { db: body.db, collection: body.collection }));
+}
+
+export async function dropCollectionHandler(c: Context) {
+  const body = await parseBody(c, MongoDropCollectionSchema);
+  return c.json(await dropCollection(db, HUMAN_ACTOR, body.workspace, { db: body.db, collection: body.collection }));
 }
 
 export async function exportDocsHandler(c: Context) {

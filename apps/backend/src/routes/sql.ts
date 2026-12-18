@@ -10,6 +10,8 @@ import {
   sqlWriteHandler,
   addColumnHandler,
   editColumnHandler,
+  createTableHandler,
+  dropTableHandler,
   schemaGraphHandler,
   resumeQueryHandler,
 } from "../controllers/sql.controller.js";
@@ -25,6 +27,8 @@ sqlRoute.post("/sql/resume", resumeQueryHandler);
 sqlRoute.post("/sql/write", sqlWriteHandler);
 sqlRoute.post("/sql/add-column", addColumnHandler);
 sqlRoute.post("/sql/edit-column", editColumnHandler);
+sqlRoute.post("/sql/create-table", createTableHandler);
+sqlRoute.post("/sql/drop-table", dropTableHandler);
 sqlRoute.get("/sql/schema-graph", schemaGraphHandler);
 sqlRoute.get("/sql/export", exportDataHandler);
 sqlRoute.get("/sql/role-script", roleScriptHandler);
