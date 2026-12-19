@@ -1,16 +1,21 @@
 # Changelog
 
-## 2.0.0 — in development
+## Unreleased — policy v2 (in development)
 
-Policy v2 (clean break; dev databases should be reset):
+Policy v2 (clean break; dev databases should be reset). Package version remains 1.0.0.
 
 - **Policy schema** — shared `controls` (objects/fields/rows/results/rate/audit/dangerous), SQL statement/DDL/performance/write controls, Mongo find/aggregate/count/describe/write/admin controls, and elevated-access settings. Zod-strict, safe defaults, hard ceilings.
 - **Enforcement** — SQL join/subquery/CTE/locking/`SELECT *` gates, DDL allowlist, session settings, cost/seq-scan gate, capped/soft-delete writes, `RETURNING` modes, auto-LIMIT, row-filter injection.
 - **Mongo** — stage allowlist/denylist, gated `$lookup`/`$facet` with caps, empty-filter policy, operator/sort allowlists, index/hint guards, BSON caps, write caps, required fields, collection patterns, capped-collection protection.
 - **Agent output** — policy-driven field masking and truncation/resume (`query_id` spool).
-- **Governance** — approvals, TTL elevation grants, write confirmations, prod-binding approval, saved views, policy simulator, version history, audit hash chain + alerts.
-- **Workspaces** — environment (`dev|staging|prod`) and optional read-replica URI with per-binding target.
-- **UI** — Approvals and Views pages, preset selector, simulator dialog, policy history; workspace environment/replica fields.
+- **Governance** — policy is the only gate (no approval queue). Self-service TTL elevation grants within the policy's `elevated` envelope, saved views, policy simulator, version history, audit hash chain + alerts.
+- **Saved views** — SQL-query and Mongo aggregation definitions, engine-specific definitions, agent-managed views (`controls.views.manage`, off by default), and open/save actions in the editors.
+- **Workspaces** — environment (`dev|staging|prod`) and optional read-replica URI with per-binding target. Prod workspaces default to the `prod-read` preset. Schema scope selector and table/collection visibility.
+- **Explorer** — create and delete tables and collections from the explorer.
+- **Logs** — configurable retention (7/14/30 days or never, with a 20,000-row cap for Never), 30-minute retention sweep, delete-all dialog, and query-text retention for agent operations.
+- **Help** — in-app help center and the `list_help_topics`, `search_help`, `read_help_topic` MCP tools.
+- **Health** — MCP health consolidated into `/health`; the separate MCP status chip was removed.
+- **UI** — Views and Elevated access pages, preset selector, simulator dialog, policy history; workspace environment/replica fields; shared JSON viewer.
 
 ## 1.0.0 — 2026-11-08
 

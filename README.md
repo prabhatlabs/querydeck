@@ -8,10 +8,13 @@ Local-first web database client (PostgreSQL + MongoDB) with a policy-enforcing M
 
 - **Policy depth** — object/field/row/result controls, rate + concurrency ceilings, engine-specific statement/stage allowlists, structured write caps and soft-delete.
 - **Agent output masking** — secret patterns, per-object allow/deny, `redact|hash|partial`, per-operation profiles. Human UI keeps full fidelity.
-- **Approvals** — prod bindings, TTL elevation grants and single-use write confirmations, decided by the local human.
-- **Saved approved views** — parameterized templates shared per agent; every run still passes the policy pipeline.
+- **Policy is the only gate** — no approval queue. Prod workspaces bind agents under a read-only `prod-read` preset by default.
+- **Elevated access** — agents request time-boxed (TTL) grants that are minted immediately when they fit the policy's `elevated` envelope; the Elevated access page can revoke them.
+- **Saved approved views** — parameterized SQL or aggregation templates shared per agent; every run still passes the policy pipeline. Created from the editors and managed from the Views page.
 - **Policy simulator + version history** — run the real decision code without executing a query; diff previous saves.
-- **Audit** — deny reason/rule, filter hash, cost, break-glass tag, hash chain, alerts, query-text retention (`full|hash|redact`).
+- **Audit** — deny reason/rule, filter hash, cost, break-glass tag, hash chain, alerts, query-text retention (`full|hash|redact`), configurable log retention (7/14/30 days or never).
+- **Schema scope + explorer editing** — choose schema/database scope, hide tables/collections, and create or delete tables and collections from the explorer.
+- **In-app help** — searchable help center, also served to agents through the `search_help` / `read_help_topic` MCP tools.
 - **Read replicas** — per-binding primary/replica target; reads use the replica URI, writes stay on the primary.
 
 Bun workspaces monorepo:
@@ -21,7 +24,7 @@ Bun workspaces monorepo:
 - `packages/core` — SQLite (`node:sqlite`), workspaces, crypto, limits, logging
 - `packages/sql` — PostgreSQL slice (explorer, data viewer, query, parser)
 - `packages/mongo` — MongoDB slice (explorer, document viewer, JSON editor)
-- `packages/mcp` — Streamable HTTP + stdio shim (Phase 3)
+- `packages/mcp` — Streamable HTTP + stdio shim
 
 ## Quick start
 
@@ -53,5 +56,5 @@ docker run -d --name querydeck-pg -e POSTGRES_USER=querydeck -e POSTGRES_PASSWOR
 docker run -d --name querydeck-mongo -p 27017:27017 mongo:7
 ```
 
-Spikes (Phase 0): `bun run spike:sql-parser`, `spike:crypto`, `spike:postgres`, `spike:mongo`, `spike:detached`
+Spikes: `bun run spike:sql-parser`, `spike:crypto`, `spike:postgres`, `spike:mongo`, `spike:detached`
 Checks: `bun run typecheck`, `bun run build:web`
