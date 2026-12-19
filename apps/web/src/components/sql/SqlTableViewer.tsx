@@ -13,6 +13,7 @@ import { coerceSqlValue, deepEqual, sortRows } from "../../lib/valueUtils";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
+import { useConfirmDelete } from "../../hooks/use-confirm-delete";
 import { useViewModeStore } from "../../store/viewMode";
 import TableDataBody from "./TableDataBody";
 import TableFilters from "./TableFilters";
@@ -26,9 +27,18 @@ interface SqlTableViewerProps {
   table: string;
   exportUrl: string;
   exportJson: string;
+  /** Open a referenced table (foreign-key target) in the explorer. */
+  onOpenTable?: (schema: string, table: string) => void;
 }
 
-export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, exportJson }: SqlTableViewerProps) {
+export default function SqlTableViewer({
+  workspaceId,
+  schema,
+  table,
+  exportUrl,
+  exportJson,
+  onOpenTable,
+}: SqlTableViewerProps) {
   const { data, setPageParam, fetchData, patchRow, describe, fetchDescribe } = useSqlExplorerStore(
     useShallow((s) => ({
       data: s.data,
@@ -41,6 +51,7 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
   );
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
+  const confirmDelete = useConfirmDelete();
 
   const [view, setView] = useState<TableViewerView>("data");
   const [filters, setFilters] = useState<TableFilter[]>(() => [createEmptyFilter()]);
@@ -301,6 +312,70 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
       }),
     };
   }
+  function refreshStructure() {
+    void fetchDescribe(workspaceId, schema, table);
+  }
+
+  function dropColumn(column: string) {
+    confirmDelete({
+      title: `Drop column "${column}"?`,
+      description: `Permanently removes column ${column} and its data from ${schema}.${table}.`,
+      confirmLabel: "Drop column",
+      onConfirm: async () => {
+        await api.sqlDropColumn({ workspace: workspaceId, schema, table, column });
+        toast.success(`Dropped column ${column}`);
+        refreshStructure();
+        void fetchData(workspaceId, schema, table);
+      },
+    });
+  }
+
+  function createIndex() {
+    open("sqlCreateIndex", {
+      workspaceId,
+      schema,
+      table,
+      columns: describe.item?.columns.map((c) => c.column_name) ?? cols,
+      onSuccess: refreshStructure,
+    });
+  }
+
+  function dropIndex(name: string) {
+    confirmDelete({
+      title: `Drop index "${name}"?`,
+      description: `Drops index ${name} from ${schema}.${table}. Queries relying on it may slow down.`,
+      confirmLabel: "Drop index",
+      onConfirm: async () => {
+        await api.sqlDropIndex({ workspace: workspaceId, schema, name });
+        toast.success(`Dropped index ${name}`);
+        refreshStructure();
+      },
+    });
+  }
+
+  function addForeignKey() {
+    open("sqlAddForeignKey", {
+      workspaceId,
+      schema,
+      table,
+      columns: describe.item?.columns.map((c) => c.column_name) ?? cols,
+      onSuccess: refreshStructure,
+    });
+  }
+
+  function dropConstraint(name: string) {
+    confirmDelete({
+      title: `Drop constraint "${name}"?`,
+      description: `Permanently removes constraint ${name} from ${schema}.${table}.`,
+      confirmLabel: "Drop constraint",
+      onConfirm: async () => {
+        await api.sqlDropConstraint({ workspace: workspaceId, schema, table, name });
+        toast.success(`Dropped constraint ${name}`);
+        refreshStructure();
+      },
+    });
+  }
+
   function openEditColumn(col: string) {
     const column = describe.item?.columns.find((candidate) => candidate.column_name === col);
     if (!column) {
@@ -478,6 +553,12 @@ export default function SqlTableViewer({ workspaceId, schema, table, exportUrl, 
           status={describe.status}
           error={describe.error}
           onAddColumn={openAddColumn}
+          onDropColumn={dropColumn}
+          onCreateIndex={createIndex}
+          onDropIndex={dropIndex}
+          onAddForeignKey={addForeignKey}
+          onDropConstraint={dropConstraint}
+          onOpenTable={onOpenTable}
         />
       </TabsContent>
     </Tabs>

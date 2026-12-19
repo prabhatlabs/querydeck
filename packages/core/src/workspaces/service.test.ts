@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { memoryDb, seedWorkspace } from "../testing/db.js";
-import { deleteWorkspace } from "./service.js";
+import {
+  createWorkspace,
+  deleteWorkspace,
+  getConnectionUri,
+  getReplicaUri,
+  hasSessionCredentials,
+  updateWorkspace,
+} from "./service.js";
 
 /** Rows in `table` that reference `workspaceId` — for the FK tables only. */
 function referencingRows(db: ReturnType<typeof memoryDb>, table: string, workspaceId: string): number {
@@ -53,5 +60,60 @@ describe("deleteWorkspace", () => {
     // The agent itself and the other workspace survive.
     expect(db.prepare(`SELECT id FROM agents WHERE id = 'a1'`).get()).toBeTruthy();
     expect(deleteWorkspace(db, ws)).toBe(false);
+  });
+});
+
+describe("session-only credentials", () => {
+  test("changing a URI without persistCredentials keeps the existing storage mode", () => {
+    const previousPassphrase = process.env.QUERYDECK_PASSPHRASE;
+    process.env.QUERYDECK_PASSPHRASE = "test-session-only-passphrase";
+    try {
+      const db = memoryDb();
+      const primary = "postgres://u:p@127.0.0.1:5432/one";
+      const replica = "postgres://u:p@127.0.0.1:5432/replica";
+      const ws = createWorkspace(db, {
+        name: "session",
+        engine: "postgres",
+        connectionUri: primary,
+        replicaUri: replica,
+        persistCredentials: false,
+      });
+      const storedEnc = () =>
+        db
+          .prepare(`SELECT connection_uri_enc, replica_uri_enc FROM workspaces WHERE id = ?`)
+          .get(ws.id) as { connection_uri_enc: string | null; replica_uri_enc: string | null };
+
+      expect(storedEnc()).toEqual({ connection_uri_enc: null, replica_uri_enc: null });
+      expect(hasSessionCredentials(ws.id)).toBe(true);
+      expect(hasSessionCredentials(ws.id, "replica")).toBe(true);
+      expect(getConnectionUri(db, ws.id)).toBe(primary);
+      expect(getReplicaUri(db, ws.id)).toBe(replica);
+
+      const nextPrimary = "postgres://u:p@127.0.0.1:5432/two";
+      const nextReplica = "postgres://u:p@127.0.0.1:5432/replica2";
+      updateWorkspace(db, ws.id, { connectionUri: nextPrimary, replicaUri: nextReplica });
+      expect(storedEnc()).toEqual({ connection_uri_enc: null, replica_uri_enc: null });
+      expect(getConnectionUri(db, ws.id)).toBe(nextPrimary);
+      expect(getReplicaUri(db, ws.id)).toBe(nextReplica);
+
+      updateWorkspace(db, ws.id, { persistCredentials: true });
+      const persisted = storedEnc();
+      expect(typeof persisted.connection_uri_enc).toBe("string");
+      expect(typeof persisted.replica_uri_enc).toBe("string");
+      expect(hasSessionCredentials(ws.id)).toBe(false);
+      expect(hasSessionCredentials(ws.id, "replica")).toBe(false);
+      expect(getConnectionUri(db, ws.id)).toBe(nextPrimary);
+
+      updateWorkspace(db, ws.id, { persistCredentials: false });
+      expect(storedEnc()).toEqual({ connection_uri_enc: null, replica_uri_enc: null });
+      expect(hasSessionCredentials(ws.id)).toBe(true);
+      expect(getReplicaUri(db, ws.id)).toBe(nextReplica);
+
+      deleteWorkspace(db, ws.id);
+      expect(hasSessionCredentials(ws.id)).toBe(false);
+    } finally {
+      if (previousPassphrase === undefined) delete process.env.QUERYDECK_PASSPHRASE;
+      else process.env.QUERYDECK_PASSPHRASE = previousPassphrase;
+    }
   });
 });

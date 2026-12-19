@@ -9,8 +9,15 @@ import { createPgClient, PG_ERROR_MAP, type PgClient } from "./client.js";
 const cache = new ConnectionCache<PgClient>((c) => c.end({ timeout: 5 }));
 registerConnectionInvalidator("postgres", (workspaceId) => cache.invalidate(workspaceId));
 
-export function getClientForWorkspace(workspaceId: string, connectionUri: string, ssl?: SslMode): PgClient {
-  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}`, () => createPgClient(connectionUri, { ssl }));
+export function getClientForWorkspace(
+  workspaceId: string,
+  connectionUri: string,
+  ssl?: SslMode,
+  connectTimeoutMs?: number | null,
+): PgClient {
+  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}|${connectTimeoutMs ?? "default"}`, () =>
+    createPgClient(connectionUri, { ssl, connectTimeoutMs }),
+  );
 }
 
 /** Health ping over the POOLED client (the UI polls this; it used to open a fresh connection every 30s). */
@@ -18,8 +25,9 @@ export async function pingPgConnection(
   workspaceId: string,
   connectionUri: string,
   ssl?: SslMode,
+  connectTimeoutMs?: number | null,
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getClientForWorkspace(workspaceId, connectionUri, ssl);
+  const client = getClientForWorkspace(workspaceId, connectionUri, ssl, connectTimeoutMs);
   try {
     await client`SELECT 1`;
     return { ok: true };

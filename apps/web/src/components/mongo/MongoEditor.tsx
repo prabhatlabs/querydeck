@@ -1,14 +1,21 @@
 import { useRef, useState, useEffect } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Download } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
-import { isSqlSavedViewDefinition, type FindResponse, type AggregateResponse } from "@querydeck/types";
+import {
+  isSqlSavedViewDefinition,
+  type FindResponse,
+  type AggregateResponse,
+  type MongoExplainResponse,
+} from "@querydeck/types";
 import { MongoSavedViewDefinitionSchema } from "@querydeck/types/zod";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useDialogStore } from "../../store/dialog";
+import { api } from "../../lib/api";
+import { downloadResult } from "../../lib/resultExport";
 import { mongoDocMenuItems } from "../../menus/rowMenu";
-import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { cellText, JsonViewer, SkeletonRows, StateMessage, TruncationNotice } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
@@ -37,6 +44,10 @@ type MongoEditorBody = {
   collection: string;
   body: Record<string, unknown>;
 };
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
 
 function parseMongoEditorBody(raw: string): { ok: true; value: MongoEditorBody } | { ok: false; error: string } {
   let parsed: unknown;
@@ -67,22 +78,30 @@ export default function MongoEditor({
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const pendingValueRef = useRef<string | null>(null);
+  const runRef = useRef<() => void>(() => {});
   const [mode, setMode] = useState<"find" | "aggregate">("find");
+  const [explainResult, setExplainResult] = useState<MongoExplainResponse | null>(null);
+  const [explainError, setExplainError] = useState<string | null>(null);
+  const [explaining, setExplaining] = useState(false);
   const [view, setView] = useState<"table" | "json">("table");
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [inputError, setInputError] = useState<string | null>(null);
   // The value cell the pointer was over when the menu opened.
   const [contextColumn, setContextColumn] = useState<string | null>(null);
-  const { find, aggregate, setFindParam, runFind, runAggregate } = useMongoBrowserStore(
-    useShallow((s) => ({
-      find: s.find,
-      aggregate: s.aggregate,
-      setFindParam: s.setFindParam,
-      runFind: s.runFind,
-      runAggregate: s.runAggregate,
-    })),
-  );
+  const { find, aggregate, currentDb, currentCollection, setFindParam, runFind, runAggregate, cancelActive } =
+    useMongoBrowserStore(
+      useShallow((s) => ({
+        find: s.find,
+        aggregate: s.aggregate,
+        currentDb: s.currentDb,
+        currentCollection: s.currentCollection,
+        setFindParam: s.setFindParam,
+        runFind: s.runFind,
+        runAggregate: s.runAggregate,
+        cancelActive: s.cancelActive,
+      })),
+    );
   const openDialog = useDialogStore((s) => s.open);
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
@@ -94,6 +113,8 @@ export default function MongoEditor({
   useEffect(() => {
     setSortCol(undefined);
     setSortDir("asc");
+    setExplainResult(null);
+    setExplainError(null);
   }, [mode, result]);
 
   useEffect(() => {
@@ -107,12 +128,14 @@ export default function MongoEditor({
           : { db: dbName, collection, filter: {}, limit: 100 };
       const pendingValue = pendingValueRef.current;
       pendingValueRef.current = null;
-      editorRef.current = monaco.editor.create(mountRef.current, {
+      const editor = monaco.editor.create(mountRef.current, {
         value: pendingValue ?? JSON.stringify(initial, null, 2),
         language: "json",
         theme: monacoTheme,
         minimap: { enabled: false },
       });
+      editorRef.current = editor;
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current());
     })();
     return () => {
       disposed = true;
@@ -148,12 +171,88 @@ export default function MongoEditor({
       }
       runAggregate(workspaceId, db, targetCollection, body.pipeline as Record<string, unknown>[]);
     } else {
+      const filter = body.filter ?? {};
+      if (!isPlainObject(filter)) {
+        setInputError("filter must be a JSON object");
+        return;
+      }
+      const projection = body.projection;
+      if (projection !== undefined && !isPlainObject(projection)) {
+        setInputError("projection must be a JSON object");
+        return;
+      }
+      const sort = body.sort;
+      if (sort !== undefined && !isPlainObject(sort)) {
+        setInputError("sort must be a JSON object");
+        return;
+      }
+      if (body.skip !== undefined && (typeof body.skip !== "number" || !Number.isInteger(body.skip) || body.skip < 0)) {
+        setInputError("skip must be a non-negative integer");
+        return;
+      }
+      // Overwrite every find param (not merge): editor runs must not inherit
+      // projection/sort/skip left over from the browser view.
       setFindParam({
-        filter: JSON.stringify(body.filter ?? {}),
+        filter: JSON.stringify(filter),
+        projection: projection ? JSON.stringify(projection) : "",
+        sort: sort ? JSON.stringify(sort) : "",
         limit: typeof body.limit === "number" ? body.limit : 100,
-        skip: 0,
+        skip: typeof body.skip === "number" ? body.skip : 0,
       });
       runFind(workspaceId, db, targetCollection);
+    }
+  }
+  runRef.current = () => {
+    if (!running) run();
+  };
+
+  async function explainRun() {
+    setInputError(null);
+    setExplainError(null);
+    const parsed = parseMongoEditorBody(editorRef.current?.getValue() ?? "{}");
+    if (!parsed.ok) {
+      setInputError(parsed.error);
+      return;
+    }
+    const { db, collection: targetCollection, body } = parsed.value;
+    if (mode === "aggregate") {
+      if (!Array.isArray(body.pipeline)) {
+        setInputError("aggregate needs db, collection, pipeline[]");
+        return;
+      }
+    } else {
+      const filter = body.filter ?? {};
+      if (!isPlainObject(filter)) {
+        setInputError("filter must be a JSON object");
+        return;
+      }
+      if (body.projection !== undefined && !isPlainObject(body.projection)) {
+        setInputError("projection must be a JSON object");
+        return;
+      }
+      if (body.sort !== undefined && !isPlainObject(body.sort)) {
+        setInputError("sort must be a JSON object");
+        return;
+      }
+    }
+    setExplaining(true);
+    setExplainResult(null);
+    try {
+      const result = await api.mongoExplain({
+        workspace: workspaceId,
+        db,
+        collection: targetCollection,
+        mode,
+        filter: mode === "find" ? ((body.filter ?? {}) as Record<string, unknown>) : undefined,
+        projection: mode === "find" ? (body.projection as Record<string, unknown> | undefined) : undefined,
+        sort: mode === "find" ? (body.sort as Record<string, 1 | -1> | undefined) : undefined,
+        pipeline: mode === "aggregate" ? (body.pipeline as Record<string, unknown>[]) : undefined,
+      });
+      setExplainResult(result);
+    } catch (err) {
+      setExplainError(err instanceof Error ? err.message : "Explain failed");
+    } finally {
+      setExplaining(false);
     }
   }
 
@@ -251,8 +350,16 @@ export default function MongoEditor({
             <TabsTrigger value="aggregate">Aggregate</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button onClick={run} disabled={running}>
+        <Button onClick={run} disabled={running} title="Run (Ctrl/Cmd+Enter)">
           {running ? "Running..." : "Run"}
+        </Button>
+        {running && (
+          <Button variant="destructive" onClick={() => void cancelActive()}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => void explainRun()} disabled={explaining || running}>
+          {explaining ? "Explaining..." : "Explain"}
         </Button>
         <Button variant="outline" onClick={openView}>
           Open view
@@ -271,14 +378,69 @@ export default function MongoEditor({
 
       {inputError && <StateMessage variant="error" title={inputError} className="mt-3" />}
       {op.status === "error" && <StateMessage variant="error" title={op.error} className="mt-3" />}
+      {explainError && <StateMessage variant="error" title={explainError} className="mt-3" />}
       {running && <SkeletonRows rows={5} className="mt-3" />}
+      {explainResult && (
+        <div className="mt-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Badge variant="secondary">Explain · executionStats</Badge>
+            <Badge variant="secondary">{explainResult.duration_ms}ms</Badge>
+          </div>
+          <JsonViewer value={explainResult.plan} bordered className="mt-2" />
+        </div>
+      )}
       {result && (
         <div className="mt-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="secondary">{result.duration_ms}ms</Badge>
             <Badge variant="secondary">{docCount} docs</Badge>
             {columns.length > 0 && <Badge variant="secondary">{columns.length} fields</Badge>}
+            {columns.length > 0 && docs.length > 0 && (
+              <span className="ml-auto flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => downloadResult(rows, columns, "csv", `${dbName}-${collection}`)}
+                >
+                  <Download className="size-3.5" /> CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => downloadResult(rows, columns, "json", `${dbName}-${collection}`)}
+                >
+                  <Download className="size-3.5" /> JSON
+                </Button>
+              </span>
+            )}
           </div>
+          {isFindResponse(result) && result.truncated && (
+            <TruncationNotice
+              className="mt-2"
+              noun="documents"
+              loaded={result.documents.length}
+              total={result.total}
+              actionLabel="Next page"
+              hasMore={result.next_offset !== null}
+              onLoadMore={
+                result.next_offset !== null
+                  ? () => {
+                      setFindParam({ skip: result.next_offset ?? 0 });
+                      runFind(workspaceId, currentDb ?? dbName, currentCollection ?? collection);
+                    }
+                  : undefined
+              }
+            />
+          )}
+          {!isFindResponse(result) && result.truncated && (
+            <TruncationNotice
+              className="mt-2"
+              noun="documents"
+              loaded={result.count}
+              hasMore={false}
+              note="Reached the row cap — add a tighter $limit or filters to see the rest."
+            />
+          )}
           {docs.length === 0 ? (
             <div className="mt-2">
               <StateMessage variant="empty" bordered title="No documents." />

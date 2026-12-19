@@ -31,6 +31,10 @@ export function openDb(): Db {
   if (!layoutColumns.some((column) => column.name === "hidden_nodes_json")) {
     db.exec(`ALTER TABLE schema_layouts ADD COLUMN hidden_nodes_json TEXT NOT NULL DEFAULT '[]'`);
   }
+  const workspaceColumns = db.prepare(`PRAGMA table_info(workspaces)`).all() as { name: string }[];
+  if (!workspaceColumns.some((column) => column.name === "connect_timeout_ms")) {
+    db.exec(`ALTER TABLE workspaces ADD COLUMN connect_timeout_ms INTEGER`);
+  }
   instance = db;
   return db;
 }

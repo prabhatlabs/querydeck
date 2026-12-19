@@ -38,8 +38,8 @@ export async function listDatabases(db: Db, actor: Actor, workspaceId: string): 
     { actor, workspaceId, operation: "mongo:list_databases" },
     async () => {
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", listing: true }]);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const { databases } = await client.db("admin").admin().listDatabases();
       const policy = actor.type === "agent" ? guard.policy : null;
       // Least information: hide databases the agent's policy denies.
@@ -63,8 +63,8 @@ export async function listCollections(
     { actor, workspaceId, operation: `mongo:list_collections ${dbName}` },
     async () => {
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, listing: true }]);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const cols = await client.db(dbName).listCollections({}, { nameOnly: true }).toArray();
       const policy = actor.type === "agent" ? guard.policy : null;
       // Least information: hide collections the agent's policy denies; view-only hides collections.
@@ -95,8 +95,8 @@ export async function describeCollection(
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "describe", db: dbName, collection }]);
       const { limits, policy } = guard;
       const isAgent = actor.type === "agent";
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const mdb = client.db(dbName);
       const col = mdb.collection(collection);
       const showStats = !isAgent || policy.mongo.describe.stats;
@@ -146,8 +146,8 @@ export async function describeSchemaGraph(
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, listing: true }]);
       const policy = actor.type === "agent" ? guard.policy : getMongoPolicy(db, "local", workspaceId);
       const showIndexes = actor.type !== "agent" || policy.mongo.describe.indexMetadata;
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const mdb = client.db(dbName);
       const cols = await mdb.listCollections({}, { nameOnly: true }).toArray();
       const collections: MongoSchemaCollection[] = [];

@@ -33,8 +33,18 @@ describe("MCP guidance", () => {
   test("help tool lists the engine-scoped tool names", () => {
     expect(SQL_TOOL_NAMES).toContain("sql_list_schemas");
     expect(SQL_TOOL_NAMES).toContain("sql_query");
+    expect(SQL_TOOL_NAMES).toContain("sql_create_table");
+    expect(SQL_TOOL_NAMES).toContain("sql_drop_column");
+    expect(SQL_TOOL_NAMES).toContain("sql_create_index");
+    expect(SQL_TOOL_NAMES).toContain("sql_truncate_table");
+    expect(SQL_TOOL_NAMES).toContain("sql_create_view");
+    expect(SQL_TOOL_NAMES).toContain("sql_drop_constraint");
     expect(MONGO_TOOL_NAMES).toContain("mongo_find");
     expect(MONGO_TOOL_NAMES).toContain("mongo_aggregate");
+    expect(MONGO_TOOL_NAMES).toContain("mongo_explain");
+    expect(MONGO_TOOL_NAMES).toContain("mongo_create_index");
+    expect(MONGO_TOOL_NAMES).toContain("mongo_drop_database");
+    expect(MONGO_TOOL_NAMES).toContain("mongo_rename_collection");
     expect(META_TOOL_NAMES).toContain("request_elevation");
     expect(META_TOOL_NAMES).toContain("create_saved_view");
     expect(META_TOOL_NAMES).toContain("update_saved_view");

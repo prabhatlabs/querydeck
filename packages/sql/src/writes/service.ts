@@ -15,20 +15,35 @@ import {
 } from "@querydeck/core";
 import type {
   Actor,
+  AddForeignKeyInput,
+  CreateIndexInput,
+  CreateSchemaInput,
   CreateTableInput,
+  CreateViewInput,
+  DropColumnInput,
+  DropConstraintInput,
+  DropIndexInput,
+  DropSchemaInput,
   DropTableInput,
   EditColumnInput,
+  RenameTableInput,
   SqlOperation,
   SqlPolicy,
+  TruncateTableInput,
   WriteResult,
 } from "@querydeck/types";
 import { quoteIdentifier } from "../ident.js";
+import { classifySql } from "../parser/engine.js";
 import { isDdlAllowed } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql, runSqlBatch } from "../query/run.js";
 import { sessionFromPolicy } from "../query/session.js";
 
 interface WriteTarget {
+  schema: string;
+  table?: string;
+}
+interface TableTarget {
   schema: string;
   table: string;
 }
@@ -72,13 +87,16 @@ async function runWrite(
   target: WriteTarget,
   build: (guard: ResolvedGuard<SqlPolicy>) => BuiltWrite | BuiltWrite[],
   verb: string,
+  precondition?: (guard: ResolvedGuard<SqlPolicy>) => void,
 ): Promise<WriteResult> {
-  const label = `sql:${verb} ${target.schema}.${target.table}`;
+  const targetName = target.table ? `${target.schema}.${target.table}` : target.schema;
+  const label = `sql:${verb} ${targetName}`;
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: label, target: `${target.schema}.${target.table}` },
+    { actor, workspaceId, operation: label, target: targetName },
     async () => {
       const guard = resolveSqlGuard(db, actor, workspaceId, [{ op, schema: target.schema, table: target.table }]);
+      precondition?.(guard);
       const built = build(guard);
       const statements = Array.isArray(built) ? built : [built];
       if (statements.length === 0) throw new QueryDeckError("No SQL statements to execute", "INVALID_WRITE", 400);
@@ -90,8 +108,8 @@ async function runWrite(
         }
       }
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const started = Date.now();
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
       const rows =
@@ -102,9 +120,10 @@ async function runWrite(
       const capped = rows.slice(0, guard.limits.maxRows);
       // Defense in depth: never surface the internal row-version pointer.
       for (const r of capped) delete (r as Record<string, unknown>).ctid;
-      const pii = guard.policy.controls.rows.piiClasses[target.table];
+      const targetTable = target.table ?? target.schema;
+      const pii = target.table ? guard.policy.controls.rows.piiClasses[target.table] : undefined;
       const visible =
-        actor.type === "agent" ? maskRows(capped, guard.policy.controls.fields, target.table, "write", pii) : capped;
+        actor.type === "agent" ? maskRows(capped, guard.policy.controls.fields, targetTable, "write", pii) : capped;
       assertResultBytes(resultBytes(visible), guard.limits.maxBytes);
       const summary = `${verb} ${rows.length} row(s)`;
       return { duration_ms, summary, result: visible };
@@ -117,7 +136,7 @@ export async function insertRecord(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  req: WriteTarget & { record: Record<string, unknown> },
+  req: TableTarget & { record: Record<string, unknown> },
 ): Promise<WriteResult> {
   return runWrite(
     db,
@@ -143,7 +162,7 @@ export async function updateRecord(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  req: WriteTarget & { set: Record<string, unknown>; where: Record<string, unknown> },
+  req: TableTarget & { set: Record<string, unknown>; where: Record<string, unknown> },
 ): Promise<WriteResult> {
   return runWrite(
     db,
@@ -176,7 +195,7 @@ export async function deleteRecord(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  req: WriteTarget & { where: Record<string, unknown> },
+  req: TableTarget & { where: Record<string, unknown> },
 ): Promise<WriteResult> {
   return runWrite(
     db,
@@ -360,5 +379,283 @@ export async function editColumn(
     { schema: req.schema, table: req.table },
     () => buildEditColumnStatements(req),
     "edit_column",
+  );
+}
+
+export function buildDropColumnStatements(req: DropColumnInput): BuiltWrite[] {
+  return [
+    {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} DROP COLUMN ${quoteIdentifier(req.column)}`,
+      params: [],
+    },
+  ];
+}
+
+export async function dropColumn(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: DropColumnInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildDropColumnStatements(req),
+    "drop_column",
+  );
+}
+
+export function buildCreateIndexStatements(req: CreateIndexInput): BuiltWrite[] {
+  if (req.columns.length === 0) throw new QueryDeckError("At least one column is required", "INVALID_WRITE", 400);
+  if (new Set(req.columns).size !== req.columns.length) {
+    throw new QueryDeckError("index columns must be unique", "INVALID_WRITE", 400);
+  }
+  const cols = req.columns.map(quoteIdentifier).join(", ");
+  return [
+    {
+      sql: `CREATE ${req.unique ? "UNIQUE " : ""}INDEX ${quoteIdentifier(req.name)} ON ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} (${cols})`,
+      params: [],
+    },
+  ];
+}
+
+export async function createIndex(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: CreateIndexInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildCreateIndexStatements(req),
+    "create_index",
+  );
+}
+
+export function buildDropIndexStatements(req: DropIndexInput): BuiltWrite[] {
+  return [
+    { sql: `DROP INDEX ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.name)}`, params: [] },
+  ];
+}
+
+export async function dropIndex(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: DropIndexInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: undefined },
+    () => buildDropIndexStatements(req),
+    "drop_index",
+  );
+}
+
+export function buildTruncateTableStatements(req: TruncateTableInput): BuiltWrite[] {
+  return [
+    {
+      sql: `TRUNCATE TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)}${req.restartIdentity ? " RESTART IDENTITY" : ""}`,
+      params: [],
+    },
+  ];
+}
+
+export async function truncateTable(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: TruncateTableInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildTruncateTableStatements(req),
+    "truncate_table",
+    (guard) => {
+      if (actor.type === "agent" && !guard.policy.sql.writes.truncate) {
+        throw QueryDeckError.blocked("truncate is disabled by agent policy", "TRUNCATE_DENIED", 403);
+      }
+    },
+  );
+}
+
+export function buildRenameTableStatements(req: RenameTableInput): BuiltWrite[] {
+  if (req.table === req.newName) {
+    throw new QueryDeckError("new table name must differ from the current name", "INVALID_WRITE", 400);
+  }
+  return [
+    {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} RENAME TO ${quoteIdentifier(req.newName)}`,
+      params: [],
+    },
+  ];
+}
+
+export async function renameTable(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: RenameTableInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildRenameTableStatements(req),
+    "rename_table",
+  );
+}
+
+export function buildCreateSchemaStatements(req: CreateSchemaInput): BuiltWrite[] {
+  return [{ sql: `CREATE SCHEMA ${quoteIdentifier(req.schema)}`, params: [] }];
+}
+
+export async function createSchema(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: CreateSchemaInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema },
+    () => buildCreateSchemaStatements(req),
+    "create_schema",
+  );
+}
+
+export function buildDropSchemaStatements(req: DropSchemaInput): BuiltWrite[] {
+  return [{ sql: `DROP SCHEMA ${quoteIdentifier(req.schema)}`, params: [] }];
+}
+
+export async function dropSchema(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: DropSchemaInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema },
+    () => buildDropSchemaStatements(req),
+    "drop_schema",
+  );
+}
+
+export function buildCreateViewStatements(req: CreateViewInput): BuiltWrite[] {
+  const sql = req.sql.trim().replace(/;+\s*$/, "");
+  if (!sql) throw new QueryDeckError("view definition is required", "INVALID_WRITE", 400);
+  let classified: ReturnType<typeof classifySql>;
+  try {
+    classified = classifySql(sql);
+  } catch (err) {
+    throw new QueryDeckError(
+      `could not parse view definition: ${err instanceof Error ? err.message : "syntax error"}`,
+      "INVALID_WRITE",
+      400,
+    );
+  }
+  if (classified.writes || classified.isExplain || !classified.types.includes("select")) {
+    throw new QueryDeckError("a view definition must be a single read-only SELECT", "INVALID_WRITE", 400);
+  }
+  if (classified.inspection.statementCount > 1) {
+    throw new QueryDeckError("a view definition must be a single SELECT statement", "INVALID_WRITE", 400);
+  }
+  return [
+    {
+      sql: `CREATE VIEW ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.name)} AS ${sql}`,
+      params: [],
+    },
+  ];
+}
+
+export async function createView(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: CreateViewInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.name },
+    () => buildCreateViewStatements(req),
+    "create_view",
+  );
+}
+
+export function buildAddForeignKeyStatements(req: AddForeignKeyInput): BuiltWrite[] {
+  return [
+    {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} ADD CONSTRAINT ${quoteIdentifier(req.name)} FOREIGN KEY (${quoteIdentifier(req.column)}) REFERENCES ${quoteIdentifier(req.refSchema)}.${quoteIdentifier(req.refTable)} (${quoteIdentifier(req.refColumn)})`,
+      params: [],
+    },
+  ];
+}
+
+export async function addForeignKey(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: AddForeignKeyInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildAddForeignKeyStatements(req),
+    "add_foreign_key",
+  );
+}
+
+export function buildDropConstraintStatements(req: DropConstraintInput): BuiltWrite[] {
+  return [
+    {
+      sql: `ALTER TABLE ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} DROP CONSTRAINT ${quoteIdentifier(req.name)}`,
+      params: [],
+    },
+  ];
+}
+
+export async function dropConstraint(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: DropConstraintInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildDropConstraintStatements(req),
+    "drop_constraint",
   );
 }

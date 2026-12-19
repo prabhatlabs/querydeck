@@ -7,6 +7,7 @@ import {
   updateWorkspaceHandler,
   deleteWorkspaceHandler,
   testWorkspaceHandler,
+  testNewWorkspaceHandler,
   pingWorkspaceHandler,
 } from "../controllers/workspaces.controller.js";
 
@@ -16,6 +17,7 @@ workspacesRoute.get("/workspaces", listWorkspacesHandler);
 workspacesRoute.get("/workspaces/:id/connection", getWorkspaceConnectionHandler);
 workspacesRoute.get("/workspaces/:id", getWorkspaceHandler);
 workspacesRoute.post("/workspaces", createWorkspaceHandler);
+workspacesRoute.post("/workspaces/test", testNewWorkspaceHandler);
 workspacesRoute.put("/workspaces/:id", updateWorkspaceHandler);
 workspacesRoute.delete("/workspaces/:id", deleteWorkspaceHandler);
 workspacesRoute.post("/workspaces/:id/test", testWorkspaceHandler);

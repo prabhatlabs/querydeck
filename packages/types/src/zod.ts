@@ -63,6 +63,7 @@ export const ConnectionUriSchema = z
     message: "must be a postgres:// or mongodb:// connection URI",
   });
 
+const ConnectTimeoutSchema = z.number().int().min(1000).max(120_000).nullable().optional();
 export const CreateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100),
   engine: EngineSchema,
@@ -70,12 +71,22 @@ export const CreateWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   replicaUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
+  persistCredentials: z.boolean().optional(),
+  connectTimeoutMs: ConnectTimeoutSchema,
 });
 export const UpdateWorkspaceSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   environment: z.enum(["dev", "staging", "prod"]).optional(),
   connectionUri: ConnectionUriSchema.optional(),
   replicaUri: ConnectionUriSchema.optional(),
+  ssl: SslModeSchema.optional(),
+  persistCredentials: z.boolean().optional(),
+  connectTimeoutMs: ConnectTimeoutSchema,
+});
+/** Test a not-yet-saved connection from the workspace dialog. */
+export const TestConnectionSchema = z.object({
+  engine: EngineSchema,
+  connectionUri: ConnectionUriSchema,
   ssl: SslModeSchema.optional(),
 });
 export const CreateAgentSchema = z.object({
@@ -88,7 +99,11 @@ export const SqlQuerySchema = z.object({
   workspace: z.string(),
   sql: z.string().min(1).max(100_000),
   explain: z.boolean().optional(),
+  /** Client-generated id used to cancel this query from the editor. */
+  requestId: z.string().min(1).max(200).optional(),
 });
+export const CancelQuerySchema = z.object({ requestId: z.string().min(1).max(200) });
+export const SqlClassifySchema = z.object({ sql: z.string().min(1).max(100_000) });
 export const MongoFindSchema = z.object({
   workspace: z.string().min(1),
   db: z.string().min(1),
@@ -99,18 +114,22 @@ export const MongoFindSchema = z.object({
   hint: z.record(MongoSortDirSchema).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
   skip: z.number().int().min(0).optional(),
+  /** Client-generated id used to cancel this operation from the editor. */
+  requestId: z.string().min(1).max(200).optional(),
 });
 export const MongoCountSchema = z.object({
   workspace: z.string().min(1),
   db: z.string().min(1),
   collection: z.string().min(1),
   filter: z.record(z.unknown()).default({}),
+  requestId: z.string().min(1).max(200).optional(),
 });
 export const MongoAggregateSchema = z.object({
   workspace: z.string().min(1),
   db: z.string().min(1),
   collection: z.string().min(1),
   pipeline: z.array(z.record(z.unknown())).min(1),
+  requestId: z.string().min(1).max(200).optional(),
 });
 export const MongoWriteSchema = z.object({
   workspace: z.string().min(1),
@@ -148,13 +167,13 @@ export const SqlWriteSchema = z.object({
   where: z.record(z.unknown()).optional(),
 });
 
-const SqlColumnNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name");
-const SqlDataTypeSchema = z
+export const SqlColumnNameSchema = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "invalid column name");
+export const SqlDataTypeSchema = z
   .string()
   .min(1)
   .max(64)
   .regex(/^[a-zA-Z_][a-zA-Z0-9_ ]*(\([0-9, ]*\))?$/, "invalid data type");
-const SqlDefaultValueSchema = z
+export const SqlDefaultValueSchema = z
   .string()
   .max(512)
   .regex(/^(null|true|false|now\(\)|'(?:[^']|'')*'|[0-9.+-]+)$/i, "invalid default value")
@@ -169,7 +188,7 @@ export const SqlAddColumnSchema = z.object({
   nullable: z.boolean().optional(),
   defaultValue: SqlDefaultValueSchema.optional(),
 });
-const SqlCreateTableColumnSchema = z.object({
+export const SqlCreateTableColumnSchema = z.object({
   name: SqlColumnNameSchema,
   dataType: SqlDataTypeSchema,
   nullable: z.boolean().optional(),
@@ -213,9 +232,117 @@ export const SqlEditColumnSchema = z
       value.defaultValue !== undefined,
     { message: "at least one column change is required" },
   );
+export const SqlDropColumnSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  column: SqlColumnNameSchema,
+});
+export const SqlCreateIndexSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  name: SqlColumnNameSchema,
+  columns: z.array(SqlColumnNameSchema).min(1).max(32),
+  unique: z.boolean().optional(),
+});
+export const SqlDropIndexSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  name: SqlColumnNameSchema,
+});
+export const SqlTruncateSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  restartIdentity: z.boolean().optional(),
+});
+export const SqlRenameTableSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  newName: SqlColumnNameSchema,
+});
+export const SqlCreateSchemaSchema = z.object({
+  workspace: z.string().min(1),
+  schema: SqlColumnNameSchema,
+});
+export const SqlDropSchemaSchema = SqlCreateSchemaSchema;
+export const SqlCreateViewSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  name: SqlColumnNameSchema,
+  sql: z.string().min(1).max(100_000),
+});
+export const SqlAddForeignKeySchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  name: SqlColumnNameSchema,
+  column: SqlColumnNameSchema,
+  refSchema: z.string().min(1),
+  refTable: z.string().min(1),
+  refColumn: SqlColumnNameSchema,
+});
+export const SqlDropConstraintSchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  name: SqlColumnNameSchema,
+});
 export const TestWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
+});
+export const MongoCreateIndexSchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: MongoCollectionNameSchema,
+  name: z.string().min(1).max(120).optional(),
+  keys: z
+    .array(
+      z.object({
+        field: z
+          .string()
+          .min(1)
+          .max(128)
+          .refine((f) => !f.startsWith("$") && !f.includes("\0"), { message: "invalid index field" }),
+        direction: MongoSortDirSchema,
+      }),
+    )
+    .min(1)
+    .max(32),
+  unique: z.boolean().optional(),
+});
+export const MongoDropIndexSchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: MongoCollectionNameSchema,
+  name: z.string().min(1).max(120),
+});
+export const MongoDropDatabaseSchema = z.object({
+  workspace: z.string().min(1),
+  db: z
+    .string()
+    .min(1)
+    .max(128)
+    .refine((name) => !name.includes("\0"), { message: "invalid database name" }),
+});
+export const MongoRenameCollectionSchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: MongoCollectionNameSchema,
+  newName: MongoCollectionNameSchema,
+});
+export const MongoExplainSchema = z.object({
+  workspace: z.string().min(1),
+  db: z.string().min(1),
+  collection: z.string().min(1),
+  mode: z.enum(["find", "aggregate"]),
+  filter: z.record(z.unknown()).optional(),
+  projection: z.record(z.unknown()).optional(),
+  sort: z.record(MongoSortDirSchema).optional(),
+  pipeline: z.array(z.record(z.unknown())).optional(),
 });
 export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
 export const ThemePaletteSchema = z.enum([
@@ -633,6 +760,8 @@ const MongoAdminSchema = z
     indexes: z.boolean(),
     gridfs: z.boolean(),
     users: z.boolean(),
+    dropDatabase: z.boolean().default(false),
+    renameCollection: z.boolean().default(false),
   })
   .strict()
   .default(() => structuredClone(DEFAULT_MONGO_CONTROLS.admin));

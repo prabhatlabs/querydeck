@@ -1,5 +1,6 @@
 import { StateMessage, StructureStatus } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Button } from "@querydeck/ui/components/ui/button";
 import type { AsyncStatus, DescribeCollection } from "@querydeck/types";
 import { formatBytes, inferFieldsFromSample } from "./mongoStructureUtils";
 
@@ -9,9 +10,19 @@ interface MongoStructureProps {
   describe: DescribeCollection | null;
   status: AsyncStatus;
   error: string | null;
+  onCreateIndex?: () => void;
+  onDropIndex?: (name: string) => void;
 }
 
-export default function MongoStructure({ dbName, collection, describe, status, error }: MongoStructureProps) {
+export default function MongoStructure({
+  dbName,
+  collection,
+  describe,
+  status,
+  error,
+  onCreateIndex,
+  onDropIndex,
+}: MongoStructureProps) {
   if (!describe) {
     return <StructureStatus status={status} error={error} hasData={false} children={null} />;
   }
@@ -75,7 +86,14 @@ export default function MongoStructure({ dbName, collection, describe, status, e
         </section>
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
+            {onCreateIndex && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={onCreateIndex}>
+                Create index
+              </Button>
+            )}
+          </div>
           <div className="mt-2 divide-y border">
             {describe.indexes.length === 0 ? (
               <StateMessage variant="info" title="No indexes." className="px-3 py-2" />
@@ -89,6 +107,16 @@ export default function MongoStructure({ dbName, collection, describe, status, e
                     </Badge>
                   )}
                   <span className="font-mono text-xs text-muted-foreground">{JSON.stringify(idx.key)}</span>
+                  {onDropIndex && idx.name !== "_id_" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-auto p-1 text-xs text-destructive"
+                      onClick={() => onDropIndex(idx.name)}
+                    >
+                      Drop
+                    </Button>
+                  )}
                 </div>
               ))
             )}

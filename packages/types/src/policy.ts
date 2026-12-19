@@ -251,7 +251,15 @@ export interface MongoControls {
     collectionPatterns: string[];
     requiredFields: Record<string, string[]>;
   };
-  admin: { transactions: boolean; changeStreams: boolean; indexes: boolean; gridfs: boolean; users: boolean };
+  admin: {
+    transactions: boolean;
+    changeStreams: boolean;
+    indexes: boolean;
+    gridfs: boolean;
+    users: boolean;
+    dropDatabase: boolean;
+    renameCollection: boolean;
+  };
 }
 
 export interface ElevatedScope {
@@ -500,7 +508,15 @@ export const DEFAULT_MONGO_CONTROLS: MongoControls = {
     collectionPatterns: [],
     requiredFields: {},
   },
-  admin: { transactions: false, changeStreams: false, indexes: false, gridfs: false, users: false },
+  admin: {
+    transactions: false,
+    changeStreams: false,
+    indexes: false,
+    gridfs: false,
+    users: false,
+    dropDatabase: false,
+    renameCollection: false,
+  },
 };
 
 export const DEFAULT_ELEVATED: ElevatedControls = {

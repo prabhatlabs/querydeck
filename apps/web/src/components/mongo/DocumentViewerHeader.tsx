@@ -1,7 +1,9 @@
 import type { MongoWriteOp, ViewMode } from "@querydeck/types";
 import { ExportMenu, SelectionBadge, ViewModeToggle } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
+import { Button } from "@querydeck/ui/components/ui/button";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
+import { ListFilter } from "lucide-react";
 import { WriteMenu } from "../common/WriteMenu";
 
 export type DocumentView = "documents" | "structure";
@@ -15,6 +17,7 @@ interface DocumentViewerHeaderProps {
   mode: ViewMode;
   onModeChange: (mode: ViewMode) => void;
   onWrite: (op: MongoWriteOp) => void;
+  onDistinct: () => void;
   exportCsvUrl: string;
   exportJsonUrl: string;
 }
@@ -28,6 +31,7 @@ export default function DocumentViewerHeader({
   mode,
   onModeChange,
   onWrite,
+  onDistinct,
   exportCsvUrl,
   exportJsonUrl,
 }: DocumentViewerHeaderProps) {
@@ -51,6 +55,9 @@ export default function DocumentViewerHeader({
             { label: "Delete documents", onClick: () => onWrite("delete"), destructive: true },
           ]}
         />
+        <Button variant="outline" size="sm" className="gap-1" onClick={onDistinct}>
+          <ListFilter className="size-3.5" /> Distinct
+        </Button>
         <ExportMenu csvUrl={exportCsvUrl} jsonUrl={exportJsonUrl} />
         <ViewModeToggle mode={mode} onChange={onModeChange} />
       </div>

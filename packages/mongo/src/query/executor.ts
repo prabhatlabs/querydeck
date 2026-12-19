@@ -22,10 +22,13 @@ import type {
   AggregateInput,
   AggregateResponse,
   CountResponse,
+  MongoExplainInput,
+  MongoExplainResponse,
   MongoPolicy,
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validatePipeline, validateFilter, validateSort, validateProjection } from "../validation/pipeline.js";
+import { withCancelable } from "./cancel.js";
 
 /** BSON → plain JSON (dates/ObjectIds become strings). One shared idiom. */
 export function serialize(value: unknown): unknown {
@@ -37,7 +40,7 @@ function resolveMongoRead(
   db: Db,
   actor: Actor,
   workspaceId: string,
-): { uri: string; ssl: "disable" | "prefer" | "require" } {
+): { uri: string; ssl: "disable" | "prefer" | "require"; connectTimeoutMs: number | null } {
   return resolveWorkspaceForEngine(db, workspaceId, "mongodb", bindingTargetFor(db, actor, workspaceId));
 }
 
@@ -95,7 +98,13 @@ async function enforceIndexPolicy(
   }
 }
 
-export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: FindInput): Promise<FindResponse> {
+export async function findDocs(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: FindInput,
+  requestId?: string,
+): Promise<FindResponse> {
   const { db: dbName, collection } = req;
   return withQueryLog(
     db,
@@ -120,25 +129,28 @@ export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: F
       }
       const limit = Math.min(clampPageSize(req.limit ?? 100), limits.maxRows);
       const skip = Math.max(0, Math.floor(req.skip ?? 0));
-      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const col = client.db(dbName).collection(collection);
       if (actor.type === "agent") await enforceIndexPolicy(col, filter, policy);
       const started = Date.now();
-      const [docs, total] = await Promise.all([
-        col
-          .find(filter, {
-            projection: req.projection,
-            sort: req.sort,
-            hint: req.hint,
-            limit,
-            skip,
-            maxTimeMS: limits.timeoutMs,
-            ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
-          })
-          .toArray(),
-        col.countDocuments(filter, { maxTimeMS: limits.timeoutMs }),
-      ]);
+      const [docs, total] = await withCancelable(requestId, (signal) =>
+        Promise.all([
+          col
+            .find(filter, {
+              projection: req.projection,
+              sort: req.sort,
+              hint: req.hint,
+              limit,
+              skip,
+              maxTimeMS: limits.timeoutMs,
+              ...(signal ? { signal } : {}),
+              ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
+            })
+            .toArray(),
+          col.countDocuments(filter, { maxTimeMS: limits.timeoutMs, ...(signal ? { signal } : {}) }),
+        ]),
+      );
       const duration_ms = Date.now() - started;
       const pii = policy.controls.rows.piiClasses[collection];
       const documents =
@@ -172,11 +184,69 @@ export async function findDocs(db: Db, actor: Actor, workspaceId: string, req: F
   );
 }
 
+/** Explain a find or aggregate with the same policy validation as the underlying read. */
+export async function explainDocs(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: MongoExplainInput,
+): Promise<MongoExplainResponse> {
+  const { db: dbName, collection } = req;
+  return withQueryLog(
+    db,
+    {
+      actor,
+      workspaceId,
+      operation: `mongo:explain ${req.mode} ${dbName}.${collection}`,
+      target: `${dbName}.${collection}`,
+    },
+    async () => {
+      const op = req.mode === "aggregate" ? "aggregate" : "find";
+      const guard = resolveMongoGuard(db, actor, workspaceId, [{ op, db: dbName, collection }]);
+      const { limits, policy } = guard;
+      const agentPolicy = actor.type === "agent" ? policy : undefined;
+      let explainSpec: Record<string, unknown>;
+      if (req.mode === "aggregate") {
+        const pipeline = req.pipeline ?? [];
+        if (pipeline.length === 0) throw new QueryDeckError("pipeline is required for aggregate explain", "INVALID_REQUEST", 400);
+        validatePipeline(pipeline, agentPolicy);
+        explainSpec = { aggregate: collection, pipeline, cursor: {} };
+      } else {
+        const baseFilter = req.filter ?? {};
+        validateFilter(baseFilter, agentPolicy, { requireNonEmpty: actor.type === "agent" });
+        validateSort(req.sort, agentPolicy);
+        validateProjection(req.projection, agentPolicy);
+        const filter = actor.type === "agent" ? applyRowFilters(baseFilter, policy) : baseFilter;
+        explainSpec = {
+          find: collection,
+          filter,
+          ...(req.projection ? { projection: req.projection } : {}),
+          ...(req.sort ? { sort: req.sort } : {}),
+        };
+      }
+      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const started = Date.now();
+      const result = await client.db(dbName).command({
+        explain: explainSpec,
+        verbosity: "executionStats",
+        maxTimeMS: limits.timeoutMs,
+      });
+      const duration_ms = Date.now() - started;
+      const plan = serialize(result);
+      assertResultBytes(resultBytes(plan), limits.maxBytes);
+      return { duration_ms, plan };
+    },
+    (r) => `${r.duration_ms}ms`,
+  );
+}
+
 export async function countDocs(
   db: Db,
   actor: Actor,
   workspaceId: string,
   req: { db: string; collection: string; filter?: Record<string, unknown>; estimated?: boolean },
+  requestId?: string,
 ): Promise<CountResponse> {
   return withQueryLog(
     db,
@@ -187,14 +257,18 @@ export async function countDocs(
       const baseFilter = req.filter ?? {};
       validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
       const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
-      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const col = client.db(req.db).collection(req.collection);
       const started = Date.now();
       const count =
         req.estimated && Object.keys(filter).length === 0
-          ? await col.estimatedDocumentCount({ maxTimeMS: guard.limits.timeoutMs })
-          : await col.countDocuments(filter, { maxTimeMS: guard.limits.timeoutMs });
+          ? await withCancelable(requestId, (signal) =>
+              col.estimatedDocumentCount({ maxTimeMS: guard.limits.timeoutMs, ...(signal ? { signal } : {}) }),
+            )
+          : await withCancelable(requestId, (signal) =>
+              col.countDocuments(filter, { maxTimeMS: guard.limits.timeoutMs, ...(signal ? { signal } : {}) }),
+            );
       return { count, duration_ms: Date.now() - started };
     },
     (r) => `${r.count} docs`,
@@ -222,8 +296,8 @@ export async function distinctDocs(
       const baseFilter = req.filter ?? {};
       validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
       const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
-      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const started = Date.now();
       const values = await client
         .db(req.db)
@@ -240,6 +314,7 @@ export async function aggregateDocs(
   actor: Actor,
   workspaceId: string,
   req: AggregateInput,
+  requestId?: string,
 ): Promise<AggregateResponse> {
   return withQueryLog(
     db,
@@ -255,7 +330,7 @@ export async function aggregateDocs(
       ]);
       const { limits, policy } = guard;
       validatePipeline(req.pipeline, actor.type === "agent" ? policy : undefined);
-      const { uri, ssl } = resolveMongoRead(db, actor, workspaceId);
+      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
       // Push the row cap to the SERVER (the old code materialized the full result first).
       const pipeline: Record<string, unknown>[] = [...req.pipeline];
       const last = pipeline[pipeline.length - 1];
@@ -264,17 +339,20 @@ export async function aggregateDocs(
       } else {
         pipeline.push({ $limit: limits.maxRows });
       }
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const started = Date.now();
-      const docs = await client
-        .db(req.db)
-        .collection(req.collection)
-        .aggregate(pipeline, {
-          maxTimeMS: limits.timeoutMs,
-          allowDiskUse: policy.mongo.find.allowDiskUse,
-          ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
-        })
-        .toArray();
+      const docs = await withCancelable(requestId, (signal) =>
+        client
+          .db(req.db)
+          .collection(req.collection)
+          .aggregate(pipeline, {
+            maxTimeMS: limits.timeoutMs,
+            allowDiskUse: policy.mongo.find.allowDiskUse,
+            ...(signal ? { signal } : {}),
+            ...(actor.type === "agent" ? { readPreference: policy.mongo.find.readPreference } : {}),
+          })
+          .toArray(),
+      );
       const duration_ms = Date.now() - started;
       const pii = policy.controls.rows.piiClasses[req.collection];
       const documents =

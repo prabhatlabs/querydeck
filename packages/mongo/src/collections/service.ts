@@ -30,8 +30,8 @@ export async function createCollection(
         { op: "insert", db: req.db, collection: req.collection },
       ]);
       if (actor.type === "agent") assertCollectionWritable(req.collection, guard.policy);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const started = Date.now();
       await client.db(req.db).createCollection(req.collection);
       const duration_ms = Date.now() - started;
@@ -60,8 +60,8 @@ export async function dropCollection(
         { op: "delete", db: req.db, collection: req.collection },
       ]);
       if (actor.type === "agent") assertCollectionWritable(req.collection, guard.policy);
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const started = Date.now();
       await client.db(req.db).dropCollection(req.collection);
       const duration_ms = Date.now() - started;

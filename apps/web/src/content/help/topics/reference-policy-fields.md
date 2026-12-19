@@ -56,7 +56,7 @@ Anything not enabled is denied. `ddl` on SQL enables DDL statements filtered by 
 | `count` | `estimated`, `distinct` |
 | `describe` | `sampleSize`, `profile` (masking mode), `indexMetadata`, `stats` |
 | `writes` | `maxMatched`, `maxModified`, `updateOpsAllow`, `replacement`, `upsert`, `multi`, `softDeleteField` (string \| null), `collectionPatterns`, `requiredFields` (`{ [collection]: string[] }`) |
-| `admin` | `transactions`, `changeStreams`, `indexes`, `gridfs`, `users` |
+| `admin` | `transactions`, `changeStreams`, `indexes`, `gridfs`, `users`, `dropDatabase`, `renameCollection` (all default `false`) |
 
 ## `elevated`
 

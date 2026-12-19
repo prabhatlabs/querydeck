@@ -10,6 +10,7 @@ export interface WorkspaceRow {
   connection_uri_enc: string | null;
   replica_uri_enc: string | null;
   ssl_mode: SslMode;
+  connect_timeout_ms: number | null;
   created_at: string;
 }
 
@@ -31,7 +32,10 @@ export interface WorkspaceDetail {
   ssl_mode: SslMode;
   connection_uri_redacted: string | null;
   has_credentials: boolean;
+  /** True when the URI is held only in server memory (not persisted). */
+  session_credentials: boolean;
   has_replica: boolean;
+  connect_timeout_ms: number | null;
 }
 
 // Human session only (GET /api/workspaces/:id/connection). The edit dialog uses this
@@ -47,6 +51,10 @@ export interface CreateWorkspaceInput {
   connectionUri?: string;
   replicaUri?: string;
   ssl?: SslMode;
+  /** False keeps the URI in server memory only (never persisted). Defaults to true. */
+  persistCredentials?: boolean;
+  /** Per-workspace connection timeout in milliseconds. Null uses the driver default. */
+  connectTimeoutMs?: number | null;
 }
 
 export interface UpdateWorkspaceInput {
@@ -55,6 +63,8 @@ export interface UpdateWorkspaceInput {
   connectionUri?: string;
   replicaUri?: string;
   ssl?: SslMode;
+  persistCredentials?: boolean;
+  connectTimeoutMs?: number | null;
 }
 
 // host: credential-free first host[:port] from the connection URI, for UI display.

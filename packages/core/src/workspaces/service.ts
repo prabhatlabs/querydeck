@@ -38,6 +38,16 @@ export function assertValidConnectionUri(uri: string): void {
   }
 }
 
+// Session-only credentials ("don't save credentials"): kept in process memory, never
+// written to SQLite, lost on restart. Keyed by workspace id (+ ":replica").
+const sessionCredentials = new Map<string, string>();
+const sessionKey = (workspaceId: string, field: "primary" | "replica") =>
+  field === "primary" ? workspaceId : `${workspaceId}:replica`;
+
+export function hasSessionCredentials(workspaceId: string, field: "primary" | "replica" = "primary"): boolean {
+  return sessionCredentials.has(sessionKey(workspaceId, field));
+}
+
 export function createWorkspace(
   db: Db,
   input: {
@@ -47,6 +57,8 @@ export function createWorkspace(
     connectionUri?: string;
     replicaUri?: string;
     ssl?: SslMode;
+    persistCredentials?: boolean;
+    connectTimeoutMs?: number | null;
   },
 ): WorkspacePublic {
   const id = randomUUID();
@@ -54,13 +66,27 @@ export function createWorkspace(
   const trimmedReplica = input.replicaUri?.trim();
   if (trimmedUri) assertValidConnectionUri(trimmedUri);
   if (trimmedReplica) assertValidConnectionUri(trimmedReplica);
+  const persist = input.persistCredentials !== false;
   const passphrase = getPassphrase();
-  const enc = trimmedUri ? encryptSecret(trimmedUri, passphrase) : null;
-  const replicaEnc = trimmedReplica ? encryptSecret(trimmedReplica, passphrase) : null;
+  const enc = trimmedUri && persist ? encryptSecret(trimmedUri, passphrase) : null;
+  const replicaEnc = trimmedReplica && persist ? encryptSecret(trimmedReplica, passphrase) : null;
+  if (!persist) {
+    if (trimmedUri) sessionCredentials.set(sessionKey(id, "primary"), trimmedUri);
+    if (trimmedReplica) sessionCredentials.set(sessionKey(id, "replica"), trimmedReplica);
+  }
   db.prepare(
-    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, ssl_mode)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, input.name.trim(), input.engine, input.environment ?? "dev", enc, replicaEnc, input.ssl ?? "prefer");
+    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, ssl_mode, connect_timeout_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    input.name.trim(),
+    input.engine,
+    input.environment ?? "dev",
+    enc,
+    replicaEnc,
+    input.ssl ?? "prefer",
+    input.connectTimeoutMs ?? null,
+  );
   return toPublic(db.prepare(`SELECT * FROM workspaces WHERE id = ?`).get(id) as unknown as WorkspaceRow);
 }
 
@@ -96,6 +122,8 @@ export function updateWorkspace(
     connectionUri?: string;
     replicaUri?: string;
     ssl?: SslMode;
+    persistCredentials?: boolean;
+    connectTimeoutMs?: number | null;
   },
 ): WorkspacePublic | null {
   const w = getWorkspace(db, id);
@@ -106,25 +134,95 @@ export function updateWorkspace(
   if (input.connectionUri !== undefined && trimmedUri) assertValidConnectionUri(trimmedUri);
   if (input.replicaUri !== undefined && trimmedReplica) assertValidConnectionUri(trimmedReplica);
   const passphrase = getPassphrase();
-  const enc =
-    input.connectionUri !== undefined
-      ? trimmedUri
-        ? encryptSecret(trimmedUri, passphrase)
-        : null
-      : w.connection_uri_enc;
-  const replicaEnc =
-    input.replicaUri !== undefined
-      ? trimmedReplica
-        ? encryptSecret(trimmedReplica, passphrase)
-        : null
-      : w.replica_uri_enc;
+  const persist = input.persistCredentials;
+
+  // Resolve the primary credential storage mode. `persistCredentials: false` moves the
+  // URI to process memory only; `true` writes it encrypted and clears any session copy.
+  // When the flag is omitted (e.g. only the URI changed), keep the workspace's existing
+  // storage mode so a session-only workspace never becomes persisted by accident.
+  let enc = w.connection_uri_enc;
+  let sessionPrimary = sessionCredentials.get(sessionKey(id, "primary"));
+  const existingSessionReplica = sessionCredentials.get(sessionKey(id, "replica"));
+  const sessionOnly =
+    (sessionPrimary !== undefined && !w.connection_uri_enc) ||
+    (existingSessionReplica !== undefined && !w.replica_uri_enc);
+  const storeInSession = persist === false || (persist === undefined && sessionOnly);
+  if (input.connectionUri !== undefined) {
+    if (!trimmedUri) {
+      enc = null;
+      sessionPrimary = undefined;
+    } else if (storeInSession) {
+      enc = null;
+      sessionPrimary = trimmedUri;
+    } else {
+      enc = encryptSecret(trimmedUri, passphrase);
+      sessionPrimary = undefined;
+    }
+  } else if (persist === false && enc) {
+    // Move existing saved credentials into memory only.
+    const decrypted = tryDecrypt(enc, passphrase);
+    if (decrypted === null) {
+      throw new QueryDeckError(
+        `cannot move credentials for workspace "${w.name}" to session memory — decryption failed`,
+        "DECRYPT_FAILED",
+        500,
+      );
+    }
+    sessionPrimary = decrypted;
+    enc = null;
+  } else if (persist === true && !enc && sessionPrimary) {
+    enc = encryptSecret(sessionPrimary, passphrase);
+    sessionPrimary = undefined;
+  }
+
+  let replicaEnc = w.replica_uri_enc;
+  let sessionReplica = existingSessionReplica;
+  if (input.replicaUri !== undefined) {
+    if (!trimmedReplica) {
+      replicaEnc = null;
+      sessionReplica = undefined;
+    } else if (storeInSession) {
+      replicaEnc = null;
+      sessionReplica = trimmedReplica;
+    } else {
+      replicaEnc = encryptSecret(trimmedReplica, passphrase);
+      sessionReplica = undefined;
+    }
+  } else if (persist === false && replicaEnc) {
+    const decrypted = tryDecrypt(replicaEnc, passphrase);
+    if (decrypted === null) {
+      throw new QueryDeckError(
+        `cannot move replica credentials for workspace "${w.name}" to session memory — decryption failed`,
+        "DECRYPT_FAILED",
+        500,
+      );
+    }
+    sessionReplica = decrypted;
+    replicaEnc = null;
+  } else if (persist === true && !replicaEnc && sessionReplica) {
+    replicaEnc = encryptSecret(sessionReplica, passphrase);
+    sessionReplica = undefined;
+  }
+
+  if (sessionPrimary !== undefined) sessionCredentials.set(sessionKey(id, "primary"), sessionPrimary);
+  else sessionCredentials.delete(sessionKey(id, "primary"));
+  if (sessionReplica !== undefined) sessionCredentials.set(sessionKey(id, "replica"), sessionReplica);
+  else sessionCredentials.delete(sessionKey(id, "replica"));
+
   const ssl = input.ssl ?? w.ssl_mode;
   const environment = input.environment ?? w.environment;
+  const connectTimeoutMs =
+    input.connectTimeoutMs !== undefined ? input.connectTimeoutMs : (w.connect_timeout_ms ?? null);
   db.prepare(
-    `UPDATE workspaces SET name = ?, environment = ?, connection_uri_enc = ?, replica_uri_enc = ?, ssl_mode = ? WHERE id = ?`,
-  ).run(name, environment, enc, replicaEnc, ssl, id);
-  // URI or SSL changed → pooled clients must not keep using the old config/credentials.
-  if (enc !== w.connection_uri_enc || ssl !== w.ssl_mode || replicaEnc !== w.replica_uri_enc) {
+    `UPDATE workspaces SET name = ?, environment = ?, connection_uri_enc = ?, replica_uri_enc = ?, ssl_mode = ?, connect_timeout_ms = ? WHERE id = ?`,
+  ).run(name, environment, enc, replicaEnc, ssl, connectTimeoutMs, id);
+  // URI, timeout or SSL changed → pooled clients must not keep using the old config/credentials.
+  if (
+    enc !== w.connection_uri_enc ||
+    ssl !== w.ssl_mode ||
+    replicaEnc !== w.replica_uri_enc ||
+    connectTimeoutMs !== (w.connect_timeout_ms ?? null)
+  ) {
     uriCache.delete(id);
     invalidateWorkspaceConnections(id);
   }
@@ -138,6 +236,8 @@ export function deleteWorkspace(db: Db, id: string): boolean {
   const changes = Number(db.prepare(`DELETE FROM workspaces WHERE id = ?`).run(id).changes);
   if (changes > 0) {
     uriCache.delete(id);
+    sessionCredentials.delete(sessionKey(id, "primary"));
+    sessionCredentials.delete(sessionKey(id, "replica"));
     invalidateWorkspaceConnections(id);
   }
   return changes > 0;
@@ -188,13 +288,19 @@ function decryptStoredUri(db: Db, w: WorkspaceRow & { connection_uri_enc: string
 
 export function getConnectionUri(db: Db, workspaceId: string): string | null {
   const w = getWorkspace(db, workspaceId);
-  if (!w?.connection_uri_enc) return null;
+  if (!w) return null;
+  const session = sessionCredentials.get(sessionKey(workspaceId, "primary"));
+  if (session) return session;
+  if (!w.connection_uri_enc) return null;
   return decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string });
 }
 
 export function getReplicaUri(db: Db, workspaceId: string): string | null {
   const w = getWorkspace(db, workspaceId);
-  if (!w?.replica_uri_enc) return null;
+  if (!w) return null;
+  const session = sessionCredentials.get(sessionKey(workspaceId, "replica"));
+  if (session) return session;
+  if (!w.replica_uri_enc) return null;
   return decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc");
 }
 
@@ -204,12 +310,15 @@ export function resolveWorkspaceForEngine(
   workspaceId: string,
   engine: Engine,
   target: "primary" | "replica" = "primary",
-): { w: WorkspaceRow; uri: string; ssl: SslMode } {
+): { w: WorkspaceRow; uri: string; ssl: SslMode; connectTimeoutMs: number | null } {
   const w = getWorkspace(db, workspaceId);
   if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
   if (w.engine !== engine)
     throw new QueryDeckError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
+  const connectTimeoutMs = w.connect_timeout_ms ?? null;
   if (target === "replica") {
+    const session = sessionCredentials.get(sessionKey(workspaceId, "replica"));
+    if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs };
     if (!w.replica_uri_enc) {
       throw new QueryDeckError(
         `workspace "${w.name}" has no read-replica URI — configure one or use the primary target`,
@@ -217,11 +326,24 @@ export function resolveWorkspaceForEngine(
         409,
       );
     }
-    return { w, uri: decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc"), ssl: w.ssl_mode };
+    return {
+      w,
+      uri: decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc"),
+      ssl: w.ssl_mode,
+      connectTimeoutMs,
+    };
   }
+  const session = sessionCredentials.get(sessionKey(workspaceId, "primary"));
+  if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs };
   const uri = w.connection_uri_enc ? decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string }) : null;
-  if (!uri) throw new QueryDeckError("workspace has no saved URI — update it first", "NO_URI", 400);
-  return { w, uri, ssl: w.ssl_mode };
+  if (!uri) {
+    throw new QueryDeckError(
+      "workspace has no saved connection string — edit the workspace and enter it (session-only credentials expire on restart)",
+      "NO_URI",
+      400,
+    );
+  }
+  return { w, uri, ssl: w.ssl_mode, connectTimeoutMs };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { createLatestRequest } from "../lib/latestRequest";
 import { errorMessage, setAtPath } from "../lib/valueUtils";
 import type {
@@ -9,6 +9,7 @@ import type {
   FindResponse,
   AggregateResponse,
   CountResponse,
+  MongoDistinctResponse,
   WriteResult,
   MongoWriteOp,
   MongoSortDir,
@@ -27,8 +28,11 @@ export type MongoBrowserState = {
   find: ResultOp<FindResponse>;
   count: ResultOp<CountResponse>;
   aggregate: ResultOp<AggregateResponse>;
+  distinct: ResultOp<MongoDistinctResponse>;
   writeOp: ResultOp<WriteResult>;
   findParams: FindParams;
+  /** Id of the in-flight find/aggregate, used by cancelActive; null when idle. */
+  activeRequestId: string | null;
   setWorkspace: (id: string | null) => void;
   fetchDatabases: (w: string) => Promise<void>;
   fetchCollections: (w: string, db: string) => Promise<void>;
@@ -36,9 +40,14 @@ export type MongoBrowserState = {
   runFind: (w: string, db: string, collection: string) => Promise<void>;
   fetchCount: (w: string, db: string, collection: string) => Promise<void>;
   runAggregate: (w: string, db: string, collection: string, pipeline: Record<string, unknown>[]) => Promise<void>;
+  runDistinct: (w: string, db: string, collection: string, field: string, filter?: Record<string, unknown>) => Promise<void>;
+  /** Drop the last distinct result (the dialog opens fresh each time). */
+  clearDistinct: () => void;
   setFindParam: (patch: Partial<FindParams>) => void;
   patchDocument: (index: number, path: string, value: unknown) => void;
   abortFind: () => void;
+  /** Best-effort cancel of the running find/aggregate. */
+  cancelActive: () => Promise<void>;
   write: (
     w: string,
     op: MongoWriteOp,
@@ -62,8 +71,10 @@ const initialState = () => ({
   find: { status: "idle", error: null, result: null } as ResultOp<FindResponse>,
   count: { status: "idle", error: null, result: null } as ResultOp<CountResponse>,
   aggregate: { status: "idle", error: null, result: null } as ResultOp<AggregateResponse>,
+  distinct: { status: "idle", error: null, result: null } as ResultOp<MongoDistinctResponse>,
   writeOp: { status: "idle", error: null, result: null } as ResultOp<WriteResult>,
   findParams: defaultFindParams(),
+  activeRequestId: null as string | null,
 });
 
 // Only the latest runFind response may land.
@@ -173,7 +184,13 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
       return;
     }
     const req = findRequest.next();
-    set({ currentDb: db, currentCollection: collection, find: { status: "loading", error: null, result: null } });
+    const requestId = crypto.randomUUID();
+    set({
+      currentDb: db,
+      currentCollection: collection,
+      activeRequestId: requestId,
+      find: { status: "loading", error: null, result: null },
+    });
     try {
       const result = await api.mongoFind(
         {
@@ -185,6 +202,7 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
           sort: sort.value as Record<string, MongoSortDir> | undefined,
           limit: p.limit,
           skip: p.skip,
+          requestId,
         },
         req.signal,
       );
@@ -192,7 +210,20 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
       set({ find: { status: "success", error: null, result } });
     } catch (err) {
       if (!findRequest.isCurrent(req.id) || req.signal.aborted) return;
-      set({ find: { status: "error", error: errorMessage(err, "Find failed"), result: null } });
+      const canceled = err instanceof ApiError && err.code === "QUERY_CANCELED";
+      set({ find: { status: "error", error: canceled ? "Query canceled." : errorMessage(err, "Find failed"), result: null } });
+    } finally {
+      if (get().activeRequestId === requestId) set({ activeRequestId: null });
+    }
+  },
+
+  cancelActive: async () => {
+    const requestId = get().activeRequestId;
+    if (!requestId) return;
+    try {
+      await api.mongoCancel(requestId);
+    } catch {
+      // Best effort: the operation may already have finished.
     }
   },
 
@@ -212,14 +243,36 @@ export const useMongoBrowserStore = create<MongoBrowserState>((set, get) => ({
   },
 
   runAggregate: async (w, db, collection, pipeline) => {
-    set({ aggregate: { status: "loading", error: null, result: null } });
+    const requestId = crypto.randomUUID();
+    set({ activeRequestId: requestId, aggregate: { status: "loading", error: null, result: null } });
     try {
-      const result = await api.mongoAggregate({ workspace: w, db, collection, pipeline });
+      const result = await api.mongoAggregate({ workspace: w, db, collection, pipeline, requestId });
       set({ aggregate: { status: "success", error: null, result } });
     } catch (err) {
-      set({ aggregate: { status: "error", error: errorMessage(err, "Aggregate failed"), result: null } });
+      const canceled = err instanceof ApiError && err.code === "QUERY_CANCELED";
+      set({
+        aggregate: {
+          status: "error",
+          error: canceled ? "Query canceled." : errorMessage(err, "Aggregate failed"),
+          result: null,
+        },
+      });
+    } finally {
+      if (get().activeRequestId === requestId) set({ activeRequestId: null });
     }
   },
+
+  runDistinct: async (w, db, collection, field, filter) => {
+    set({ distinct: { status: "loading", error: null, result: null } });
+    try {
+      const result = await api.mongoDistinct({ workspace: w, db, collection, field, filter });
+      set({ distinct: { status: "success", error: null, result } });
+    } catch (err) {
+      set({ distinct: { status: "error", error: errorMessage(err, "Distinct failed"), result: null } });
+    }
+  },
+
+  clearDistinct: () => set({ distinct: { status: "idle", error: null, result: null } }),
 
   // Write errors are surfaced in writeOp.error AND propagated — callers toast.
   write: async (w, op, db, collection, body) => {

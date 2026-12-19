@@ -5,6 +5,7 @@ export * from "./parser/engine.js";
 export * from "./parser/guard.js";
 export * from "./explorer/service.js";
 export * from "./query/run.js";
+export * from "./query/cancel.js";
 export * from "./query/session.js";
 export * from "./query/executor.js";
 export * from "./query/explain.js";

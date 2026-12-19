@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { createLatestRequest } from "../lib/latestRequest";
 import { errorMessage } from "../lib/valueUtils";
 import type {
@@ -22,7 +22,15 @@ type SqlExplorerState = {
   currentTable: string | null;
   describe: ItemOp<DescribeTable>;
   data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery };
-  query: { status: AsyncStatus; error: string | null; result: QueryResult | ExplainResult | null };
+  query: {
+    status: AsyncStatus;
+    error: string | null;
+    result: QueryResult | ExplainResult | null;
+    resuming: boolean;
+    resumeError: string | null;
+    /** Id of the in-flight statement, used by cancelQuery; null when idle. */
+    requestId: string | null;
+  };
   setWorkspace: (id: string | null) => void;
   fetchSchemas: (w: string) => Promise<void>;
   fetchTablesFor: (w: string, schema: string) => Promise<void>;
@@ -32,6 +40,9 @@ type SqlExplorerState = {
   patchRow: (index: number, patch: Record<string, unknown>) => void;
   abortData: () => void;
   runQuery: (w: string, sql: string, explain?: boolean) => Promise<void>;
+  /** Best-effort cancel of the running statement. */
+  cancelQuery: () => Promise<void>;
+  resumeQuery: (w: string, queryId: string, offset: number, limit?: number) => Promise<void>;
   clear: () => void;
 };
 
@@ -49,7 +60,14 @@ const initialState = () => ({
     page: null,
     params: { page: 1, pageSize: 100, sortDir: "asc" } as PageQuery,
   } as SqlExplorerState["data"],
-  query: { status: "idle", error: null, result: null } as SqlExplorerState["query"],
+  query: {
+    status: "idle",
+    error: null,
+    result: null,
+    resuming: false,
+    resumeError: null,
+    requestId: null,
+  } as SqlExplorerState["query"],
 });
 
 // Only the latest fetchData response may land; switching tables/workspaces aborts the old one.
@@ -140,14 +158,68 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   runQuery: async (w, sql, explain) => {
-    set({ query: { status: "loading", error: null, result: null } });
+    // The request id round-trips to the server so Cancel can find the statement.
+    const requestId = crypto.randomUUID();
+    set({
+      query: { status: "loading", error: null, result: null, resuming: false, resumeError: null, requestId },
+    });
     try {
       const result = explain
-        ? await api.query({ workspace: w, sql, explain: true })
-        : await api.query({ workspace: w, sql });
-      set({ query: { status: "success", error: null, result } });
+        ? await api.query({ workspace: w, sql, explain: true, requestId })
+        : await api.query({ workspace: w, sql, requestId });
+      set({
+        query: { status: "success", error: null, result, resuming: false, resumeError: null, requestId: null },
+      });
     } catch (err) {
-      set({ query: { status: "error", error: errorMessage(err, "Query failed"), result: null } });
+      const canceled = err instanceof ApiError && err.code === "QUERY_CANCELED";
+      set({
+        query: {
+          status: "error",
+          error: canceled ? "Query canceled." : errorMessage(err, "Query failed"),
+          result: null,
+          resuming: false,
+          resumeError: null,
+          requestId: null,
+        },
+      });
+    }
+  },
+
+  cancelQuery: async () => {
+    const requestId = get().query.requestId;
+    if (!requestId) return;
+    try {
+      await api.sqlCancel(requestId);
+    } catch {
+      // Best effort: the statement may already have finished.
+    }
+  },
+
+  // Fetch the next page of a truncated result from the server-side spool. The
+  // query is NOT re-run; rows append to the current result in place.
+  resumeQuery: async (w, queryId, offset, limit) => {
+    const current = get().query.result;
+    if (!current || !("writes" in current)) return;
+    set({ query: { ...get().query, resuming: true, resumeError: null } });
+    try {
+      const page = await api.sqlResume({ workspace: w, queryId, offset, limit });
+      const result = get().query.result;
+      if (!result || !("writes" in result)) return;
+      set({
+        query: {
+          ...get().query,
+          resuming: false,
+          resumeError: null,
+          result: {
+            ...result,
+            rows: [...result.rows, ...page.rows],
+            next_offset: page.next_offset,
+            truncated: page.next_offset !== null,
+          },
+        },
+      });
+    } catch (err) {
+      set({ query: { ...get().query, resuming: false, resumeError: errorMessage(err, "Resume failed") } });
     }
   },
 

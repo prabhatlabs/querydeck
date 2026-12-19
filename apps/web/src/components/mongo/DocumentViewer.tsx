@@ -5,6 +5,7 @@ import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useViewModeStore } from "../../store/viewMode";
 import { useDialogStore } from "../../store/dialog";
 import { api, exportMongoUrl } from "../../lib/api";
+import { useConfirmDelete } from "../../hooks/use-confirm-delete";
 import { deepEqual, getAtPath } from "../../lib/valueUtils";
 import { mongoDocMenuItems } from "../../menus/rowMenu";
 import { useHoverExpand } from "@querydeck/ui";
@@ -50,6 +51,7 @@ export default function DocumentViewer({
     );
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
+  const confirmDelete = useConfirmDelete();
   const [view, setView] = useState<DocumentView>("documents");
   const [filterText, setFilterText] = useState(findParams.filter);
   const [sortText, setSortText] = useState(findParams.sort || "{}");
@@ -240,6 +242,20 @@ export default function DocumentViewer({
     });
   }
 
+  // Prefill the distinct dialog from the viewer: current filter when it parses.
+  function openDistinct() {
+    let filter: Record<string, unknown> | undefined;
+    try {
+      const parsed: unknown = JSON.parse(filterText);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        filter = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // An invalid draft filter is simply not prefilled.
+    }
+    open("mongoDistinct", { workspaceId, db: dbName, collection, filter });
+  }
+
   function docMenu(ctx: { doc: Record<string, unknown>; index: number }) {
     const { doc, index } = ctx;
     return {
@@ -292,6 +308,7 @@ export default function DocumentViewer({
           mode={mode}
           onModeChange={setMode}
           onWrite={openWrite}
+          onDistinct={openDistinct}
           exportCsvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")}
           exportJsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")}
         />
@@ -351,6 +368,26 @@ export default function DocumentViewer({
           describe={described}
           status={describe.status}
           error={describe.error}
+          onCreateIndex={() =>
+            open("mongoCreateIndex", {
+              workspaceId,
+              db: dbName,
+              collection,
+              onSuccess: () => void fetchDescribe(workspaceId, dbName, collection),
+            })
+          }
+          onDropIndex={(name) =>
+            confirmDelete({
+              title: `Drop index "${name}"?`,
+              description: `Drops index ${name} from ${dbName}.${collection}.`,
+              confirmLabel: "Drop index",
+              onConfirm: async () => {
+                await api.mongoDropIndex({ workspace: workspaceId, db: dbName, collection, name });
+                toast.success(`Dropped index ${name}`);
+                void fetchDescribe(workspaceId, dbName, collection);
+              },
+            })
+          }
         />
       </TabsContent>
     </Tabs>

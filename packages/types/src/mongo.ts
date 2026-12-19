@@ -13,6 +13,50 @@ export interface CreateCollectionInput {
 
 export type DropCollectionInput = CreateCollectionInput;
 
+export interface MongoIndexKey {
+  field: string;
+  direction: 1 | -1;
+}
+
+export interface MongoCreateIndexInput {
+  db: string;
+  collection: string;
+  name?: string;
+  keys: MongoIndexKey[];
+  unique?: boolean;
+}
+
+export interface MongoDropIndexInput {
+  db: string;
+  collection: string;
+  name: string;
+}
+
+export interface MongoDropDatabaseInput {
+  db: string;
+}
+
+export interface MongoRenameCollectionInput {
+  db: string;
+  collection: string;
+  newName: string;
+}
+
+export interface MongoExplainInput {
+  db: string;
+  collection: string;
+  mode: "find" | "aggregate";
+  filter?: Record<string, unknown>;
+  projection?: Record<string, unknown>;
+  sort?: Record<string, 1 | -1>;
+  pipeline?: Record<string, unknown>[];
+}
+
+export interface MongoExplainResponse {
+  duration_ms: number;
+  plan: unknown;
+}
+
 export interface DescribeCollection {
   namespace: string;
   count: number | null;
@@ -31,6 +75,8 @@ export interface FindInput {
   hint?: Record<string, 1 | -1>;
   limit?: number;
   skip?: number;
+  /** Client-generated id used to cancel the operation from the editor. */
+  requestId?: string;
 }
 
 export interface FindResponse {
@@ -49,6 +95,8 @@ export interface AggregateInput {
   db: string;
   collection: string;
   pipeline: Record<string, unknown>[];
+  /** Client-generated id used to cancel the operation from the editor. */
+  requestId?: string;
 }
 
 export interface AggregateResponse {
@@ -62,6 +110,18 @@ export interface AggregateResponse {
 
 export interface CountResponse {
   count: number;
+  duration_ms: number;
+}
+
+export interface MongoDistinctInput {
+  db: string;
+  collection: string;
+  field: string;
+  filter?: Record<string, unknown>;
+}
+
+export interface MongoDistinctResponse {
+  values: unknown[];
   duration_ms: number;
 }
 

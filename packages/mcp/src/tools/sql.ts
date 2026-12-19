@@ -10,7 +10,22 @@ import {
   updateRecord,
   deleteRecord,
   resumeSqlResult,
+  createTable,
+  dropTable,
+  addColumn,
+  editColumn,
+  dropColumn,
+  createIndex,
+  dropIndex,
+  truncateTable,
+  renameTable,
+  createSchema,
+  dropSchema,
+  createView,
+  addForeignKey,
+  dropConstraint,
 } from "@querydeck/sql";
+import type { CreateTableColumnInput } from "@querydeck/types";
 import { db, actorOf, type AgentCtx } from "./context.js";
 
 export const sqlTools = {
@@ -69,6 +84,167 @@ export const sqlTools = {
         schema: args.schema,
         table: args.table,
         where: args.where,
+      }),
+    );
+  },
+  async create_table(
+    ctx: AgentCtx,
+    args: { workspace: string; schema: string; table: string; columns: CreateTableColumnInput[] },
+  ) {
+    return JSON.stringify(
+      await createTable(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        columns: args.columns,
+      }),
+    );
+  },
+  async drop_table(ctx: AgentCtx, args: { workspace: string; schema: string; table: string; kind?: "table" | "view" }) {
+    return JSON.stringify(
+      await dropTable(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        kind: args.kind,
+      }),
+    );
+  },
+  async add_column(
+    ctx: AgentCtx,
+    args: {
+      workspace: string;
+      schema: string;
+      table: string;
+      column: string;
+      dataType: string;
+      nullable?: boolean;
+      defaultValue?: string | null;
+    },
+  ) {
+    return JSON.stringify(
+      await addColumn(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        column: args.column,
+        dataType: args.dataType,
+        nullable: args.nullable,
+        defaultValue: args.defaultValue,
+      }),
+    );
+  },
+  async edit_column(
+    ctx: AgentCtx,
+    args: {
+      workspace: string;
+      schema: string;
+      table: string;
+      from: string;
+      to?: string;
+      dataType?: string;
+      nullable?: boolean;
+      defaultValue?: string | null;
+    },
+  ) {
+    return JSON.stringify(
+      await editColumn(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        from: args.from,
+        to: args.to,
+        dataType: args.dataType,
+        nullable: args.nullable,
+        defaultValue: args.defaultValue,
+      }),
+    );
+  },
+  async drop_column(ctx: AgentCtx, args: { workspace: string; schema: string; table: string; column: string }) {
+    return JSON.stringify(
+      await dropColumn(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        column: args.column,
+      }),
+    );
+  },
+  async create_index(
+    ctx: AgentCtx,
+    args: { workspace: string; schema: string; table: string; name: string; columns: string[]; unique?: boolean },
+  ) {
+    return JSON.stringify(
+      await createIndex(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        name: args.name,
+        columns: args.columns,
+        unique: args.unique,
+      }),
+    );
+  },
+  async drop_index(ctx: AgentCtx, args: { workspace: string; schema: string; name: string }) {
+    return JSON.stringify(await dropIndex(db, actorOf(ctx), args.workspace, { schema: args.schema, name: args.name }));
+  },
+  async truncate_table(
+    ctx: AgentCtx,
+    args: { workspace: string; schema: string; table: string; restartIdentity?: boolean },
+  ) {
+    return JSON.stringify(
+      await truncateTable(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        restartIdentity: args.restartIdentity,
+      }),
+    );
+  },
+  async rename_table(ctx: AgentCtx, args: { workspace: string; schema: string; table: string; newName: string }) {
+    return JSON.stringify(
+      await renameTable(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        newName: args.newName,
+      }),
+    );
+  },
+  async create_schema(ctx: AgentCtx, args: { workspace: string; schema: string }) {
+    return JSON.stringify(await createSchema(db, actorOf(ctx), args.workspace, { schema: args.schema }));
+  },
+  async drop_schema(ctx: AgentCtx, args: { workspace: string; schema: string }) {
+    return JSON.stringify(await dropSchema(db, actorOf(ctx), args.workspace, { schema: args.schema }));
+  },
+  async create_view(ctx: AgentCtx, args: { workspace: string; schema: string; name: string; sql: string }) {
+    return JSON.stringify(
+      await createView(db, actorOf(ctx), args.workspace, { schema: args.schema, name: args.name, sql: args.sql }),
+    );
+  },
+  async add_foreign_key(
+    ctx: AgentCtx,
+    args: {
+      workspace: string;
+      schema: string;
+      table: string;
+      name: string;
+      column: string;
+      refSchema: string;
+      refTable: string;
+      refColumn: string;
+    },
+  ) {
+    return JSON.stringify(
+      await addForeignKey(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        name: args.name,
+        column: args.column,
+        refSchema: args.refSchema,
+        refTable: args.refTable,
+        refColumn: args.refColumn,
+      }),
+    );
+  },
+  async drop_constraint(ctx: AgentCtx, args: { workspace: string; schema: string; table: string; name: string }) {
+    return JSON.stringify(
+      await dropConstraint(db, actorOf(ctx), args.workspace, {
+        schema: args.schema,
+        table: args.table,
+        name: args.name,
       }),
     );
   },

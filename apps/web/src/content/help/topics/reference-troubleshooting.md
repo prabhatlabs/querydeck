@@ -28,7 +28,7 @@ The token was revoked or the profile was deleted. **Reactivate** a revoked agent
 
 ## A query hits the row or size limit
 
-Truncated SQL results carry a `query_id` resume handle. The web editor has no resume control — resume through the MCP tool `sql_resume` or `POST /api/sql/resume` instead of re-running the query; stored pages expire after 15 minutes. Policy limits (`maxRows`/`maxDocs`, `maxBytes`) can be raised up to the server ceilings; the server caps themselves cannot.
+Truncated SQL results carry a `query_id` resume handle, and the SQL editor shows a banner with **Load more** to page the remaining rows from the stored result without re-running the query (agents can use `sql_resume` or `POST /api/sql/resume`). Stored pages expire after 15 minutes. Policy limits (`maxRows`/`maxDocs`, `maxBytes`) can be raised up to the server ceilings; the server caps themselves cannot.
 
 ## "Too many requests" / rate limited
 

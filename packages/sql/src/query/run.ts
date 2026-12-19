@@ -5,6 +5,7 @@
 // canceled the statement and leaked a timer per query).
 import { LIMITS } from "@querydeck/core";
 import type { PgClient } from "../connection/client.js";
+import { registerCancelableQuery } from "./cancel.js";
 import { hasSessionSettings, type SqlSessionSettings } from "./session.js";
 
 export type SqlRow = Record<string, unknown>;
@@ -13,11 +14,22 @@ export interface SqlStatement {
   params?: unknown[];
 }
 
-async function executeStatement(client: Pick<PgClient, "unsafe">, statement: SqlStatement): Promise<SqlRow[]> {
-  const rows = statement.params
-    ? await client.unsafe(statement.sql, statement.params as never[])
-    : await client.unsafe(statement.sql);
-  return rows as unknown as SqlRow[];
+async function executeStatement(
+  client: Pick<PgClient, "unsafe">,
+  statement: SqlStatement,
+  requestId?: string,
+): Promise<SqlRow[]> {
+  const pending = statement.params
+    ? client.unsafe(statement.sql, statement.params as never[])
+    : client.unsafe(statement.sql);
+  // Only the running statement is cancelable; the handle goes away in finally.
+  const unregister = requestId ? registerCancelableQuery(requestId, () => pending.cancel()) : () => {};
+  try {
+    const rows = await pending;
+    return rows as unknown as SqlRow[];
+  } finally {
+    unregister();
+  }
 }
 
 export async function runSql(
@@ -26,12 +38,13 @@ export async function runSql(
   sql: string,
   params?: unknown[],
   session?: SqlSessionSettings,
+  requestId?: string,
 ): Promise<SqlRow[]> {
   const ms = Math.max(1, Math.floor(timeoutMs));
   if (ms < LIMITS.QUERY_TIMEOUT_MS || hasSessionSettings(session)) {
-    return runSqlBatch(client, ms, [{ sql, params }], session);
+    return runSqlBatch(client, ms, [{ sql, params }], session, requestId);
   }
-  return executeStatement(client, { sql, params });
+  return executeStatement(client, { sql, params }, requestId);
 }
 
 /** Execute related statements in one transaction with the same server-side limits and session policy. */
@@ -40,6 +53,7 @@ export async function runSqlBatch(
   timeoutMs: number,
   statements: SqlStatement[],
   session?: SqlSessionSettings,
+  requestId?: string,
 ): Promise<SqlRow[]> {
   const ms = Math.max(1, Math.floor(timeoutMs));
   return client.begin(async (tx) => {
@@ -57,7 +71,7 @@ export async function runSqlBatch(
       await tx`SELECT set_config('search_path', ${session.searchPath}, true)`;
     }
     let rows: SqlRow[] = [];
-    for (const statement of statements) rows = await executeStatement(tx, statement);
+    for (const statement of statements) rows = await executeStatement(tx, statement, requestId);
     return rows;
   });
 }

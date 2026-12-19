@@ -12,7 +12,15 @@ import { SqlWriteDialog } from "./SqlWriteDialog";
 import { AddColumnDialog } from "./AddColumnDialog";
 import { EditColumnDialog } from "./EditColumnDialog";
 import { CreateTableDialog } from "./CreateTableDialog";
+import { SqlCreateSchemaDialog } from "./SqlCreateSchemaDialog";
+import { SqlCreateViewDialog } from "./SqlCreateViewDialog";
+import { SqlRenameTableDialog } from "./SqlRenameTableDialog";
+import { SqlCreateIndexDialog } from "./SqlCreateIndexDialog";
+import { SqlAddForeignKeyDialog } from "./SqlAddForeignKeyDialog";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import { MongoCreateIndexDialog } from "./MongoCreateIndexDialog";
+import { MongoRenameCollectionDialog } from "./MongoRenameCollectionDialog";
+import { MongoDistinctDialog } from "./MongoDistinctDialog";
 import { OpenViewDialog } from "./OpenViewDialog";
 import { SaveViewDialog } from "./SaveViewDialog";
 import { ShareViewDialog } from "./ShareViewDialog";
@@ -79,7 +87,11 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
                   : dialog.type === "roleScript" ||
                       dialog.type === "mongoWrite" ||
                       dialog.type === "sqlWrite" ||
-                      dialog.type === "sqlCreateTable"
+                      dialog.type === "sqlCreateTable" ||
+                      dialog.type === "sqlCreateView" ||
+                      dialog.type === "sqlCreateIndex" ||
+                      dialog.type === "sqlAddForeignKey" ||
+                      dialog.type === "mongoCreateIndex"
                     ? "sm:max-w-2xl"
                     : undefined
         }
@@ -94,7 +106,17 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         {dialog.type === "sqlAddColumn" && <AddColumnDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "sqlEditColumn" && <EditColumnDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "sqlCreateTable" && <CreateTableDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlCreateSchema" && <SqlCreateSchemaDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlCreateView" && <SqlCreateViewDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlRenameTable" && <SqlRenameTableDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlCreateIndex" && <SqlCreateIndexDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "sqlAddForeignKey" && <SqlAddForeignKeyDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "mongoCreateCollection" && <CreateCollectionDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "mongoCreateIndex" && <MongoCreateIndexDialog id={dialog.id} payload={dialog.payload} />}
+        {dialog.type === "mongoRenameCollection" && (
+          <MongoRenameCollectionDialog id={dialog.id} payload={dialog.payload} />
+        )}
+        {dialog.type === "mongoDistinct" && <MongoDistinctDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "openView" && <OpenViewDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "saveView" && <SaveViewDialog id={dialog.id} payload={dialog.payload} />}
         {dialog.type === "shareView" && <ShareViewDialog id={dialog.id} payload={dialog.payload} />}

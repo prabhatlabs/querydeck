@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import { RefreshCw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
+import { Button } from "@querydeck/ui/components/ui/button";
 import { useMongoCollectionMenuBuilder, useMongoDatabaseMenuItems } from "../../menus/explorerMenu";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
@@ -20,11 +22,12 @@ export default function MongoExplorer({
   onSelect: (db: string, collection: string) => void;
   onDeselect?: () => void;
 }) {
-  const { databases, collectionsByDb, fetchDatabases } = useMongoBrowserStore(
+  const { databases, collectionsByDb, fetchDatabases, fetchCollections } = useMongoBrowserStore(
     useShallow((s) => ({
       databases: s.databases,
       collectionsByDb: s.collectionsByDb,
       fetchDatabases: s.fetchDatabases,
+      fetchCollections: s.fetchCollections,
     })),
   );
   const [openDb, setOpenDb] = useState<string | null>(null);
@@ -63,31 +66,58 @@ export default function MongoExplorer({
     );
   });
 
-  if (databases.status === "loading" && !databases.items.length) return <SkeletonTree rows={6} className="p-3" />;
-  if (databases.status === "error")
-    return <StateMessage variant="error" boxed={false} title={databases.error} className="p-3" />;
-  if (!databases.items.length)
-    return <StateMessage variant="info" title="No databases. Check the connection URI." className="p-3" />;
+  function refreshExplorer() {
+    void fetchDatabases(workspaceId);
+    if (openDb) void fetchCollections(workspaceId, openDb);
+    if (selectedDb && selectedCollection) {
+      const state = useMongoBrowserStore.getState();
+      void state.fetchDescribe(workspaceId, selectedDb, selectedCollection);
+      void state.runFind(workspaceId, selectedDb, selectedCollection);
+    }
+  }
 
   return (
-    <div className="overflow-y-auto h-full">
-      {visibleDatabases.map((d) => (
-        <DbNode
-          key={d.name}
-          workspaceId={workspaceId}
-          dbName={d.name}
-          open={openDb === d.name || searchActive}
-          searchQuery={searchQuery}
-          selectedDb={selectedDb}
-          selectedCollection={selectedCollection}
-          onToggle={() => setOpenDb(openDb === d.name ? null : d.name)}
-          onSelect={onSelect}
-          onDeselect={onDeselect}
-        />
-      ))}
-      {searchActive && visibleDatabases.length === 0 && (
-        <StateMessage variant="info" title="No matching databases or collections" className="p-3" />
-      )}
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Refresh explorer"
+          title="Refresh explorer"
+          onClick={refreshExplorer}
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {databases.status === "loading" && !databases.items.length ? (
+          <SkeletonTree rows={6} className="p-3" />
+        ) : databases.status === "error" ? (
+          <StateMessage variant="error" boxed={false} title={databases.error} className="p-3" />
+        ) : !databases.items.length ? (
+          <StateMessage variant="info" title="No databases. Check the connection URI." className="p-3" />
+        ) : (
+          <>
+            {visibleDatabases.map((d) => (
+              <DbNode
+                key={d.name}
+                workspaceId={workspaceId}
+                dbName={d.name}
+                open={openDb === d.name || searchActive}
+                searchQuery={searchQuery}
+                selectedDb={selectedDb}
+                selectedCollection={selectedCollection}
+                onToggle={() => setOpenDb(openDb === d.name ? null : d.name)}
+                onSelect={onSelect}
+                onDeselect={onDeselect}
+              />
+            ))}
+            {searchActive && visibleDatabases.length === 0 && (
+              <StateMessage variant="info" title="No matching databases or collections" className="p-3" />
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

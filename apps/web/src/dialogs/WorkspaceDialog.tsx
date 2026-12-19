@@ -6,12 +6,13 @@ import { useWorkspacesStore } from "../store/workspaces";
 import { api } from "../lib/api";
 import { StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
+import { Checkbox } from "@querydeck/ui/components/ui/checkbox";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@querydeck/ui/components/ui/dialog";
 import { Input } from "@querydeck/ui/components/ui/input";
 import { Label } from "@querydeck/ui/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@querydeck/ui/components/ui/select";
 import type { DialogPayloadMap } from "./types";
-import type { Engine, PolicyEnvironment, SslMode, UpdateWorkspaceInput } from "@querydeck/types";
+import type { Engine, PolicyEnvironment, SslMode, UpdateWorkspaceInput, WorkspaceTestResult } from "@querydeck/types";
 import { isEngine, isSslMode } from "@querydeck/types";
 
 export function WorkspaceDialog({
@@ -40,12 +41,18 @@ export function WorkspaceDialog({
   const [uriRedacted, setUriRedacted] = useState(false);
   const [replicaUri, setReplicaUri] = useState("");
   const [ssl, setSsl] = useState<SslMode>("prefer");
+  const [persistCredentials, setPersistCredentials] = useState(true);
+  const [connectTimeoutMs, setConnectTimeoutMs] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<WorkspaceTestResult | null>(null);
   const [baseline, setBaseline] = useState<{
     name: string;
     ssl: SslMode;
     environment: PolicyEnvironment;
     uri: string;
+    persistCredentials: boolean;
+    connectTimeoutMs: string;
   } | null>(null);
 
   const isEdit = !!(payload && "workspaceId" in payload);
@@ -69,11 +76,15 @@ export function WorkspaceDialog({
           setEnvironment(d.environment);
           setUri(initial);
           setUriRedacted(!stored && !!d.connection_uri_redacted);
+          setPersistCredentials(!d.session_credentials);
+          setConnectTimeoutMs(d.connect_timeout_ms ? String(d.connect_timeout_ms) : "");
           setBaseline({
             name: d.name,
             ssl: d.ssl_mode,
             environment: d.environment,
             uri: initial,
+            persistCredentials: !d.session_credentials,
+            connectTimeoutMs: d.connect_timeout_ms ? String(d.connect_timeout_ms) : "",
           });
           setLoaded(true);
         })
@@ -84,11 +95,49 @@ export function WorkspaceDialog({
     }
   }, [isEdit, workspaceId, loaded, loadDetail]);
 
+  function parsedTimeout(): number | null | "invalid" {
+    const raw = connectTimeoutMs.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1000 || value > 120_000) return "invalid";
+    return value;
+  }
+
+  async function testConnection() {
+    const rawUri = uri.trim();
+    if (!isEdit && !rawUri) {
+      setTestResult({ ok: false, error: "Enter a connection string first" });
+      return;
+    }
+    if (isEdit && uriRedacted && rawUri.includes("***")) {
+      setTestResult({ ok: false, error: "Enter the full connection string including the password" });
+      return;
+    }
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const result =
+        isEdit && workspaceId
+          ? await api.testWorkspace(workspaceId, rawUri || undefined, ssl)
+          : await api.testNewWorkspace({ engine, connectionUri: rawUri, ssl });
+      setTestResult(result);
+    } catch (e) {
+      setTestResult({ ok: false, error: e instanceof Error ? e.message : "Test failed" });
+    } finally {
+      setTesting(false);
+    }
+  }
+
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const save = async () => {
-    setSaving(true);
     setSaveError(null);
+    const timeout = parsedTimeout();
+    if (timeout === "invalid") {
+      setSaveError("Connect timeout must be between 1000 and 120000 milliseconds.");
+      return;
+    }
+    setSaving(true);
     try {
       if (isEdit && workspaceId) {
         const trimmed = uri.trim();
@@ -98,10 +147,14 @@ export function WorkspaceDialog({
           if (name !== baseline.name) patch.name = name;
           if (ssl !== baseline.ssl) patch.ssl = ssl;
           if (environment !== baseline.environment) patch.environment = environment;
+          if (connectTimeoutMs.trim() !== baseline.connectTimeoutMs) patch.connectTimeoutMs = timeout;
+          if (persistCredentials !== baseline.persistCredentials) patch.persistCredentials = persistCredentials;
         } else {
           patch.name = name;
           patch.ssl = ssl;
           patch.environment = environment;
+          patch.connectTimeoutMs = timeout;
+          patch.persistCredentials = persistCredentials;
         }
         if (trimmed && trimmed !== (baseline?.uri ?? "")) {
           if (uriRedacted && trimmed.includes("***")) {
@@ -125,6 +178,8 @@ export function WorkspaceDialog({
           connectionUri: uri.trim(),
           replicaUri: replicaUri.trim() || undefined,
           ssl,
+          persistCredentials,
+          connectTimeoutMs: timeout,
         });
         toast.success("Workspace created");
       }
@@ -143,7 +198,8 @@ export function WorkspaceDialog({
       <DialogHeader>
         <DialogTitle>{isEdit ? "Edit workspace" : "New workspace"}</DialogTitle>
         <DialogDescription>
-          The URI is encrypted at rest and never logged. Agents never see it — they get a QueryDeck token only.
+          The URI is never logged; it is encrypted at rest unless you turn off Save credentials (then it stays in server
+          memory for this session only). Agents never see it — they get a QueryDeck token only.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
@@ -231,6 +287,43 @@ export function WorkspaceDialog({
               )}
             </>
           )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void testConnection()} disabled={testing || !loaded}>
+            {testing ? "Testing..." : "Test connection"}
+          </Button>
+          {testResult && (
+            <span className={`text-xs ${testResult.ok ? "text-muted-foreground" : "text-destructive"}`}>
+              {testResult.ok
+                ? `Connected${testResult.host ? ` to ${testResult.host}` : ""}${testResult.version ? ` · ${testResult.version}` : ""}`
+                : testResult.error}
+            </span>
+          )}
+        </div>
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="ws-persist"
+            checked={persistCredentials}
+            onCheckedChange={(checked) => setPersistCredentials(checked === true)}
+          />
+          <div className="space-y-0.5">
+            <Label htmlFor="ws-persist">Save credentials (encrypted)</Label>
+            <p className="text-xs text-muted-foreground">
+              Unchecked keeps the connection string in server memory only for this session — never written to disk.
+            </p>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ws-timeout">Connect timeout (ms, optional)</Label>
+          <Input
+            id="ws-timeout"
+            type="number"
+            min={1000}
+            max={120000}
+            value={connectTimeoutMs}
+            onChange={(e) => setConnectTimeoutMs(e.target.value)}
+            placeholder="Default (PostgreSQL 10s, MongoDB 10s)"
+          />
         </div>
         {saveError && <StateMessage variant="error" boxed={false} title={saveError} />}
         <div className="space-y-2 border-t pt-3">

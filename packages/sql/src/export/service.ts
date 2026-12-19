@@ -31,13 +31,13 @@ export async function exportTable(
       assertDangerousAllowed(db, actor, workspaceId, "postgres", "export");
       const { limits, policy } = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, table }]);
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "postgres",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
       const pageSize = Math.max(1, Math.min(limits.maxPageSize, limits.maxRows));
       const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;

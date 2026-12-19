@@ -19,9 +19,32 @@ import {
 import type { AgentWorkspace, Engine } from "@querydeck/types";
 import {
   IdentifierSchema,
+  MongoCreateCollectionSchema,
+  MongoCreateIndexSchema,
+  MongoDropCollectionSchema,
+  MongoDropDatabaseSchema,
+  MongoDropIndexSchema,
+  MongoExplainSchema,
+  MongoRenameCollectionSchema,
   SavedViewDefinitionSchema,
   SavedViewParamSchema,
+  SqlAddColumnSchema,
+  SqlAddForeignKeySchema,
+  SqlColumnNameSchema,
+  SqlCreateIndexSchema,
+  SqlCreateSchemaSchema,
+  SqlCreateTableColumnSchema,
+  SqlCreateViewSchema,
+  SqlDataTypeSchema,
+  SqlDefaultValueSchema,
+  SqlDropColumnSchema,
+  SqlDropConstraintSchema,
+  SqlDropIndexSchema,
+  SqlDropSchemaSchema,
+  SqlDropTableSchema,
+  SqlRenameTableSchema,
   SqlTextSchema,
+  SqlTruncateSchema,
   WorkspaceRefSchema,
 } from "@querydeck/types/zod";
 import { db } from "../tools/context.js";
@@ -616,6 +639,169 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
       async (args) =>
         respond(await sqlTools.delete_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
     );
+    const sqlDdlInput = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
+      schema.extend({ workspace: WorkspaceRefSchema });
+    const sqlEditColumnInput = z.object({
+      workspace: WorkspaceRefSchema,
+      schema: IdentifierSchema,
+      table: IdentifierSchema,
+      from: z.string().min(1),
+      to: SqlColumnNameSchema.optional(),
+      dataType: SqlDataTypeSchema.optional(),
+      nullable: z.boolean().optional(),
+      defaultValue: SqlDefaultValueSchema.optional(),
+    });
+    const sqlCreateTableInput = z
+      .object({
+        workspace: WorkspaceRefSchema,
+        schema: IdentifierSchema,
+        table: SqlColumnNameSchema,
+        columns: z.array(SqlCreateTableColumnSchema).min(1).max(100),
+      })
+      .refine((value) => new Set(value.columns.map((column) => column.name)).size === value.columns.length, {
+        message: "column names must be unique",
+        path: ["columns"],
+      });
+    server.registerTool(
+      "sql_create_table",
+      {
+        title: "SQL create table",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlCreateTableInput,
+      },
+      async (args) =>
+        respond(await sqlTools.create_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_drop_table",
+      {
+        title: "SQL drop table",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlDropTableSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.drop_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_add_column",
+      {
+        title: "SQL add column",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlAddColumnSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.add_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_edit_column",
+      {
+        title: "SQL edit column",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlEditColumnInput,
+      },
+      async (args) =>
+        respond(await sqlTools.edit_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_drop_column",
+      {
+        title: "SQL drop column",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlDropColumnSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.drop_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_create_index",
+      {
+        title: "SQL create index",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlCreateIndexSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_drop_index",
+      {
+        title: "SQL drop index",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlDropIndexSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_truncate_table",
+      {
+        title: "SQL truncate table",
+        description: wsHint("DDL (policy-gated by ddlAllow, ddl operation and writes.truncate)."),
+        inputSchema: sqlDdlInput(SqlTruncateSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.truncate_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_rename_table",
+      {
+        title: "SQL rename table",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlRenameTableSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.rename_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_create_schema",
+      {
+        title: "SQL create schema",
+        description: wsHint("DDL (policy-gated by the ddl allowlist, ddl operation and schema scope)."),
+        inputSchema: sqlDdlInput(SqlCreateSchemaSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.create_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_drop_schema",
+      {
+        title: "SQL drop schema",
+        description: wsHint("DDL (policy-gated by the ddl allowlist, ddl operation and schema scope). Drops empty schemas only."),
+        inputSchema: sqlDdlInput(SqlDropSchemaSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.drop_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_create_view",
+      {
+        title: "SQL create view",
+        description: wsHint("DDL from a single read-only SELECT (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlCreateViewSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.create_view(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_add_foreign_key",
+      {
+        title: "SQL add foreign key",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlAddForeignKeySchema),
+      },
+      async (args) =>
+        respond(await sqlTools.add_foreign_key(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
+    server.registerTool(
+      "sql_drop_constraint",
+      {
+        title: "SQL drop constraint",
+        description: wsHint("DDL (policy-gated by the ddl allowlist and ddl operation)."),
+        inputSchema: sqlDdlInput(SqlDropConstraintSchema),
+      },
+      async (args) =>
+        respond(await sqlTools.drop_constraint(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+    );
   }
 
   // --- Mongo (namespaced) — only when the agent is bound to a MongoDB workspace ---
@@ -737,6 +923,77 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) => respond(await mongoTools.write(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    const mongoInput = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
+      schema.extend({ workspace: WorkspaceRefSchema });
+    server.registerTool(
+      "mongo_explain",
+      {
+        title: "Mongo explain",
+        description: wsHint("Explain a find or aggregate with the same policy validation as the read."),
+        inputSchema: mongoInput(MongoExplainSchema),
+      },
+      async (args) => respond(await mongoTools.explain(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_create_collection",
+      {
+        title: "Mongo create collection",
+        description: wsHint("Collection DDL (policy-gated by the insert operation and collection scope)."),
+        inputSchema: mongoInput(MongoCreateCollectionSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.create_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_drop_collection",
+      {
+        title: "Mongo drop collection",
+        description: wsHint("Collection DDL (policy-gated by the delete operation and collection scope)."),
+        inputSchema: mongoInput(MongoDropCollectionSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.drop_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_create_index",
+      {
+        title: "Mongo create index",
+        description: wsHint("Admin (policy-gated by mongo.admin.indexes and collection scope)."),
+        inputSchema: mongoInput(MongoCreateIndexSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_drop_index",
+      {
+        title: "Mongo drop index",
+        description: wsHint("Admin (policy-gated by mongo.admin.indexes and collection scope)."),
+        inputSchema: mongoInput(MongoDropIndexSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_drop_database",
+      {
+        title: "Mongo drop database",
+        description: wsHint("Admin (policy-gated by mongo.admin.dropDatabase and database scope)."),
+        inputSchema: mongoInput(MongoDropDatabaseSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.drop_database(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+    );
+    server.registerTool(
+      "mongo_rename_collection",
+      {
+        title: "Mongo rename collection",
+        description: wsHint("Admin (policy-gated by mongo.admin.renameCollection and collection scope)."),
+        inputSchema: mongoInput(MongoRenameCollectionSchema),
+      },
+      async (args) =>
+        respond(await mongoTools.rename_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
     );
   }
 

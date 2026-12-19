@@ -10,6 +10,8 @@ import type { ParsedConnectionUri, SslMode } from "@querydeck/types";
 
 export interface PgClientOptions {
   ssl?: SslMode;
+  /** Per-workspace connection timeout in ms; null/undefined uses the 10s default. */
+  connectTimeoutMs?: number | null;
 }
 
 function resolveSsl(parsed: ParsedConnectionUri, override?: SslMode): SslMode {
@@ -44,8 +46,11 @@ export function createPgClient(url: string, opts: PgClientOptions = {}) {
       if (!Number.isNaN(p)) overrides.port = p;
     }
   }
+  const connectTimeoutSeconds = opts.connectTimeoutMs
+    ? Math.max(1, Math.ceil(opts.connectTimeoutMs / 1000))
+    : 10;
   return postgres(parsed.raw, {
-    connect_timeout: 10,
+    connect_timeout: connectTimeoutSeconds,
     max: 5,
     idle_timeout: 20,
     ssl: sslOpt,

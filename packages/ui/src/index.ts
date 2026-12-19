@@ -8,6 +8,7 @@ export * from "./components/DataPagination.js";
 export * from "./components/StructureStatus.js";
 export * from "./components/ViewModeToggle.js";
 export * from "./components/SelectionControls.js";
+export * from "./components/TruncationNotice.js";
 // Shared engine-agnostic composites/helpers (used by both SQL and Mongo views).
 export * from "./components/AsideSplit.js";
 export * from "./components/CheckboxList.js";

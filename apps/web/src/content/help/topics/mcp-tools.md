@@ -48,6 +48,15 @@ Saved views (`create_saved_view` / `update_saved_view`): PostgreSQL definitions 
 | `sql_insert_record` | Structured insert (requires the `insert` operation) |
 | `sql_update_record` | Structured update with a mandatory `WHERE` |
 | `sql_delete_record` | Structured delete with a mandatory `WHERE` |
+| `sql_create_table` | Create a table (requires `ddl` + a matching `sql.ddlAllow` prefix) |
+| `sql_drop_table` | Drop a table or view (DDL policy-gated) |
+| `sql_add_column` / `sql_edit_column` / `sql_drop_column` | Column DDL (`ALTER TABLE`, DDL policy-gated) |
+| `sql_create_index` / `sql_drop_index` | Index DDL (`CREATE [UNIQUE] INDEX`, `DROP INDEX`, DDL policy-gated) |
+| `sql_truncate_table` | `TRUNCATE TABLE` (requires `ddlAllow`, `ddl` and `writes.truncate`) |
+| `sql_rename_table` | `ALTER TABLE … RENAME TO` (DDL policy-gated) |
+| `sql_create_schema` / `sql_drop_schema` | Schema DDL (DDL policy-gated; drop is empty-schema only) |
+| `sql_create_view` | Create a view from one read-only SELECT (DDL policy-gated) |
+| `sql_add_foreign_key` / `sql_drop_constraint` | Constraint DDL (DDL policy-gated) |
 
 ## MongoDB tools (MongoDB-bound agents)
 
@@ -61,6 +70,11 @@ Saved views (`create_saved_view` / `update_saved_view`): PostgreSQL definitions 
 | `mongo_distinct` | Distinct values of a field |
 | `mongo_aggregate` | Aggregation pipeline (stage rules apply) |
 | `mongo_write` | Structured insert / update / delete |
+| `mongo_explain` | Explain a find or aggregate (same validation as the read) |
+| `mongo_create_collection` / `mongo_drop_collection` | Collection DDL (requires `insert` / `delete` and collection scope) |
+| `mongo_create_index` / `mongo_drop_index` | Index admin (requires `mongo.admin.indexes`) |
+| `mongo_drop_database` | Drop a database (requires `mongo.admin.dropDatabase`) |
+| `mongo_rename_collection` | Rename a collection (requires `mongo.admin.renameCollection`) |
 
 ## Output safety
 

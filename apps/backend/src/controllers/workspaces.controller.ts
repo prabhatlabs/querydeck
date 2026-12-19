@@ -15,12 +15,18 @@ import {
   updateWorkspace,
   deleteWorkspace,
   getConnectionUri,
+  hasSessionCredentials,
   redactUri,
   parseConnectionUri,
 } from "@querydeck/core";
 import { testPgConnection, pingPgConnection } from "@querydeck/sql";
 import { testMongoConnection, pingMongoConnection } from "@querydeck/mongo";
-import { CreateWorkspaceSchema, UpdateWorkspaceSchema, TestWorkspaceSchema } from "@querydeck/types/zod";
+import {
+  CreateWorkspaceSchema,
+  UpdateWorkspaceSchema,
+  TestWorkspaceSchema,
+  TestConnectionSchema,
+} from "@querydeck/types/zod";
 import type { WorkspaceDetail } from "@querydeck/types";
 import { parseBody } from "../http.js";
 
@@ -50,7 +56,9 @@ export async function getWorkspaceHandler(c: Context) {
     ssl_mode: w.ssl_mode,
     connection_uri_redacted: uri ? redactUri(uri) : null,
     has_credentials: !!uri,
-    has_replica: !!w.replica_uri_enc,
+    session_credentials: !w.connection_uri_enc && hasSessionCredentials(w.id),
+    has_replica: !!w.replica_uri_enc || hasSessionCredentials(w.id, "replica"),
+    connect_timeout_ms: w.connect_timeout_ms ?? null,
   };
   return c.json(detail);
 }
@@ -113,8 +121,11 @@ export async function testWorkspaceHandler(c: Context) {
   const uri = body.connectionUri ?? getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const ssl = body.ssl ?? w.ssl_mode;
+  const connectTimeoutMs = w.connect_timeout_ms ?? null;
   const result =
-    w.engine === "postgres" ? await testPgConnection(uri, { ssl }) : await testMongoConnection(uri, { ssl });
+    w.engine === "postgres"
+      ? await testPgConnection(uri, { ssl, connectTimeoutMs })
+      : await testMongoConnection(uri, { ssl, connectTimeoutMs });
   logQuery(db, {
     actor_type: "human",
     actor_id: HUMAN_ACTOR.id,
@@ -133,7 +144,17 @@ export async function pingWorkspaceHandler(c: Context) {
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const result =
     w.engine === "postgres"
-      ? await pingPgConnection(w.id, uri, w.ssl_mode)
-      : await pingMongoConnection(w.id, uri, w.ssl_mode);
+      ? await pingPgConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms)
+      : await pingMongoConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms);
   return c.json({ ...result, host: safeHost(uri) });
+}
+
+/** Test a connection URI before the workspace exists (create dialog). Nothing is stored or logged with the secret. */
+export async function testNewWorkspaceHandler(c: Context) {
+  const body = await parseBody(c, TestConnectionSchema);
+  const result =
+    body.engine === "postgres"
+      ? await testPgConnection(body.connectionUri, { ssl: body.ssl })
+      : await testMongoConnection(body.connectionUri, { ssl: body.ssl });
+  return c.json({ ...result, host: safeHost(body.connectionUri) });
 }

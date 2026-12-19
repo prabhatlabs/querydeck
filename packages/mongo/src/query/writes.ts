@@ -42,8 +42,8 @@ export async function writeDocs(
       }
 
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       if (actor.type === "agent" && policy.controls.objects.cappedCollectionsDeny) {
         const info = (await client.db(req.db).listCollections({ name: req.collection }).next()) as {
           options?: { capped?: boolean };

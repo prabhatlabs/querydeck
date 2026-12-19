@@ -10,9 +10,29 @@ interface TableStructureProps {
   status: AsyncStatus;
   error: string | null;
   onAddColumn: () => void;
+  onDropColumn?: (column: string) => void;
+  onCreateIndex?: () => void;
+  onDropIndex?: (indexName: string) => void;
+  onAddForeignKey?: () => void;
+  onDropConstraint?: (constraintName: string) => void;
+  /** Open the referenced table in the explorer (foreign-key targets). */
+  onOpenTable?: (schema: string, table: string) => void;
 }
 
-export default function TableStructure({ schema, table, describe, status, error, onAddColumn }: TableStructureProps) {
+export default function TableStructure({
+  schema,
+  table,
+  describe,
+  status,
+  error,
+  onAddColumn,
+  onDropColumn,
+  onCreateIndex,
+  onDropIndex,
+  onAddForeignKey,
+  onDropConstraint,
+  onOpenTable,
+}: TableStructureProps) {
   if (!describe) {
     return <StructureStatus status={status} error={error} hasData={false} children={null} />;
   }
@@ -68,6 +88,16 @@ export default function TableStructure({ schema, table, describe, status, error,
                   {c.column_default && (
                     <span className="text-xs text-muted-foreground">DEFAULT {c.column_default}</span>
                   )}
+                  {onDropColumn && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-auto p-1 text-xs text-destructive"
+                      onClick={() => onDropColumn(c.column_name)}
+                    >
+                      Drop
+                    </Button>
+                  )}
                 </div>
               ))
             )}
@@ -87,6 +117,16 @@ export default function TableStructure({ schema, table, describe, status, error,
                     {c.constraint_type}
                   </Badge>
                   {c.column_name && <span className="font-mono text-xs text-muted-foreground">{c.column_name}</span>}
+                  {onDropConstraint && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-auto p-1 text-xs text-destructive"
+                      onClick={() => onDropConstraint(c.constraint_name)}
+                    >
+                      Drop
+                    </Button>
+                  )}
                 </div>
               ))
             )}
@@ -94,7 +134,64 @@ export default function TableStructure({ schema, table, describe, status, error,
         </section>
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Foreign keys</h3>
+            {onAddForeignKey && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={onAddForeignKey}>
+                Add foreign key
+              </Button>
+            )}
+          </div>
+          <div className="mt-2 divide-y border">
+            {(describe.foreignKeys ?? []).length === 0 ? (
+              <StateMessage variant="info" title="No foreign keys." className="px-3 py-2" />
+            ) : (
+              (describe.foreignKeys ?? []).map((fk, i) => (
+                <div key={`${fk.constraint_name}-${fk.column_name}-${i}`} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="font-mono text-sm">{fk.column_name}</span>
+                  <span className="text-muted-foreground">→</span>
+                  {onOpenTable ? (
+                    <button
+                      type="button"
+                      className="font-mono text-sm underline-offset-2 hover:underline"
+                      title={`Open ${fk.referenced_schema}.${fk.referenced_table}`}
+                      onClick={() => onOpenTable(fk.referenced_schema, fk.referenced_table)}
+                    >
+                      {fk.referenced_schema}.{fk.referenced_table}.{fk.referenced_column}
+                    </button>
+                  ) : (
+                    <span className="font-mono text-sm">
+                      {fk.referenced_schema}.{fk.referenced_table}.{fk.referenced_column}
+                    </span>
+                  )}
+                  <Badge variant="outline" className="text-[10px]">
+                    {fk.constraint_name}
+                  </Badge>
+                  {onDropConstraint && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-auto p-1 text-xs text-destructive"
+                      onClick={() => onDropConstraint(fk.constraint_name)}
+                    >
+                      Drop
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Indexes</h3>
+            {onCreateIndex && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={onCreateIndex}>
+                Create index
+              </Button>
+            )}
+          </div>
           <div className="mt-2 divide-y border">
             {describe.indexes.length === 0 ? (
               <StateMessage variant="info" title="No indexes." className="px-3 py-2" />
@@ -114,6 +211,16 @@ export default function TableStructure({ schema, table, describe, status, error,
                   )}
                   {idx.column_name && (
                     <span className="font-mono text-xs text-muted-foreground">{idx.column_name}</span>
+                  )}
+                  {onDropIndex && !idx.indisprimary && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-auto p-1 text-xs text-destructive"
+                      onClick={() => onDropIndex(idx.index_name)}
+                    >
+                      Drop
+                    </Button>
                   )}
                 </div>
               ))

@@ -10,6 +10,7 @@ export const SCHEMA = `
     connection_uri_enc TEXT,
     replica_uri_enc TEXT,
     ssl_mode TEXT NOT NULL DEFAULT 'prefer',
+    connect_timeout_ms INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 

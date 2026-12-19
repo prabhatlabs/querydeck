@@ -8,16 +8,24 @@ import { createMongoClient, type MongoClientHandle } from "./client.js";
 const cache = new ConnectionCache<MongoClientHandle>((c) => c.close());
 registerConnectionInvalidator("mongodb", (workspaceId) => cache.invalidate(workspaceId));
 
-export function getClientForWorkspace(workspaceId: string, connectionUri: string, ssl?: SslMode): MongoClientHandle {
-  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}`, () => createMongoClient(connectionUri, { ssl }));
+export function getClientForWorkspace(
+  workspaceId: string,
+  connectionUri: string,
+  ssl?: SslMode,
+  connectTimeoutMs?: number | null,
+): MongoClientHandle {
+  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}|${connectTimeoutMs ?? "default"}`, () =>
+    createMongoClient(connectionUri, { ssl, connectTimeoutMs }),
+  );
 }
 
 export async function pingMongoConnection(
   workspaceId: string,
   connectionUri: string,
   ssl?: SslMode,
+  connectTimeoutMs?: number | null,
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getClientForWorkspace(workspaceId, connectionUri, ssl);
+  const client = getClientForWorkspace(workspaceId, connectionUri, ssl, connectTimeoutMs);
   try {
     await client.db("admin").command({ ping: 1 });
     return { ok: true };

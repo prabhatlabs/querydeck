@@ -37,6 +37,15 @@ import {
 import { SqlPolicySchema, MongoPolicySchema } from "@querydeck/types/zod";
 
 const SQL_OPS: SqlOperation[] = ["read", "insert", "update", "delete", "ddl"];
+const MONGO_ADMIN_KEYS = [
+  "indexes",
+  "dropDatabase",
+  "renameCollection",
+  "transactions",
+  "changeStreams",
+  "gridfs",
+  "users",
+] as const;
 const MONGO_OPS: MongoOperation[] = [
   "find",
   "aggregate",
@@ -167,6 +176,16 @@ export function AgentPolicySection({
           } as AgentPolicy)
         : prev,
     );
+    setIssues(null);
+  }
+  function setMongoAdmin(key: (typeof MONGO_ADMIN_KEYS)[number], value: boolean) {
+    setPolicyState((prev) => {
+      if (!prev || !("mongo" in prev)) return prev;
+      return {
+        ...prev,
+        mongo: { ...prev.mongo, admin: { ...prev.mongo.admin, [key]: value } },
+      } as AgentPolicy;
+    });
     setIssues(null);
   }
   function setPreset(preset: PolicyPresetName) {
@@ -359,6 +378,23 @@ export function AgentPolicySection({
               </span>
             </Label>
           </div>
+          {engine === "mongodb" && policy && "mongo" in policy && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">Mongo admin switches (off by default)</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {MONGO_ADMIN_KEYS.map((key) => (
+                  <div key={key} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      id={`mongo-admin-${key}`}
+                      checked={policy.mongo.admin[key] ?? false}
+                      onCheckedChange={(checked) => setMongoAdmin(key, checked === true)}
+                    />
+                    <Label htmlFor={`mongo-admin-${key}`}>{key}</Label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-4">
             <div className="w-40 space-y-1">
               <Label htmlFor="lim-rows">

@@ -42,13 +42,13 @@ export async function exportDocs(
       assertDangerousAllowed(db, actor, workspaceId, "mongodb", "export");
       const { limits, policy } = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "mongodb",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const col = client.db(dbName).collection(collection);
       const docs = serialize(await col.find({}).limit(limits.maxRows).maxTimeMS(limits.timeoutMs).toArray()) as Record<
         string,

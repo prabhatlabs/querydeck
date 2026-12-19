@@ -9,6 +9,7 @@ import type {
   CreateWorkspaceInput,
   UpdateWorkspaceInput,
   SslMode,
+  Engine,
   LogListResponse,
   LogQuery,
   LogPurgeRequest,
@@ -21,10 +22,20 @@ import type {
   EditColumnInput,
   CreateTableInput,
   DropTableInput,
+  CreateSchemaInput,
+  DropSchemaInput,
+  CreateViewInput,
+  AddForeignKeyInput,
+  DropConstraintInput,
+  SqlCompletionResponse,
   PageQuery,
   PageResult,
   QueryResult,
   ExplainResult,
+  SqlResumeInput,
+  SqlResumeResponse,
+  SqlClassifyResponse,
+  CancelQueryResponse,
   SortDir,
   DatabaseRow,
   CollectionRow,
@@ -36,6 +47,11 @@ import type {
   AggregateInput,
   AggregateResponse,
   CountResponse,
+  MongoDistinctInput,
+  MongoDistinctResponse,
+  MongoExplainInput,
+  MongoExplainResponse,
+  MongoIndexKey,
   MongoWriteOp,
   SqlWriteOp,
   WriteResult,
@@ -107,10 +123,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** POST /api/sql/query — explain:true returns an ExplainResult, otherwise a QueryResult. */
-function sqlQuery(b: { workspace: string; sql: string; explain: true }): Promise<ExplainResult>;
-function sqlQuery(b: { workspace: string; sql: string; explain?: false }): Promise<QueryResult>;
-function sqlQuery(b: { workspace: string; sql: string; explain?: boolean }): Promise<QueryResult | ExplainResult>;
-function sqlQuery(b: { workspace: string; sql: string; explain?: boolean }): Promise<QueryResult | ExplainResult> {
+type SqlQueryBody = { workspace: string; sql: string; requestId?: string };
+function sqlQuery(b: SqlQueryBody & { explain: true }): Promise<ExplainResult>;
+function sqlQuery(b: SqlQueryBody & { explain?: false }): Promise<QueryResult>;
+function sqlQuery(b: SqlQueryBody & { explain?: boolean }): Promise<QueryResult | ExplainResult>;
+function sqlQuery(b: SqlQueryBody & { explain?: boolean }): Promise<QueryResult | ExplainResult> {
   return req<QueryResult | ExplainResult>("/api/sql/query", { method: "POST", body: JSON.stringify(b) });
 }
 
@@ -153,6 +170,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ connectionUri, ssl }),
     }),
+  testNewWorkspace: (b: { engine: Engine; connectionUri: string; ssl?: SslMode }) =>
+    req<WorkspaceTestResult>("/api/workspaces/test", { method: "POST", body: JSON.stringify(b) }),
   pingWorkspace: (id: string) =>
     req<WorkspaceTestResult>(`/api/workspaces/${encodeURIComponent(id)}/ping`, {
       method: "POST",
@@ -180,6 +199,12 @@ export const api = {
     return req<PageResult>(`/api/sql/data?${q}`, { signal });
   },
   query: sqlQuery,
+  sqlClassify: (b: { sql: string }) =>
+    req<SqlClassifyResponse>("/api/sql/classify", { method: "POST", body: JSON.stringify(b) }),
+  sqlResume: (b: SqlResumeInput) =>
+    req<SqlResumeResponse>("/api/sql/resume", { method: "POST", body: JSON.stringify(b) }),
+  sqlCancel: (requestId: string) =>
+    req<CancelQueryResponse>("/api/sql/cancel", { method: "POST", body: JSON.stringify({ requestId }) }),
   sqlRoleScript: (workspace: string, mode: RoleScriptMode, role: string, schema: string) =>
     req<{ script: string }>(`/api/sql/role-script?${qs({ workspace, mode, role, schema })}`),
   sqlWrite: (b: {
@@ -208,6 +233,33 @@ export const api = {
     req<WriteResult>("/api/sql/drop-table", { method: "POST", body: JSON.stringify(b) }),
   sqlSchemaGraph: (w: string, schema: string) =>
     req<import("@querydeck/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
+  sqlCompletion: (w: string) => req<SqlCompletionResponse>(`/api/sql/completion?${qs({ workspace: w })}`),
+  sqlDropColumn: (b: { workspace: string; schema: string; table: string; column: string }) =>
+    req<WriteResult>("/api/sql/drop-column", { method: "POST", body: JSON.stringify(b) }),
+  sqlCreateIndex: (b: {
+    workspace: string;
+    schema: string;
+    table: string;
+    name: string;
+    columns: string[];
+    unique?: boolean;
+  }) => req<WriteResult>("/api/sql/create-index", { method: "POST", body: JSON.stringify(b) }),
+  sqlDropIndex: (b: { workspace: string; schema: string; name: string }) =>
+    req<WriteResult>("/api/sql/drop-index", { method: "POST", body: JSON.stringify(b) }),
+  sqlTruncate: (b: { workspace: string; schema: string; table: string; restartIdentity?: boolean }) =>
+    req<WriteResult>("/api/sql/truncate", { method: "POST", body: JSON.stringify(b) }),
+  sqlRenameTable: (b: { workspace: string; schema: string; table: string; newName: string }) =>
+    req<WriteResult>("/api/sql/rename-table", { method: "POST", body: JSON.stringify(b) }),
+  sqlCreateSchema: (b: CreateSchemaInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/create-schema", { method: "POST", body: JSON.stringify(b) }),
+  sqlDropSchema: (b: DropSchemaInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/drop-schema", { method: "POST", body: JSON.stringify(b) }),
+  sqlCreateView: (b: CreateViewInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/create-view", { method: "POST", body: JSON.stringify(b) }),
+  sqlAddForeignKey: (b: AddForeignKeyInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/add-foreign-key", { method: "POST", body: JSON.stringify(b) }),
+  sqlDropConstraint: (b: DropConstraintInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/drop-constraint", { method: "POST", body: JSON.stringify(b) }),
 
   // log
   log: (query: LogQuery = {}) => req<LogListResponse>(`/api/log?${qs(query)}`),
@@ -241,6 +293,10 @@ export const api = {
     req<CountResponse>("/api/mongo/count", { method: "POST", body: JSON.stringify(b) }),
   mongoAggregate: (b: AggregateInput & { workspace: string }) =>
     req<AggregateResponse>("/api/mongo/aggregate", { method: "POST", body: JSON.stringify(b) }),
+  mongoDistinct: (b: MongoDistinctInput & { workspace: string }) =>
+    req<MongoDistinctResponse>("/api/mongo/distinct", { method: "POST", body: JSON.stringify(b) }),
+  mongoCancel: (requestId: string) =>
+    req<CancelQueryResponse>("/api/mongo/cancel", { method: "POST", body: JSON.stringify({ requestId }) }),
   mongoWrite: (b: {
     workspace: string;
     op: MongoWriteOp;
@@ -254,6 +310,22 @@ export const api = {
     req<WriteResult>("/api/mongo/create-collection", { method: "POST", body: JSON.stringify(b) }),
   mongoDropCollection: (b: DropCollectionInput & { workspace: string }) =>
     req<WriteResult>("/api/mongo/drop-collection", { method: "POST", body: JSON.stringify(b) }),
+  mongoCreateIndex: (b: {
+    workspace: string;
+    db: string;
+    collection: string;
+    name?: string;
+    keys: MongoIndexKey[];
+    unique?: boolean;
+  }) => req<WriteResult>("/api/mongo/create-index", { method: "POST", body: JSON.stringify(b) }),
+  mongoDropIndex: (b: { workspace: string; db: string; collection: string; name: string }) =>
+    req<WriteResult>("/api/mongo/drop-index", { method: "POST", body: JSON.stringify(b) }),
+  mongoDropDatabase: (b: { workspace: string; db: string }) =>
+    req<WriteResult>("/api/mongo/drop-database", { method: "POST", body: JSON.stringify(b) }),
+  mongoRenameCollection: (b: { workspace: string; db: string; collection: string; newName: string }) =>
+    req<WriteResult>("/api/mongo/rename-collection", { method: "POST", body: JSON.stringify(b) }),
+  mongoExplain: (b: MongoExplainInput & { workspace: string }) =>
+    req<MongoExplainResponse>("/api/mongo/explain", { method: "POST", body: JSON.stringify(b) }),
   mongoRoleScript: (workspace: string, mode: RoleScriptMode, role: string) =>
     req<{ script: string }>(`/api/mongo/role-script?${qs({ workspace, mode, role })}`),
 

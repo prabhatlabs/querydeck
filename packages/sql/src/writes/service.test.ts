@@ -1,7 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { QueryDeckError } from "@querydeck/core";
-import { SqlCreateTableSchema, SqlDropTableSchema, SqlEditColumnSchema } from "@querydeck/types/zod";
-import { buildCreateTableStatements, buildDropTableStatements, buildEditColumnStatements } from "./service.js";
+import {
+  SqlCreateSchemaSchema,
+  SqlCreateTableSchema,
+  SqlCreateViewSchema,
+  SqlDropTableSchema,
+  SqlEditColumnSchema,
+} from "@querydeck/types/zod";
+import {
+  buildAddForeignKeyStatements,
+  buildCreateIndexStatements,
+  buildCreateSchemaStatements,
+  buildCreateTableStatements,
+  buildCreateViewStatements,
+  buildDropColumnStatements,
+  buildDropConstraintStatements,
+  buildDropIndexStatements,
+  buildDropSchemaStatements,
+  buildDropTableStatements,
+  buildEditColumnStatements,
+  buildRenameTableStatements,
+  buildTruncateTableStatements,
+} from "./service.js";
 
 const target = { workspace: "workspace-id", schema: "public", table: "users", from: "age" };
 
@@ -147,5 +167,117 @@ describe("column editing", () => {
     expect(SqlEditColumnSchema.safeParse(target).success).toBe(false);
     expect(SqlEditColumnSchema.safeParse({ ...target, defaultValue: "now(); DROP TABLE users" }).success).toBe(false);
     expect(SqlEditColumnSchema.safeParse({ ...target, dataType: "text; DROP TABLE users" }).success).toBe(false);
+  });
+});
+
+describe("DDL builders", () => {
+  test("drop column quotes identifiers", () => {
+    expect(buildDropColumnStatements({ schema: "public", table: "users", column: "age" })).toEqual([
+      { sql: 'ALTER TABLE "public"."users" DROP COLUMN "age"', params: [] },
+    ]);
+  });
+
+  test("create/drop index builds unique and composite indexes", () => {
+    expect(
+      buildCreateIndexStatements({
+        schema: "public",
+        table: "users",
+        name: "users_email_idx",
+        columns: ["email"],
+        unique: true,
+      }),
+    ).toEqual([
+      {
+        sql: 'CREATE UNIQUE INDEX "users_email_idx" ON "public"."users" ("email")',
+        params: [],
+      },
+    ]);
+    expect(
+      buildCreateIndexStatements({
+        schema: "public",
+        table: "users",
+        name: "users_tenant_email_idx",
+        columns: ["tenant_id", "email"],
+      })[0]!.sql,
+    ).toBe('CREATE INDEX "users_tenant_email_idx" ON "public"."users" ("tenant_id", "email")');
+    expect(buildDropIndexStatements({ schema: "public", name: "users_email_idx" })).toEqual([
+      { sql: 'DROP INDEX "public"."users_email_idx"', params: [] },
+    ]);
+  });
+
+  test("create index rejects empty or duplicate columns", () => {
+    for (const columns of [[], ["email", "email"]]) {
+      try {
+        buildCreateIndexStatements({ schema: "public", table: "users", name: "idx", columns });
+        expect.unreachable("expected invalid index input to fail");
+      } catch (error) {
+        expect(error).toBeInstanceOf(QueryDeckError);
+        expect((error as QueryDeckError).code).toBe("INVALID_WRITE");
+      }
+    }
+  });
+
+  test("truncate, rename, schema and constraint statements", () => {
+    expect(buildTruncateTableStatements({ schema: "public", table: "logs" })).toEqual([
+      { sql: 'TRUNCATE TABLE "public"."logs"', params: [] },
+    ]);
+    expect(buildTruncateTableStatements({ schema: "public", table: "logs", restartIdentity: true })[0]!.sql).toBe(
+      'TRUNCATE TABLE "public"."logs" RESTART IDENTITY',
+    );
+    expect(buildRenameTableStatements({ schema: "public", table: "users", newName: "accounts" })).toEqual([
+      { sql: 'ALTER TABLE "public"."users" RENAME TO "accounts"', params: [] },
+    ]);
+    expect(buildCreateSchemaStatements({ schema: "analytics" })).toEqual([
+      { sql: 'CREATE SCHEMA "analytics"', params: [] },
+    ]);
+    expect(buildDropSchemaStatements({ schema: "analytics" })).toEqual([
+      { sql: 'DROP SCHEMA "analytics"', params: [] },
+    ]);
+    expect(
+      buildAddForeignKeyStatements({
+        schema: "public",
+        table: "orders",
+        name: "orders_user_fkey",
+        column: "user_id",
+        refSchema: "public",
+        refTable: "users",
+        refColumn: "id",
+      }),
+    ).toEqual([
+      {
+        sql: 'ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_user_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."users" ("id")',
+        params: [],
+      },
+    ]);
+    expect(buildDropConstraintStatements({ schema: "public", table: "orders", name: "orders_user_fkey" })).toEqual([
+      { sql: 'ALTER TABLE "public"."orders" DROP CONSTRAINT "orders_user_fkey"', params: [] },
+    ]);
+  });
+
+  test("create view accepts only a single read-only SELECT", () => {
+    expect(
+      buildCreateViewStatements({ schema: "public", name: "active_users", sql: "SELECT id FROM users WHERE active;" })[0]!
+        .sql,
+    ).toBe('CREATE VIEW "public"."active_users" AS SELECT id FROM users WHERE active');
+    for (const sql of ["DELETE FROM users", "SELECT 1; DROP TABLE users", "SELECT 1; SELECT 2"]) {
+      try {
+        buildCreateViewStatements({ schema: "public", name: "v", sql });
+        expect.unreachable(`expected view definition to be rejected: ${sql}`);
+      } catch (error) {
+        expect(error).toBeInstanceOf(QueryDeckError);
+        expect((error as QueryDeckError).code).toBe("INVALID_WRITE");
+      }
+    }
+  });
+
+  test("validates DDL requests at the API boundary", () => {
+    expect(SqlCreateSchemaSchema.safeParse({ workspace: "w", schema: "analytics" }).success).toBe(true);
+    expect(SqlCreateSchemaSchema.safeParse({ workspace: "w", schema: "bad-name" }).success).toBe(false);
+    expect(
+      SqlCreateViewSchema.safeParse({ workspace: "w", schema: "public", name: "v", sql: "SELECT 1" }).success,
+    ).toBe(true);
+    expect(
+      SqlCreateViewSchema.safeParse({ workspace: "w", schema: "public", name: "v; drop", sql: "SELECT 1" }).success,
+    ).toBe(false);
   });
 });

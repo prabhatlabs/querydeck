@@ -72,7 +72,12 @@ export async function readTablePage(
   return withQueryLog(db, { actor, workspaceId, operation: `sql:data ${schema}.${table}` }, async () => {
     const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, table }]);
     const { limits, policy } = guard;
-    const { uri, ssl } = resolveWorkspaceForEngine(db, workspaceId, "postgres", bindingTargetFor(db, actor, workspaceId));
+    const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
+      db,
+      workspaceId,
+      "postgres",
+      bindingTargetFor(db, actor, workspaceId),
+    );
     const pageSize = Math.min(clampPageSize(opts.pageSize ?? 100), limits.maxPageSize, limits.maxRows);
     const page = Number.isFinite(opts.page) ? Math.max(1, Math.floor(opts.page as number)) : 1;
     const offset = (page - 1) * pageSize;
@@ -89,7 +94,7 @@ export async function readTablePage(
     const params = built.params;
     const order = opts.sortBy ? `ORDER BY ${quoteIdentifier(opts.sortBy)} ${opts.sortDir === "desc" ? "DESC" : "ASC"}` : "";
     const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
-    const client = getClientForWorkspace(workspaceId, uri, ssl);
+    const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
     const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
     const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified} ${where}`, params, session);
     const total = Number(countRows[0]?.c ?? 0);

@@ -1,4 +1,4 @@
-import { useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import SqlTableViewer from "../components/sql/SqlTableViewer";
 import DocumentViewer from "../components/mongo/DocumentViewer";
@@ -16,6 +16,7 @@ interface Ctx {
 export function SqlDataPage() {
   const { schema, table } = useParams<{ schema: string; table: string }>();
   const { workspace } = useOutletContext<Ctx>();
+  const nav = useNavigate();
   const s = decodeURIComponent(schema ?? ""),
     t = decodeURIComponent(table ?? "");
   if (!s || !t) return <StateMessage variant="info" title="Pick a table in the explorer to view its data." />;
@@ -26,6 +27,11 @@ export function SqlDataPage() {
       table={t}
       exportUrl={exportUrl(workspace.id, s, t, "csv")}
       exportJson={exportUrl(workspace.id, s, t, "json")}
+      onOpenTable={(nextSchema, nextTable) =>
+        nav(
+          `/workspaces/${workspace.id}/table/${encodeURIComponent(nextSchema)}/${encodeURIComponent(nextTable)}`,
+        )
+      }
     />
   );
 }

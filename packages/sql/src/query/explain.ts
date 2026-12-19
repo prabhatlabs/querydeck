@@ -16,10 +16,17 @@ import type { Actor, ExplainResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { enforceSqlPolicy } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
+import { consumeCanceled } from "./cancel.js";
 import { runSql } from "./run.js";
 import { sessionFromPolicy } from "./session.js";
 
-export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sql: string): Promise<ExplainResult> {
+export async function explainQuery(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  sql: string,
+  requestId?: string,
+): Promise<ExplainResult> {
   return withQueryLog(
     db,
     { actor, workspaceId, operation: `sql:explain ${sql.slice(0, 500)}` },
@@ -37,16 +44,25 @@ export async function explainQuery(db: Db, actor: Actor, workspaceId: string, sq
       const guard = resolveSqlGuard(db, actor, workspaceId, checks);
       if (actor.type === "agent") enforceSqlPolicy(guard.policy, c, sql);
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "postgres",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
-      const rows = await runSql(client, guard.limits.timeoutMs, explainSql, undefined, session);
+      let rows: Awaited<ReturnType<typeof runSql>>;
+      try {
+        rows = await runSql(client, guard.limits.timeoutMs, explainSql, undefined, session, requestId);
+      } catch (err) {
+        if (requestId && consumeCanceled(requestId)) {
+          throw new QueryDeckError("query canceled by user", "QUERY_CANCELED", 499);
+        }
+        throw err;
+      }
+      if (requestId) void consumeCanceled(requestId);
       const capped = rows.slice(0, guard.limits.maxRows);
       const visible =
         actor.type === "agent"

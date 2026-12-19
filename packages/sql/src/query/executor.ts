@@ -20,6 +20,7 @@ import type { Actor, QueryResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { enforceSqlPolicy, injectLimit, injectRowFilters } from "../parser/guard.js";
 import { getClientForWorkspace } from "../connection/pool.js";
+import { consumeCanceled } from "./cancel.js";
 import { runSql } from "./run.js";
 import { sessionFromPolicy } from "./session.js";
 import { enforcePlanPolicy } from "./plan.js";
@@ -30,6 +31,7 @@ export async function executeQuery(
   workspaceId: string,
   sql: string,
   params?: unknown[],
+  requestId?: string,
 ): Promise<QueryResult> {
   return withQueryLog(
     db,
@@ -68,19 +70,30 @@ export async function executeQuery(
       }
 
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "postgres",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
       if (actor.type === "agent") {
         await enforcePlanPolicy(client, executedSql, policy, limits.timeoutMs, params);
       }
       const started = Date.now();
       const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
-      const rows = await runSql(client, limits.timeoutMs, executedSql, params, session);
+      let rows: Awaited<ReturnType<typeof runSql>>;
+      try {
+        rows = await runSql(client, limits.timeoutMs, executedSql, params, session, requestId);
+      } catch (err) {
+        // The user canceled: report that instead of the driver's 57014 wording.
+        if (requestId && consumeCanceled(requestId)) {
+          throw new QueryDeckError("query canceled by user", "QUERY_CANCELED", 499);
+        }
+        throw err;
+      }
+      // A cancel that raced with completion leaves a stale marker behind.
+      if (requestId) void consumeCanceled(requestId);
       const duration_ms = Date.now() - started;
 
       const objectName = c.scopes[0]?.table;

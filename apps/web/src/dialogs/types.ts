@@ -13,7 +13,15 @@ export const DIALOGS = [
   "sqlAddColumn",
   "sqlEditColumn",
   "sqlCreateTable",
+  "sqlCreateSchema",
+  "sqlCreateView",
+  "sqlRenameTable",
+  "sqlCreateIndex",
+  "sqlAddForeignKey",
   "mongoCreateCollection",
+  "mongoCreateIndex",
+  "mongoRenameCollection",
+  "mongoDistinct",
   "schemaView",
   "openView",
   "saveView",
@@ -82,10 +90,60 @@ export type DialogPayloadMap = {
     schema: string;
     onSuccess?: (table: string) => void;
   };
+  sqlCreateSchema: {
+    workspaceId: string;
+    onSuccess?: (schema: string) => void;
+  };
+  sqlCreateView: {
+    workspaceId: string;
+    schema: string;
+    onSuccess?: (view: string) => void;
+  };
+  sqlRenameTable: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    onSuccess?: (newName: string) => void;
+  };
+  sqlCreateIndex: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    columns: string[];
+    onSuccess?: () => void;
+  };
+  sqlAddForeignKey: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    columns: string[];
+    onSuccess?: () => void;
+  };
   mongoCreateCollection: {
     workspaceId: string;
     db: string;
     onSuccess?: (collection: string) => void;
+  };
+  mongoCreateIndex: {
+    workspaceId: string;
+    db: string;
+    collection: string;
+    onSuccess?: () => void;
+  };
+  mongoRenameCollection: {
+    workspaceId: string;
+    db: string;
+    collection: string;
+    onSuccess?: (newName: string) => void;
+  };
+  mongoDistinct: {
+    workspaceId: string;
+    db: string;
+    collection: string;
+    /** Prefill the field input (e.g. from the hovered document column). */
+    field?: string;
+    /** Prefill the filter editor when the viewer's filter parses as an object. */
+    filter?: Record<string, unknown>;
   };
   schemaView: {
     workspaceId: string;

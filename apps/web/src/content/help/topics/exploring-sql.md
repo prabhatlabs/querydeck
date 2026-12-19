@@ -4,7 +4,10 @@ Open a PostgreSQL workspace and pick a table (or view) in the explorer. Database
 
 - Schemas → tables tree for the workspace; the search box filters by name.
 - Selecting a table opens `/workspaces/:id/table/:schema/:table`.
-- Tables are shown schema-qualified as `schema.table`.
+- Tables are shown schema-qualified as `schema.table`; views and materialized views use the eye icon and read like tables.
+- The explorer toolbar has a **Schema** button to create an empty schema and a refresh button that reloads schemas, tables and the open table.
+- Right-click a schema for **New table…**, **New view…** and **Delete schema…** (empty schemas only).
+- Right-click a table for **Add column…**, **Edit column…**, **Rename table…**, **Truncate table…** and **Delete table…**.
 
 ## Data tab
 
@@ -19,7 +22,9 @@ Open a PostgreSQL workspace and pick a table (or view) in the explorer. Database
 
 ## Structure tab
 
-Columns with types, nullability and defaults, primary-key and foreign-key constraints, and indexes.
+Columns with types, nullability and defaults, primary-key and foreign-key constraints, and indexes. The **Foreign keys** section pairs each column with its referenced `schema.table.column` (composite keys included); clicking a target opens that table.
+
+Structure actions: **Drop** on a column or constraint removes it after confirmation; **Add foreign key** creates a single-column foreign key; **Create index** opens a dialog with column checkboxes and a unique option; **Drop** on a non-primary index removes it. Every DDL action is confirmed, policy-checked server-side and logged.
 
 ## Role script
 

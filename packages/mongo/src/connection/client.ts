@@ -7,6 +7,8 @@ import type { SslMode } from "@querydeck/types";
 
 export interface MongoClientOptions {
   ssl?: SslMode;
+  /** Per-workspace connection timeout in ms; null/undefined uses the 10s default. */
+  connectTimeoutMs?: number | null;
 }
 
 export function createMongoClient(url: string, opts: MongoClientOptions = {}) {
@@ -19,7 +21,12 @@ export function createMongoClient(url: string, opts: MongoClientOptions = {}) {
   // Driver itself percent-decodes user/pass/db; passing the trimmed raw keeps
   // SRV + multi-host handling inside the driver, while `parsed` (decoded) is
   // available for callers that need host/db/searchParams without re-parsing.
-  return new MongoClient(parsed.raw, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000, tls });
+  const connectTimeoutMs = opts.connectTimeoutMs ?? 10000;
+  return new MongoClient(parsed.raw, {
+    serverSelectionTimeoutMS: connectTimeoutMs,
+    connectTimeoutMS: connectTimeoutMs,
+    tls,
+  });
 }
 
 export type MongoClientHandle = ReturnType<typeof createMongoClient>;

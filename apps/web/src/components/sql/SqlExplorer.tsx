@@ -1,8 +1,10 @@
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
-import { Eye, Table } from "lucide-react";
+import { Button } from "@querydeck/ui/components/ui/button";
+import { Eye, Plus, RefreshCw, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlSchemaMenuItems, useSqlTableMenuBuilder } from "../../menus/explorerMenu";
+import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
 
@@ -21,9 +23,15 @@ export default function SqlExplorer({
   onSelect: (schema: string, table: string) => void;
   onDeselect?: () => void;
 }) {
-  const { schemas, tablesBySchema, fetchSchemas } = useSqlExplorerStore(
-    useShallow((s) => ({ schemas: s.schemas, tablesBySchema: s.tablesBySchema, fetchSchemas: s.fetchSchemas })),
+  const { schemas, tablesBySchema, fetchSchemas, fetchTablesFor } = useSqlExplorerStore(
+    useShallow((s) => ({
+      schemas: s.schemas,
+      tablesBySchema: s.tablesBySchema,
+      fetchSchemas: s.fetchSchemas,
+      fetchTablesFor: s.fetchTablesFor,
+    })),
   );
+  const openDialog = useDialogStore((s) => s.open);
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
   const prevWorkspaceRef = useRef(workspaceId);
@@ -63,31 +71,74 @@ export default function SqlExplorer({
     );
   });
 
-  if (schemas.status === "loading" && !schemas.items.length) return <SkeletonTree rows={6} className="p-3" />;
-  if (schemas.status === "error")
-    return <StateMessage variant="error" boxed={false} title={schemas.error} className="p-3" />;
-  if (!schemas.items.length)
-    return <StateMessage variant="info" title="No schemas. Check the connection URI." className="p-3" />;
+  function refreshExplorer() {
+    void fetchSchemas(workspaceId);
+    if (openSchema) void fetchTablesFor(workspaceId, openSchema);
+    if (selectedSchema && selectedTable) {
+      const state = useSqlExplorerStore.getState();
+      void state.fetchDescribe(workspaceId, selectedSchema, selectedTable);
+      void state.fetchData(workspaceId, selectedSchema, selectedTable);
+    }
+  }
 
   return (
-    <div className="h-full overflow-y-auto">
-      {visibleSchemas.map((s) => (
-        <SchemaNode
-          key={s.schema_name}
-          workspaceId={workspaceId}
-          schema={s.schema_name}
-          open={openSchema === s.schema_name || searchActive}
-          searchQuery={searchQuery}
-          selectedSchema={selectedSchema}
-          selectedTable={selectedTable}
-          onToggle={() => setOpenSchema(openSchema === s.schema_name ? null : s.schema_name)}
-          onSelect={onSelect}
-          onDeselect={onDeselect}
-        />
-      ))}
-      {searchActive && visibleSchemas.length === 0 && (
-        <StateMessage variant="info" title="No matching schemas or tables" className="p-3" />
-      )}
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1"
+          onClick={() =>
+            openDialog("sqlCreateSchema", {
+              workspaceId,
+              onSuccess: (schema) => {
+                void fetchSchemas(workspaceId);
+                setOpenSchema(schema);
+              },
+            })
+          }
+        >
+          <Plus className="size-3.5" /> Schema
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Refresh explorer"
+          title="Refresh explorer"
+          onClick={refreshExplorer}
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {schemas.status === "loading" && !schemas.items.length ? (
+          <SkeletonTree rows={6} className="p-3" />
+        ) : schemas.status === "error" ? (
+          <StateMessage variant="error" boxed={false} title={schemas.error} className="p-3" />
+        ) : !schemas.items.length ? (
+          <StateMessage variant="info" title="No schemas. Check the connection URI." className="p-3" />
+        ) : (
+          <>
+            {visibleSchemas.map((s) => (
+              <SchemaNode
+                key={s.schema_name}
+                workspaceId={workspaceId}
+                schema={s.schema_name}
+                open={openSchema === s.schema_name || searchActive}
+                searchQuery={searchQuery}
+                selectedSchema={selectedSchema}
+                selectedTable={selectedTable}
+                onToggle={() => setOpenSchema(openSchema === s.schema_name ? null : s.schema_name)}
+                onSelect={onSelect}
+                onDeselect={onDeselect}
+              />
+            ))}
+            {searchActive && visibleSchemas.length === 0 && (
+              <StateMessage variant="info" title="No matching schemas or tables" className="p-3" />
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -137,8 +188,13 @@ function SchemaNode({
           items: entry.items.map((t) => ({
             key: t.table_name,
             label: t.table_name,
-            icon: t.table_type === "VIEW" ? <Eye className="size-3.5" /> : <Table className="size-3.5" />,
-            menu: tableMenu(t.table_name, t.table_type === "VIEW"),
+            icon:
+              t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW" ? (
+                <Eye className="size-3.5" />
+              ) : (
+                <Table className="size-3.5" />
+              ),
+            menu: tableMenu(t.table_name, t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW"),
           })),
         }
       }

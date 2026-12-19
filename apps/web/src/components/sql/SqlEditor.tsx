@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { TriangleAlert } from "lucide-react";
+import { AlignLeft, Download, Plus, TriangleAlert, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
@@ -13,21 +13,52 @@ import {
 } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useDialogStore } from "../../store/dialog";
+import { api } from "../../lib/api";
+import {
+  activeTab,
+  addTab as addTabState,
+  closeTab as closeTabState,
+  loadTabs,
+  saveTabs,
+  switchTo,
+  withActiveSql,
+  type SqlTabState,
+} from "../../lib/sqlTabs";
 import { sortRows } from "../../lib/valueUtils";
+import { formatSql } from "../../lib/sqlFormat";
+import { sqlCompletions, trailingQualifier } from "../../lib/sqlCompletion";
+import { downloadResult } from "../../lib/resultExport";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
-import { cellText, JsonViewer, SkeletonRows, StateMessage } from "@querydeck/ui";
+import { cellText, JsonViewer, SkeletonRows, StateMessage, TruncationNotice } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
+import SqlHistoryPanel from "./SqlHistoryPanel";
 
 export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const pendingSqlRef = useRef<string | null>(null);
+  const runRef = useRef<() => void>(() => {});
+  const completionRef = useRef<import("@querydeck/types").SqlCompletionResponse>([]);
   const [view, setView] = useState("table");
   const [explain, setExplain] = useState(false);
-  const { query, runQuery } = useSqlExplorerStore(useShallow((s) => ({ query: s.query, runQuery: s.runQuery })));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tabState, setTabState] = useState<SqlTabState>(() => loadTabs(workspaceId));
+  // Event handlers read the latest tabs without re-binding Monaco callbacks.
+  const tabStateRef = useRef(tabState);
+  useEffect(() => {
+    tabStateRef.current = tabState;
+  }, [tabState]);
+  const { query, runQuery, cancelQuery, resumeQuery } = useSqlExplorerStore(
+    useShallow((s) => ({
+      query: s.query,
+      runQuery: s.runQuery,
+      cancelQuery: s.cancelQuery,
+      resumeQuery: s.resumeQuery,
+    })),
+  );
   const openDialog = useDialogStore((s) => s.open);
   const { resolvedTheme } = useTheme();
   const monacoTheme = resolvedTheme === "light" ? "light" : "vs-dark";
@@ -105,28 +136,162 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     setDetailFields(fields);
   }, [expandedIndex, rows, cols]);
 
+  // Schema/table/column metadata for autocomplete; refreshed per workspace.
+  useEffect(() => {
+    let live = true;
+    api
+      .sqlCompletion(workspaceId)
+      .then((data) => {
+        if (live) completionRef.current = data ?? [];
+      })
+      .catch(() => {
+        if (live) completionRef.current = [];
+      });
+    return () => {
+      live = false;
+    };
+  }, [workspaceId]);
+
   useEffect(() => {
     let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let sub: monaco.IDisposable | null = null;
+    let completionProvider: monaco.IDisposable | null = null;
     (async () => {
       const monaco = await import("monaco-editor");
       if (disposed || !mountRef.current) return;
       const pendingSql = pendingSqlRef.current;
       pendingSqlRef.current = null;
-      editorRef.current = monaco.editor.create(mountRef.current, {
-        value: pendingSql ?? "SELECT * FROM information_schema.tables LIMIT 10;",
+      const editor = monaco.editor.create(mountRef.current, {
+        value: pendingSql ?? activeTab(tabState).sql,
         language: "sql",
         theme: monacoTheme,
         minimap: { enabled: false },
       });
+      editorRef.current = editor;
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current());
+      // Debounced: keep the active tab's buffer (and its label) in sync while typing.
+      sub = editor.onDidChangeModelContent(() => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          const value = editorRef.current?.getValue() ?? "";
+          setTabState((prev) => withActiveSql(prev, value));
+        }, 400);
+      });
+      completionProvider = monaco.languages.registerCompletionItemProvider("sql", {
+        triggerCharacters: [".", " "],
+        provideCompletionItems(model, position) {
+          const textBefore = model.getValueInRange({
+            startLineNumber: 1,
+            startColumn: 1,
+            endLineNumber: position.lineNumber,
+            endColumn: position.column,
+          });
+          const word = model.getWordUntilPosition(position);
+          const range = {
+            startLineNumber: position.lineNumber,
+            endLineNumber: position.lineNumber,
+            startColumn: word.startColumn,
+            endColumn: word.endColumn,
+          };
+          const kinds = {
+            schema: monaco.languages.CompletionItemKind.Module,
+            table: monaco.languages.CompletionItemKind.Struct,
+            column: monaco.languages.CompletionItemKind.Field,
+          };
+          return {
+            suggestions: sqlCompletions(completionRef.current, trailingQualifier(textBefore)).map((s) => ({
+              label: s.label,
+              kind: kinds[s.kind],
+              detail: s.detail,
+              insertText: s.label,
+              range,
+            })),
+          };
+        },
+      });
     })();
     return () => {
       disposed = true;
+      if (timer) clearTimeout(timer);
+      sub?.dispose();
+      completionProvider?.dispose();
       editorRef.current?.dispose();
       editorRef.current = null;
     };
     // Mount once; theme changes are applied via setTheme below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Tabs are per workspace and persisted in the browser. The ref (not the
+  // workspaceId prop) selects the key so a workspace switch can never write the
+  // old workspace's tabs under the new one before the reload below runs.
+  const tabsWorkspaceRef = useRef(workspaceId);
+  useEffect(() => {
+    saveTabs(tabsWorkspaceRef.current, tabState);
+  }, [tabState]);
+
+  // Workspace switch reuses this editor instance: flush the old workspace,
+  // then load the new one's tabs into the same Monaco editor.
+  useEffect(() => {
+    if (tabsWorkspaceRef.current === workspaceId) return;
+    const oldWorkspace = tabsWorkspaceRef.current;
+    const oldValue = editorRef.current?.getValue();
+    if (oldValue !== undefined) saveTabs(oldWorkspace, withActiveSql(tabStateRef.current, oldValue));
+    tabsWorkspaceRef.current = workspaceId;
+    const loaded = loadTabs(workspaceId);
+    setTabState(loaded);
+    const sql = activeTab(loaded).sql;
+    if (editorRef.current) editorRef.current.setValue(sql);
+    else pendingSqlRef.current = sql;
+  }, [workspaceId]);
+
+  function applyTabState(next: SqlTabState) {
+    setTabState(next);
+    const sql = activeTab(next).sql;
+    if (editorRef.current) {
+      if (editorRef.current.getValue() !== sql) editorRef.current.setValue(sql);
+    } else {
+      pendingSqlRef.current = sql;
+    }
+  }
+
+  const currentSql = () => editorRef.current?.getValue() ?? activeTab(tabStateRef.current).sql;
+
+  function switchTab(id: string) {
+    const next = switchTo(tabStateRef.current, id, currentSql());
+    if (next !== tabStateRef.current) applyTabState(next);
+  }
+
+  function addTab() {
+    applyTabState(addTabState(tabStateRef.current, currentSql()));
+  }
+
+  function closeTab(id: string) {
+    const saved = withActiveSql(tabStateRef.current, currentSql());
+    const next = closeTabState(saved, id);
+    if (next !== saved) applyTabState(next);
+  }
+
+  function loadSql(sql: string) {
+    if (!editorRef.current) {
+      pendingSqlRef.current = sql;
+      return;
+    }
+    editorRef.current.setValue(sql);
+    editorRef.current.focus();
+    setTabState((prev) => withActiveSql(prev, sql));
+  }
+
+  // Run only the selected text when there is a selection.
+  function selectedSql(): string | null {
+    const editor = editorRef.current;
+    if (!editor) return null;
+    const selection = editor.getSelection();
+    if (!selection || selection.isEmpty()) return null;
+    const text = editor.getModel()?.getValueInRange(selection) ?? "";
+    return text.trim() ? text : null;
+  }
 
   useEffect(() => {
     let live = true;
@@ -138,7 +303,51 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     };
   }, [monacoTheme]);
 
-  const run = () => runQuery(workspaceId, editorRef.current?.getValue() ?? "", explain);
+  // Best-effort pre-run warning: classify first, confirm when the statement can
+  // modify data (or executes via EXPLAIN ANALYZE). The server remains the gate.
+  const run = async () => {
+    const sql = selectedSql() ?? editorRef.current?.getValue() ?? "";
+    if (!sql.trim()) return;
+    try {
+      const cls = await api.sqlClassify({ sql });
+      const executes = cls.explainAnalyze || (!explain && cls.writes);
+      if (executes) {
+        openDialog("confirm", {
+          title: cls.explainAnalyze ? "EXPLAIN ANALYZE executes this statement" : "This statement modifies data",
+          description: [
+            `Types: ${cls.types.join(", ")}`,
+            cls.tables.length > 0 ? `Tables: ${cls.tables.join(", ")}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          confirmLabel: "Run anyway",
+          destructive: true,
+          onConfirm: () => runQuery(workspaceId, sql, explain),
+        });
+        return;
+      }
+    } catch {
+      // Parse errors are reported by the server when the query runs.
+    }
+    await runQuery(workspaceId, sql, explain);
+  };
+  runRef.current = () => {
+    if (!running) void run();
+  };
+
+  function formatEditorSql() {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const sql = editor.getValue();
+    if (!sql.trim()) return;
+    try {
+      const formatted = formatSql(sql);
+      editor.setValue(formatted);
+      setTabState((prev) => withActiveSql(prev, formatted));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not format SQL");
+    }
+  }
 
   function saveAsView() {
     const sql = editorRef.current?.getValue() ?? "";
@@ -154,8 +363,10 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       workspaceId,
       onSelect: (definition) => {
         if (!isSqlSavedViewDefinition(definition)) return;
-        if (editorRef.current) editorRef.current.setValue(definition.sql);
-        else pendingSqlRef.current = definition.sql;
+        if (editorRef.current) {
+          editorRef.current.setValue(definition.sql);
+          setTabState((prev) => withActiveSql(prev, definition.sql));
+        } else pendingSqlRef.current = definition.sql;
       },
     });
   }
@@ -163,8 +374,16 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={run} disabled={running}>
+        <Button onClick={run} disabled={running} title="Run (Ctrl/Cmd+Enter)">
           {running ? "Running..." : "Run"}
+        </Button>
+        {running && (
+          <Button variant="destructive" onClick={() => void cancelQuery()}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="outline" onClick={formatEditorSql} title="Format SQL">
+          <AlignLeft className="size-3.5" /> Format
         </Button>
         <Button variant={explain ? "default" : "outline"} onClick={() => setExplain(!explain)}>
           EXPLAIN
@@ -175,7 +394,9 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
         <Button variant="outline" onClick={saveAsView}>
           Save as view
         </Button>
-        <span className="text-xs text-muted-foreground">Cancel via 30s timeout.</span>
+        <Button variant="outline" onClick={() => setHistoryOpen((open) => !open)}>
+          History
+        </Button>
         {queryResult?.writes && (
           <Badge variant="destructive" className="ml-auto gap-1">
             <TriangleAlert className="size-3.5" /> Destructive statement — server-confirmed write
@@ -186,6 +407,41 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             <TriangleAlert className="size-3.5" /> EXPLAIN ANALYZE executes the query!
           </Badge>
         )}
+      </div>
+
+      <SqlHistoryPanel workspaceId={workspaceId} open={historyOpen} onLoad={loadSql} />
+
+      <div className="mt-3 flex flex-wrap items-center gap-1">
+        {tabState.tabs.map((tab) => (
+          <div
+            key={tab.id}
+            className={`flex items-center gap-1 border px-2 py-1 text-xs ${
+              tab.id === tabState.activeId
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            <button
+              type="button"
+              className="max-w-40 truncate"
+              title={tab.title}
+              onClick={() => switchTab(tab.id)}
+            >
+              {tab.title}
+            </button>
+            <button
+              type="button"
+              aria-label={`Close ${tab.title}`}
+              className="opacity-60 hover:opacity-100"
+              onClick={() => closeTab(tab.id)}
+            >
+              <X className="size-3" />
+            </button>
+          </div>
+        ))}
+        <Button variant="ghost" size="icon-sm" aria-label="New tab" onClick={addTab}>
+          <Plus className="size-3.5" />
+        </Button>
       </div>
 
       <div ref={mountRef} className="mt-3 h-75 overflow-hidden border" />
@@ -209,7 +465,38 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             <span>types: [{queryResult.types.join(", ")}]</span>
             {queryResult.tables.length > 0 && <span>tables: [{queryResult.tables.join(", ")}]</span>}
             {queryResult.summary && <span>{queryResult.summary}</span>}
+            {cols.length > 0 && rawRows.length > 0 && (
+              <span className="ml-auto flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => downloadResult(rawRows, cols, "csv", `${workspaceId}-query`)}
+                >
+                  <Download className="size-3.5" /> CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => downloadResult(rawRows, cols, "json", `${workspaceId}-query`)}
+                >
+                  <Download className="size-3.5" /> JSON
+                </Button>
+              </span>
+            )}
           </div>
+          {queryResult.truncated && (
+            <TruncationNotice
+              className="mt-2"
+              loaded={queryResult.rows.length}
+              total={queryResult.row_count}
+              loading={query.resuming}
+              error={query.resumeError}
+              hasMore={queryResult.next_offset !== null}
+              onLoadMore={() =>
+                resumeQuery(workspaceId, queryResult.query_id, queryResult.next_offset ?? 0)
+              }
+            />
+          )}
           <Tabs value={view} onValueChange={setView} className="mt-2">
             <TabsList>
               <TabsTrigger value="table">Table</TabsTrigger>

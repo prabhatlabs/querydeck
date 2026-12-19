@@ -11,6 +11,20 @@ export const SQL_TOOL_NAMES = [
   "sql_insert_record",
   "sql_update_record",
   "sql_delete_record",
+  "sql_create_table",
+  "sql_drop_table",
+  "sql_add_column",
+  "sql_edit_column",
+  "sql_drop_column",
+  "sql_create_index",
+  "sql_drop_index",
+  "sql_truncate_table",
+  "sql_rename_table",
+  "sql_create_schema",
+  "sql_drop_schema",
+  "sql_create_view",
+  "sql_add_foreign_key",
+  "sql_drop_constraint",
 ] as const;
 
 export const MONGO_TOOL_NAMES = [
@@ -22,6 +36,13 @@ export const MONGO_TOOL_NAMES = [
   "mongo_distinct",
   "mongo_aggregate",
   "mongo_write",
+  "mongo_explain",
+  "mongo_create_collection",
+  "mongo_drop_collection",
+  "mongo_create_index",
+  "mongo_drop_index",
+  "mongo_drop_database",
+  "mongo_rename_collection",
 ] as const;
 
 export const META_TOOL_NAMES = [
