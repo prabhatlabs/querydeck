@@ -1,5 +1,5 @@
 import type { Engine } from "./engine.js";
-import type { SslMode } from "./ssl.js";
+import type { SslMode, TlsInput } from "./ssl.js";
 import type { PolicyEnvironment } from "./policy.js";
 
 export interface WorkspaceRow {
@@ -9,6 +9,7 @@ export interface WorkspaceRow {
   environment: PolicyEnvironment;
   connection_uri_enc: string | null;
   replica_uri_enc: string | null;
+  tls_config_enc: string | null;
   ssl_mode: SslMode;
   connect_timeout_ms: number | null;
   created_at: string;
@@ -35,6 +36,9 @@ export interface WorkspaceDetail {
   /** True when the URI is held only in server memory (not persisted). */
   session_credentials: boolean;
   has_replica: boolean;
+  /** TLS material presence only; the PEM text is never returned here. */
+  has_ca_cert: boolean;
+  has_client_cert: boolean;
   connect_timeout_ms: number | null;
 }
 
@@ -51,6 +55,7 @@ export interface CreateWorkspaceInput {
   connectionUri?: string;
   replicaUri?: string;
   ssl?: SslMode;
+  tls?: TlsInput;
   /** False keeps the URI in server memory only (never persisted). Defaults to true. */
   persistCredentials?: boolean;
   /** Per-workspace connection timeout in milliseconds. Null uses the driver default. */
@@ -63,6 +68,7 @@ export interface UpdateWorkspaceInput {
   connectionUri?: string;
   replicaUri?: string;
   ssl?: SslMode;
+  tls?: TlsInput;
   persistCredentials?: boolean;
   connectTimeoutMs?: number | null;
 }

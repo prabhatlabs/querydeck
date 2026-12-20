@@ -9,6 +9,7 @@ import type {
   CreateWorkspaceInput,
   UpdateWorkspaceInput,
   SslMode,
+  TlsInput,
   Engine,
   LogListResponse,
   LogQuery,
@@ -19,6 +20,7 @@ import type {
   SchemaRow,
   TableRow,
   DescribeTable,
+  SqlTableDdl,
   EditColumnInput,
   CreateTableInput,
   DropTableInput,
@@ -27,14 +29,21 @@ import type {
   CreateViewInput,
   AddForeignKeyInput,
   DropConstraintInput,
+  AddConstraintInput,
+  SqlObjectDefinition,
+  SqlObjectKind,
   SqlCompletionResponse,
+  SqlSchemaObjects,
   PageQuery,
+  TableFilter,
   PageResult,
   QueryResult,
   ExplainResult,
   SqlResumeInput,
   SqlResumeResponse,
   SqlClassifyResponse,
+  SavedQueryDefinition,
+  SavedQueryPublic,
   CancelQueryResponse,
   SortDir,
   DatabaseRow,
@@ -51,6 +60,7 @@ import type {
   MongoDistinctResponse,
   MongoExplainInput,
   MongoExplainResponse,
+  MongoHistoryEntry,
   MongoIndexKey,
   MongoWriteOp,
   SqlWriteOp,
@@ -79,6 +89,9 @@ import type {
   SchemaViewport,
   SimulationInput,
   SimulationResult,
+  SqlImportInput,
+  MongoImportInput,
+  ImportResult,
 } from "@querydeck/types";
 
 export type { WorkspacePublic as Workspace, LogListResponse, LogQuery, LogRow } from "@querydeck/types";
@@ -104,12 +117,8 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, {
-    credentials: "include",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
+async function request<T>(path: string, init: RequestInit | undefined, headers: Record<string, string>): Promise<T> {
+  const r = await fetch(path, { credentials: "include", ...init, headers });
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: string; message?: string; issues?: ApiIssue[] } | null;
     throw new ApiError(
@@ -120,6 +129,15 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
   return r.json() as Promise<T>;
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  return request<T>(path, init, { "Content-Type": "application/json", ...(init?.headers as Record<string, string>) });
+}
+
+/** Raw text request body for CSV/JSON import payloads. */
+async function postText<T>(path: string, text: string): Promise<T> {
+  return request<T>(path, { method: "POST", body: text }, { "Content-Type": "text/plain; charset=utf-8" });
 }
 
 /** POST /api/sql/query — explain:true returns an ExplainResult, otherwise a QueryResult. */
@@ -165,12 +183,17 @@ export const api = {
     req<WorkspacePublic>(`/api/workspaces/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(b) }),
   deleteWorkspace: (id: string) =>
     req<{ deleted: boolean }>(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  testWorkspace: (id: string, connectionUri?: string, ssl?: SslMode) =>
+  duplicateWorkspace: (id: string, name?: string) =>
+    req<WorkspacePublic>(`/api/workspaces/${encodeURIComponent(id)}/duplicate`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  testWorkspace: (id: string, connectionUri?: string, ssl?: SslMode, tls?: TlsInput) =>
     req<WorkspaceTestResult>(`/api/workspaces/${encodeURIComponent(id)}/test`, {
       method: "POST",
-      body: JSON.stringify({ connectionUri, ssl }),
+      body: JSON.stringify({ connectionUri, ssl, tls }),
     }),
-  testNewWorkspace: (b: { engine: Engine; connectionUri: string; ssl?: SslMode }) =>
+  testNewWorkspace: (b: { engine: Engine; connectionUri: string; ssl?: SslMode; tls?: TlsInput }) =>
     req<WorkspaceTestResult>("/api/workspaces/test", { method: "POST", body: JSON.stringify(b) }),
   pingWorkspace: (id: string) =>
     req<WorkspaceTestResult>(`/api/workspaces/${encodeURIComponent(id)}/ping`, {
@@ -183,6 +206,8 @@ export const api = {
   tables: (w: string, schema?: string) => req<TableRow[]>(`/api/sql/tables?${qs({ workspace: w, schema })}`),
   describe: (w: string, schema: string, table: string) =>
     req<DescribeTable>(`/api/sql/describe?${qs({ workspace: w, schema, table })}`),
+  sqlDdl: (w: string, schema: string, table: string) =>
+    req<SqlTableDdl>(`/api/sql/ddl?${qs({ workspace: w, schema, table })}`),
   data: (w: string, schema: string, table: string, p: PageQuery = {}, signal?: AbortSignal) => {
     const q = qs({
       workspace: w,
@@ -234,6 +259,8 @@ export const api = {
   sqlSchemaGraph: (w: string, schema: string) =>
     req<import("@querydeck/types").SqlSchemaGraph>(`/api/sql/schema-graph?${qs({ workspace: w, schema })}`),
   sqlCompletion: (w: string) => req<SqlCompletionResponse>(`/api/sql/completion?${qs({ workspace: w })}`),
+  sqlObjects: (w: string, schema: string) =>
+    req<SqlSchemaObjects>(`/api/sql/objects?${qs({ workspace: w, schema })}`),
   sqlDropColumn: (b: { workspace: string; schema: string; table: string; column: string }) =>
     req<WriteResult>("/api/sql/drop-column", { method: "POST", body: JSON.stringify(b) }),
   sqlCreateIndex: (b: {
@@ -260,11 +287,51 @@ export const api = {
     req<WriteResult>("/api/sql/add-foreign-key", { method: "POST", body: JSON.stringify(b) }),
   sqlDropConstraint: (b: DropConstraintInput & { workspace: string }) =>
     req<WriteResult>("/api/sql/drop-constraint", { method: "POST", body: JSON.stringify(b) }),
+  sqlAddConstraint: (b: AddConstraintInput & { workspace: string }) =>
+    req<WriteResult>("/api/sql/add-constraint", { method: "POST", body: JSON.stringify(b) }),
+  sqlObjectDefinition: (
+    w: string,
+    b: { schema: string; kind: SqlObjectKind; name: string; identityArgs?: string; table?: string },
+  ) => req<SqlObjectDefinition>(`/api/sql/object-definition?${qs({ workspace: w, ...b })}`),
+  sqlTransaction: (b: { workspace: string; sql: string; requestId?: string }) =>
+    req<QueryResult>("/api/sql/transaction", { method: "POST", body: JSON.stringify(b) }),
+  sqlImport: (b: SqlImportInput) => {
+    const { data, ...opts } = b;
+    return postText<ImportResult>(
+      `/api/sql/import?${qs({
+        workspace: opts.workspace,
+        schema: opts.schema,
+        table: opts.table,
+        format: opts.format,
+        conflict: opts.conflict,
+        conflictColumns: opts.conflictColumns?.length ? JSON.stringify(opts.conflictColumns) : undefined,
+        columns: opts.columns?.length ? JSON.stringify(opts.columns) : undefined,
+        header: opts.header,
+        emptyAsNull: opts.emptyAsNull,
+      })}`,
+      data,
+    );
+  },
 
   // log
   log: (query: LogQuery = {}) => req<LogListResponse>(`/api/log?${qs(query)}`),
   purgeLog: (b: LogPurgeRequest) =>
     req<LogPurgeResponse>("/api/log/purge", { method: "POST", body: JSON.stringify(b) }),
+
+  // personal saved queries (human-only editor snippets)
+  savedQueries: (w: string) => req<SavedQueryPublic[]>(`/api/saved-queries?${qs({ workspace: w })}`),
+  createSavedQuery: (b: {
+    workspace: string;
+    name: string;
+    description?: string | null;
+    definition: SavedQueryDefinition;
+  }) => req<SavedQueryPublic>("/api/saved-queries", { method: "POST", body: JSON.stringify(b) }),
+  updateSavedQuery: (
+    id: string,
+    b: { name?: string; description?: string | null; definition?: SavedQueryDefinition },
+  ) => req<SavedQueryPublic>(`/api/saved-queries/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(b) }),
+  deleteSavedQuery: (id: string) =>
+    req<{ deleted: boolean }>(`/api/saved-queries/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // mongo
   mongoDatabases: (w: string) => req<DatabaseRow[]>(`/api/mongo/databases?${qs({ workspace: w })}`),
@@ -326,8 +393,27 @@ export const api = {
     req<WriteResult>("/api/mongo/rename-collection", { method: "POST", body: JSON.stringify(b) }),
   mongoExplain: (b: MongoExplainInput & { workspace: string }) =>
     req<MongoExplainResponse>("/api/mongo/explain", { method: "POST", body: JSON.stringify(b) }),
+  mongoHistory: (w: string, limit = 50) =>
+    req<MongoHistoryEntry[]>(`/api/mongo/history?${qs({ workspace: w, limit })}`),
   mongoRoleScript: (workspace: string, mode: RoleScriptMode, role: string) =>
     req<{ script: string }>(`/api/mongo/role-script?${qs({ workspace, mode, role })}`),
+  mongoImport: (b: MongoImportInput) => {
+    const { data, ...opts } = b;
+    return postText<ImportResult>(
+      `/api/mongo/import?${qs({
+        workspace: opts.workspace,
+        db: opts.db,
+        collection: opts.collection,
+        format: opts.format,
+        conflict: opts.conflict,
+        columns: opts.columns?.length ? JSON.stringify(opts.columns) : undefined,
+        header: opts.header,
+        emptyAsNull: opts.emptyAsNull,
+        inferTypes: opts.inferTypes,
+      })}`,
+      data,
+    );
+  },
 
   // settings
   encryptionStatus: () => req<EncryptionStatus>("/api/settings/encryption"),
@@ -413,10 +499,58 @@ export const api = {
     req<SimulationResult>("/api/policies/simulate", { method: "POST", body: JSON.stringify(b) }),
 };
 
-export function exportUrl(workspace: string, schema: string, table: string, format: ExportFormat) {
-  return `/api/sql/export?${qs({ workspace, schema, table, format })}`;
+export interface ExportQueryOptions {
+  filters?: TableFilter[];
+  sortBy?: string;
+  sortDir?: SortDir;
 }
 
-export function exportMongoUrl(workspace: string, db: string, collection: string, format: ExportFormat) {
-  return `/api/mongo/export?${qs({ workspace, db, collection, format })}`;
+export function exportUrl(
+  workspace: string,
+  schema: string,
+  table: string,
+  format: ExportFormat,
+  opts: ExportQueryOptions = {},
+) {
+  return `/api/sql/export?${qs({
+    workspace,
+    schema,
+    table,
+    format,
+    sortBy: opts.sortBy,
+    sortDir: opts.sortBy ? (opts.sortDir ?? "asc") : undefined,
+    filters: opts.filters?.length ? JSON.stringify(opts.filters) : undefined,
+  })}`;
+}
+
+export interface MongoExportOptions {
+  /** Filter/projection/sort as JSON text, exactly as the viewer holds them. */
+  filter?: string;
+  projection?: string;
+  sort?: string;
+}
+
+/** Drop an empty JSON object so `{}` never bloats the URL. */
+function nonEmptyJson(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  return trimmed === "" || trimmed === "{}" ? undefined : trimmed;
+}
+
+export function exportMongoUrl(
+  workspace: string,
+  db: string,
+  collection: string,
+  format: ExportFormat,
+  opts: MongoExportOptions = {},
+) {
+  return `/api/mongo/export?${qs({
+    workspace,
+    db,
+    collection,
+    format,
+    filter: nonEmptyJson(opts.filter),
+    projection: nonEmptyJson(opts.projection),
+    sort: nonEmptyJson(opts.sort),
+  })}`;
 }

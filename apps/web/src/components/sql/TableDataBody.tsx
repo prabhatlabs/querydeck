@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   cellText,
   DataDetailSplit,
@@ -25,6 +25,12 @@ import {
   useWorkspaceLayoutStore,
 } from "../../store/workspaceLayout";
 import JsonEditor from "../common/JsonEditor";
+import {
+  DEFAULT_COLUMN_WIDTH,
+  parseColumnWidths,
+  serializeColumnWidths,
+  withColumnWidth,
+} from "../../lib/columnWidths";
 
 interface TableDataBodyProps {
   data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery };
@@ -48,6 +54,13 @@ interface TableDataBodyProps {
   openAddColumn: () => void;
   p: PageQuery;
   toggleSort: (col: string) => void;
+  /** When provided with onColumnFilterChange, each header gets a filter input. */
+  columnFilters?: Record<string, string>;
+  onColumnFilterChange?: (column: string, value: string) => void;
+  /** Columns that are FK sources on this page (rendered as links). */
+  foreignKeyColumns?: Set<string>;
+  /** Open the referenced row's table; the parent builds the target filters. */
+  onOpenForeignKey?: (column: string, row: Record<string, unknown>) => void;
   detailView: "json" | "form";
   setDetailView: (v: "json" | "form") => void;
   detailJson: string;
@@ -67,6 +80,11 @@ interface TableDataBodyProps {
   };
   /** Lets the editor bound the result area height while the data page stretches to fill. */
   containerClassName?: string;
+  /**
+   * localStorage key for remembered column widths. When omitted the grid keeps
+   * its fixed-width columns and renders no resize handles.
+   */
+  widthsKey?: string;
 }
 
 export default function TableDataBody({
@@ -91,6 +109,10 @@ export default function TableDataBody({
   openAddColumn,
   p,
   toggleSort,
+  columnFilters,
+  onColumnFilterChange,
+  foreignKeyColumns,
+  onOpenForeignKey,
   detailView,
   setDetailView,
   detailJson,
@@ -102,6 +124,7 @@ export default function TableDataBody({
   saveDetailForm,
   rowMenu,
   containerClassName = "mt-2 min-h-0 min-w-0 flex-1",
+  widthsKey,
 }: TableDataBodyProps) {
   const { startHover, endHover, expandButton } = useHoverExpand(setExpandedIndex);
   const { detailWidth, setDetailWidth } = useWorkspaceLayoutStore(
@@ -109,6 +132,66 @@ export default function TableDataBody({
   );
   // The value cell the pointer was over when the menu opened.
   const [contextColumn, setContextColumn] = useState<string | null>(null);
+
+  // Remembered column widths (per table) and the in-flight drag, if any.
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const columnWidthsRef = useRef(columnWidths);
+  columnWidthsRef.current = columnWidths;
+  const resizeRef = useRef<{ column: string; startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    if (!widthsKey) return;
+    try {
+      setColumnWidths(parseColumnWidths(window.localStorage.getItem(widthsKey)));
+    } catch {
+      setColumnWidths({});
+    }
+  }, [widthsKey]);
+
+  function persistWidths(next: Record<string, number>) {
+    if (!widthsKey) return;
+    try {
+      window.localStorage.setItem(widthsKey, serializeColumnWidths(next));
+    } catch {
+      // Storage may be unavailable (private mode); resizing still works in memory.
+    }
+  }
+
+  function beginResize(event: ReactPointerEvent<HTMLDivElement>, column: string) {
+    event.preventDefault();
+    event.stopPropagation();
+    resizeRef.current = {
+      column,
+      startX: event.clientX,
+      startWidth: columnWidthsRef.current[column] ?? DEFAULT_COLUMN_WIDTH,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = resizeRef.current;
+    if (!drag) return;
+    setColumnWidths((prev) => withColumnWidth(prev, drag.column, drag.startWidth + event.clientX - drag.startX));
+  }
+
+  function endResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!resizeRef.current) return;
+    resizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    persistWidths(columnWidthsRef.current);
+  }
+
+  /** Double-click a handle to forget the custom width for that column. */
+  function resetWidth(column: string) {
+    setColumnWidths((prev) => {
+      const next = { ...prev };
+      delete next[column];
+      persistWidths(next);
+      return next;
+    });
+  }
 
   // Every row of the current page is selected — the header column toggles it.
   const allSelected = rows.length > 0 && selected.size === rows.length;
@@ -162,43 +245,73 @@ export default function TableDataBody({
                       aria-label={allSelected ? "Deselect all rows" : "Select all rows"}
                     />
                   </TableHead>
-                  {cols.map((c) => (
-                    <TableHead key={c} className="group w-50 min-w-50 max-w-50 truncate">
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="text-foreground font-semibold truncate text-ellipsis">
-                          <span
-                            className="cursor-text hover:underline"
+                  {cols.map((c) => {
+                    const width = columnWidths[c] ?? DEFAULT_COLUMN_WIDTH;
+                    return (
+                      <TableHead
+                        key={c}
+                        className={widthsKey ? "group relative" : "group w-50 min-w-50 max-w-50 truncate"}
+                        style={widthsKey ? { width, minWidth: width, maxWidth: width } : undefined}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-foreground font-semibold truncate text-ellipsis">
+                            <span
+                              className="cursor-text hover:underline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditColumn(c);
+                              }}
+                            >
+                              {c}
+                            </span>
+                            <span className="ml-1 opacity-40">{colType(c)}</span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="h-5 w-5 p-0"
                             onClick={(e) => {
                               e.stopPropagation();
-                              openEditColumn(c);
+                              toggleSort(c);
                             }}
                           >
-                            {c}
-                          </span>
-                          <span className="ml-1 opacity-40">{colType(c)}</span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="h-5 w-5 p-0"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleSort(c);
-                          }}
-                        >
-                          {p.sortBy === c ? (
-                            p.sortDir === "desc" ? (
-                              <ChevronDown className="size-3.5" />
+                            {p.sortBy === c ? (
+                              p.sortDir === "desc" ? (
+                                <ChevronDown className="size-3.5" />
+                              ) : (
+                                <ChevronUp className="size-3.5" />
+                              )
                             ) : (
-                              <ChevronUp className="size-3.5" />
-                            )
-                          ) : (
-                            <ChevronsUpDown className="size-3.5 text-muted-foreground" />
-                          )}
-                        </Button>
-                      </div>
-                    </TableHead>
-                  ))}
+                              <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+                            )}
+                          </Button>
+                        </div>
+                        {columnFilters && onColumnFilterChange && (
+                          <Input
+                            className="mt-1 h-6 text-xs"
+                            value={columnFilters[c] ?? ""}
+                            placeholder="Filter…"
+                            aria-label={`Filter ${c}`}
+                            onChange={(e) => onColumnFilterChange(c, e.target.value)}
+                          />
+                        )}
+                        {widthsKey && (
+                          <div
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label={`Resize ${c}`}
+                            title="Drag to resize · double-click to reset"
+                            className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none select-none hover:bg-primary/40"
+                            onPointerDown={(e) => beginResize(e, c)}
+                            onPointerMove={moveResize}
+                            onPointerUp={endResize}
+                            onPointerCancel={endResize}
+                            onDoubleClick={() => resetWidth(c)}
+                          />
+                        )}
+                      </TableHead>
+                    );
+                  })}
                   <TableHead className="flex items-center justify-center w-full">
                     <Button variant="ghost" size="icon-xs" className="p-0" onClick={openAddColumn}>
                       <Plus className="size-3.5" />
@@ -261,7 +374,19 @@ export default function TableDataBody({
                                 key={c}
                                 data-col={c}
                                 onContextMenu={() => setContextColumn(c)}
-                                className="w-50 min-w-50 max-w-50 truncate text-xs font-normal"
+                                className={
+                                  widthsKey
+                                    ? "truncate text-xs font-normal"
+                                    : "w-50 min-w-50 max-w-50 truncate text-xs font-normal"
+                                }
+                                style={
+                                  widthsKey
+                                    ? {
+                                        width: columnWidths[c] ?? DEFAULT_COLUMN_WIDTH,
+                                        maxWidth: columnWidths[c] ?? DEFAULT_COLUMN_WIDTH,
+                                      }
+                                    : undefined
+                                }
                               >
                                 {isEditing ? (
                                   <div className="flex items-center gap-1">
@@ -292,6 +417,18 @@ export default function TableDataBody({
                                       <X className="size-3.5" />
                                     </Button>
                                   </div>
+                                ) : onOpenForeignKey && foreignKeyColumns?.has(c) && v !== null && v !== undefined ? (
+                                  <button
+                                    type="button"
+                                    className="max-w-full cursor-pointer truncate text-left underline-offset-2 hover:underline"
+                                    title={`Open referenced row in ${c}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenForeignKey(c, row);
+                                    }}
+                                  >
+                                    {cellText(v).slice(0, 200)}
+                                  </button>
                                 ) : (
                                   <span
                                     className="cursor-text"

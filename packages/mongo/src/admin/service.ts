@@ -44,8 +44,8 @@ export async function createIndex(
         { op: "find", db: req.db, collection: req.collection },
       ]);
       assertAgentAdmin(actor, guard.policy.mongo.admin.indexes, "indexes");
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const key = Object.fromEntries(req.keys.map((k) => [k.field, k.direction]));
       const started = Date.now();
       const name = await client
@@ -78,8 +78,8 @@ export async function dropIndex(
         { op: "find", db: req.db, collection: req.collection },
       ]);
       assertAgentAdmin(actor, guard.policy.mongo.admin.indexes, "indexes");
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       await client.db(req.db).collection(req.collection).dropIndex(req.name);
       const duration_ms = Date.now() - started;
@@ -102,8 +102,8 @@ export async function dropDatabase(
     async () => {
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: req.db }]);
       assertAgentAdmin(actor, guard.policy.mongo.admin.dropDatabase, "dropDatabase");
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       await client.db(req.db).dropDatabase();
       const duration_ms = Date.now() - started;
@@ -137,8 +137,8 @@ export async function renameCollection(
         { op: "find", db: req.db, collection: req.newName },
       ]);
       assertAgentAdmin(actor, guard.policy.mongo.admin.renameCollection, "renameCollection");
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       await client.db(req.db).renameCollection(req.collection, req.newName);
       const duration_ms = Date.now() - started;

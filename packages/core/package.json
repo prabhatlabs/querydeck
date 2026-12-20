@@ -5,7 +5,9 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./export": "./src/export.ts"
+    "./export": "./src/export.ts",
+    "./sql-statements": "./src/sql-statements.ts",
+    "./uri": "./src/connections/uri.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

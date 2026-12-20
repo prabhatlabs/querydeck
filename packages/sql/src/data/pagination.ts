@@ -23,7 +23,7 @@ function escapeLike(value: string): string {
 }
 
 /** Pure WHERE builder (unit-testable): AND-combined, parameterized filters. */
-function buildFilterClause(filters: TableFilter[] | undefined): { where: string; params: string[] } {
+export function buildFilterClause(filters: TableFilter[] | undefined): { where: string; params: string[] } {
   const clauses: string[] = [];
   const params: string[] = [];
 
@@ -62,6 +62,34 @@ function buildFilterClause(filters: TableFilter[] | undefined): { where: string;
   return { where: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "", params };
 }
 
+/**
+ * WHERE + ORDER BY + params for one table read, shared by the data viewer and the
+ * export so both apply the same filters, sort and agent row filters.
+ */
+export function tableQueryClauses(opts: {
+  filters?: TableFilter[];
+  filterCol?: string;
+  filterVal?: string;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
+  /** Agent mandatory/default row filters, already expressed as SQL fragments. */
+  extraFilters?: string[];
+}): { where: string; order: string; params: string[] } {
+  // `filterCol`/`filterVal` are the legacy single-filter API; keep them working.
+  const filters: TableFilter[] | undefined = opts.filters?.length
+    ? opts.filters
+    : opts.filterCol && opts.filterVal !== undefined
+      ? [{ column: opts.filterCol, operator: "contains", value: opts.filterVal }]
+      : undefined;
+  const built = buildFilterClause(filters);
+  const clauses = [built.where.replace(/^WHERE /, ""), ...(opts.extraFilters ?? [])].filter(Boolean);
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const order = opts.sortBy
+    ? `ORDER BY ${quoteIdentifier(opts.sortBy)} ${opts.sortDir === "desc" ? "DESC" : "ASC"}`
+    : "";
+  return { where, order, params: built.params };
+}
+
 export async function readTablePage(
   db: Db,
   actor: Actor,
@@ -72,7 +100,7 @@ export async function readTablePage(
   return withQueryLog(db, { actor, workspaceId, operation: `sql:data ${schema}.${table}` }, async () => {
     const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, table }]);
     const { limits, policy } = guard;
-    const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
+    const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(
       db,
       workspaceId,
       "postgres",
@@ -81,20 +109,13 @@ export async function readTablePage(
     const pageSize = Math.min(clampPageSize(opts.pageSize ?? 100), limits.maxPageSize, limits.maxRows);
     const page = Number.isFinite(opts.page) ? Math.max(1, Math.floor(opts.page as number)) : 1;
     const offset = (page - 1) * pageSize;
-    // `filterCol`/`filterVal` are the legacy single-filter API; keep them working.
-    const filters: TableFilter[] | undefined = opts.filters?.length
-      ? opts.filters
-      : opts.filterCol && opts.filterVal !== undefined
-        ? [{ column: opts.filterCol, operator: "contains", value: opts.filterVal }]
-        : undefined;
-    const built = buildFilterClause(filters);
-    const extra = actor.type === "agent" ? [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters] : [];
-    const clauses = [built.where.replace(/^WHERE /, ""), ...extra].filter(Boolean);
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-    const params = built.params;
-    const order = opts.sortBy ? `ORDER BY ${quoteIdentifier(opts.sortBy)} ${opts.sortDir === "desc" ? "DESC" : "ASC"}` : "";
+    const extra =
+      actor.type === "agent"
+        ? [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters]
+        : [];
+    const { where, order, params } = tableQueryClauses({ ...opts, extraFilters: extra });
     const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
-    const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+    const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
     const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
     const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified} ${where}`, params, session);
     const total = Number(countRows[0]?.c ?? 0);

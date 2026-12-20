@@ -17,6 +17,7 @@ import { agentsRoute } from "./routes/agents.js";
 import { grantsRoute } from "./routes/grants.js";
 import { viewsRoute } from "./routes/views.js";
 import { schemaLayoutRoute } from "./routes/schema-layout.js";
+import { savedQueriesRoute } from "./routes/saved-queries.js";
 import { policyRoute } from "./routes/policy.js";
 import { logRoute } from "./routes/log.js";
 import { mcpRoute } from "./routes/mcp.js";
@@ -92,6 +93,7 @@ app.route("/api", agentsRoute);
 app.route("/api", grantsRoute);
 app.route("/api", viewsRoute);
 app.route("/api", schemaLayoutRoute);
+app.route("/api", savedQueriesRoute);
 app.route("/api", policyRoute);
 app.route("/api", logRoute);
 app.route("/", mcpRoute); // /mcp

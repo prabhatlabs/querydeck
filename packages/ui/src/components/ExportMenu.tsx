@@ -7,7 +7,7 @@ export function ExportMenu({ csvUrl, jsonUrl }: { csvUrl: string; jsonUrl: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="default" size="sm">
+        <Button variant="default" size="sm" title="Exports every row matching the current filters and sort">
           Export
         </Button>
       </DropdownMenuTrigger>

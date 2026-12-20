@@ -256,6 +256,19 @@ export default function DocumentViewer({
     open("mongoDistinct", { workspaceId, db: dbName, collection, filter });
   }
 
+  function openImport() {
+    open("mongoImport", {
+      workspaceId,
+      db: dbName,
+      collection,
+      onSuccess: () => {
+        runFind(workspaceId, dbName, collection);
+        fetchCount(workspaceId, dbName, collection);
+        fetchDescribe(workspaceId, dbName, collection);
+      },
+    });
+  }
+
   function docMenu(ctx: { doc: Record<string, unknown>; index: number }) {
     const { doc, index } = ctx;
     return {
@@ -309,8 +322,9 @@ export default function DocumentViewer({
           onModeChange={setMode}
           onWrite={openWrite}
           onDistinct={openDistinct}
-          exportCsvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv")}
-          exportJsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json")}
+          onImport={openImport}
+          exportCsvUrl={exportMongoUrl(workspaceId, dbName, collection, "csv", findParams)}
+          exportJsonUrl={exportMongoUrl(workspaceId, dbName, collection, "json", findParams)}
         />
         {view === "documents" && (
           <DocumentFilters

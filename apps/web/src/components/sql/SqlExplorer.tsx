@@ -7,6 +7,7 @@ import { useSqlSchemaMenuItems, useSqlTableMenuBuilder } from "../../menus/explo
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { ExplorerSection, matchesExplorerQuery } from "../common/ExplorerSection";
+import SchemaObjects from "./SchemaObjects";
 
 export default function SqlExplorer({
   workspaceId,
@@ -176,35 +177,38 @@ function SchemaNode({
 
   const isSelected = selectedSchema === schema;
   return (
-    <ExplorerSection
-      label={schema}
-      open={open}
-      onToggle={onToggle}
-      menu={schemaMenu}
-      entry={
-        entry && {
-          status: entry.status,
-          error: entry.error,
-          items: entry.items.map((t) => ({
-            key: t.table_name,
-            label: t.table_name,
-            icon:
-              t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW" ? (
-                <Eye className="size-3.5" />
-              ) : (
-                <Table className="size-3.5" />
-              ),
-            menu: tableMenu(t.table_name, t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW"),
-          })),
+    <>
+      <ExplorerSection
+        label={schema}
+        open={open}
+        onToggle={onToggle}
+        menu={schemaMenu}
+        entry={
+          entry && {
+            status: entry.status,
+            error: entry.error,
+            items: entry.items.map((t) => ({
+              key: t.table_name,
+              label: t.table_name,
+              icon:
+                t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW" ? (
+                  <Eye className="size-3.5" />
+                ) : (
+                  <Table className="size-3.5" />
+                ),
+              menu: tableMenu(t.table_name, t.table_type === "VIEW" || t.table_type === "MATERIALIZED VIEW"),
+            })),
+          }
         }
-      }
-      selectedKey={isSelected ? (selectedTable ?? null) : null}
-      searchQuery={searchQuery}
-      onSelect={(key) => {
-        if (isSelected && selectedTable === key) onDeselect?.();
-        else onSelect(schema, key);
-      }}
-      emptyLabel="No tables"
-    />
+        selectedKey={isSelected ? (selectedTable ?? null) : null}
+        searchQuery={searchQuery}
+        onSelect={(key) => {
+          if (isSelected && selectedTable === key) onDeselect?.();
+          else onSelect(schema, key);
+        }}
+        emptyLabel="No tables"
+      />
+      {open && <SchemaObjects workspaceId={workspaceId} schema={schema} searchQuery={searchQuery} />}
+    </>
   );
 }

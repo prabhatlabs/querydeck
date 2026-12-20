@@ -5,19 +5,22 @@
 // queries (the old client-side Promise.race abandoned the promise but left the
 // statement running, exhausting the 5-connection pool, and leaked its timer).
 import postgres from "postgres";
-import { LIMITS, mapConnectionError, parseConnectionUri, probeConnection, type ProbeResult } from "@querydeck/core";
-import type { ParsedConnectionUri, SslMode } from "@querydeck/types";
+import { LIMITS, mapConnectionError, parseConnectionUri, probeConnection, tlsMaterial, type ProbeResult } from "@querydeck/core";
+import type { ParsedConnectionUri, SslMode, TlsConfig } from "@querydeck/types";
 
 export interface PgClientOptions {
   ssl?: SslMode;
   /** Per-workspace connection timeout in ms; null/undefined uses the 10s default. */
   connectTimeoutMs?: number | null;
+  /** CA certificate and optional client certificate/key (PEM). */
+  tls?: TlsConfig | null;
 }
 
 function resolveSsl(parsed: ParsedConnectionUri, override?: SslMode): SslMode {
   if (override) return override;
   const mode = parsed.searchParams.sslmode;
-  if (mode === "require" || mode === "verify-ca" || mode === "verify-full") return "require";
+  if (mode === "require") return "require";
+  if (mode === "verify-ca" || mode === "verify-full") return mode;
   if (mode === "disable") return "disable";
   if (mode === "prefer" || mode === "allow") return "prefer";
   // Cloud hosts (anything not localhost/127.0.0.1/::1) default to prefer.
@@ -26,10 +29,24 @@ function resolveSsl(parsed: ParsedConnectionUri, override?: SslMode): SslMode {
   return "disable";
 }
 
+/**
+ * postgres.js ssl option. `require` encrypts without certificate checks; `verify-ca` checks
+ * the chain only; `verify-full` checks the chain and hostname. Client material is attached
+ * as tls options whenever it is configured.
+ */
+function pgSslOption(ssl: SslMode, tls?: TlsConfig | null) {
+  if (ssl === "disable") return false;
+  const material = tlsMaterial(tls);
+  if (ssl === "prefer") return material ? { ...material, rejectUnauthorized: false } : "prefer";
+  if (ssl === "require") return material ? { ...material, rejectUnauthorized: false } : "require";
+  if (ssl === "verify-ca") return { ...material, rejectUnauthorized: true, checkServerIdentity: () => undefined };
+  return { ...material, rejectUnauthorized: true };
+}
+
 export function createPgClient(url: string, opts: PgClientOptions = {}) {
   const parsed = parseConnectionUri(url);
   const ssl = resolveSsl(parsed, opts.ssl);
-  const sslOpt = ssl === "disable" ? false : ssl === "require" ? "require" : "prefer";
+  const sslOpt = pgSslOption(ssl, opts.tls);
   // Explicit decoded overrides: the `postgres` driver decodes username/password
   // itself but sends `pathname` verbatim, so `my%20db` would be queried literally.
   // Passing `database` (decoded) — plus user/pass/host/port for single-host URIs —

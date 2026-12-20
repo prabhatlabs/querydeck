@@ -47,14 +47,14 @@ export async function runSql(
   return executeStatement(client, { sql, params }, requestId);
 }
 
-/** Execute related statements in one transaction with the same server-side limits and session policy. */
-export async function runSqlBatch(
+/** Execute related statements in one transaction; returns every statement's rows in order. */
+export async function runSqlBatchResults(
   client: PgClient,
   timeoutMs: number,
   statements: SqlStatement[],
   session?: SqlSessionSettings,
   requestId?: string,
-): Promise<SqlRow[]> {
+): Promise<SqlRow[][]> {
   const ms = Math.max(1, Math.floor(timeoutMs));
   return client.begin(async (tx) => {
     await tx`SELECT set_config('statement_timeout', ${String(ms)}, true)`;
@@ -70,8 +70,20 @@ export async function runSqlBatch(
     if (session?.searchPath) {
       await tx`SELECT set_config('search_path', ${session.searchPath}, true)`;
     }
-    let rows: SqlRow[] = [];
-    for (const statement of statements) rows = await executeStatement(tx, statement, requestId);
-    return rows;
+    const results: SqlRow[][] = [];
+    for (const statement of statements) results.push(await executeStatement(tx, statement, requestId));
+    return results;
   });
+}
+
+/** Execute related statements in one transaction with the same server-side limits and session policy. */
+export async function runSqlBatch(
+  client: PgClient,
+  timeoutMs: number,
+  statements: SqlStatement[],
+  session?: SqlSessionSettings,
+  requestId?: string,
+): Promise<SqlRow[]> {
+  const results = await runSqlBatchResults(client, timeoutMs, statements, session, requestId);
+  return results.length > 0 ? results[results.length - 1]! : [];
 }

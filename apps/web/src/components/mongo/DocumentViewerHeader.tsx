@@ -3,7 +3,7 @@ import { ExportMenu, SelectionBadge, ViewModeToggle } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
-import { ListFilter } from "lucide-react";
+import { ListFilter, Upload } from "lucide-react";
 import { WriteMenu } from "../common/WriteMenu";
 
 export type DocumentView = "documents" | "structure";
@@ -18,6 +18,7 @@ interface DocumentViewerHeaderProps {
   onModeChange: (mode: ViewMode) => void;
   onWrite: (op: MongoWriteOp) => void;
   onDistinct: () => void;
+  onImport: () => void;
   exportCsvUrl: string;
   exportJsonUrl: string;
 }
@@ -32,6 +33,7 @@ export default function DocumentViewerHeader({
   onModeChange,
   onWrite,
   onDistinct,
+  onImport,
   exportCsvUrl,
   exportJsonUrl,
 }: DocumentViewerHeaderProps) {
@@ -57,6 +59,15 @@ export default function DocumentViewerHeader({
         />
         <Button variant="outline" size="sm" className="gap-1" onClick={onDistinct}>
           <ListFilter className="size-3.5" /> Distinct
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1"
+          onClick={onImport}
+          title={`Import CSV or JSON into ${dbName}.${collection}`}
+        >
+          <Upload className="size-3.5" /> Import
         </Button>
         <ExportMenu csvUrl={exportCsvUrl} jsonUrl={exportJsonUrl} />
         <ViewModeToggle mode={mode} onChange={onModeChange} />

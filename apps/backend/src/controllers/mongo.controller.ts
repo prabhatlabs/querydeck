@@ -15,6 +15,7 @@ import {
   createCollection,
   dropCollection,
   exportDocs,
+  importCollectionDocs,
   generateMongoReadOnlyUser,
   generateMongoWriteUser,
   describeSchemaGraph,
@@ -24,6 +25,7 @@ import {
   dropDatabase,
   renameCollection,
   explainDocs,
+  listMongoHistory,
 } from "@querydeck/mongo";
 import {
   MongoFindSchema,
@@ -44,8 +46,10 @@ import {
   MongoDropDatabaseSchema,
   MongoRenameCollectionSchema,
   MongoExplainSchema,
+  MongoHistoryQuerySchema,
+  MongoImportQuerySchema,
 } from "@querydeck/types/zod";
-import { parseBody, parseQuery, sendExport } from "../http.js";
+import { parseBody, parseQuery, parseTextBody, sendExport } from "../http.js";
 import { roleScriptResponse } from "./role-script.js";
 
 const db = openDb();
@@ -164,6 +168,30 @@ export async function explainDocsHandler(c: Context) {
 export async function exportDocsHandler(c: Context) {
   const q = parseQuery(c, MongoExportQuerySchema);
   return sendExport(c, await exportDocs(db, HUMAN_ACTOR, q.workspace, q));
+}
+
+// Bulk CSV/JSON/NDJSON import (human-only). Options in query string; raw body text.
+export async function importDocsHandler(c: Context) {
+  const q = parseQuery(c, MongoImportQuerySchema);
+  const data = await parseTextBody(c);
+  return c.json(
+    await importCollectionDocs(db, HUMAN_ACTOR, q.workspace, {
+      db: q.db,
+      collection: q.collection,
+      format: q.format,
+      conflict: q.conflict,
+      columns: q.columns,
+      header: q.header,
+      emptyAsNull: q.emptyAsNull,
+      inferTypes: q.inferTypes,
+      data,
+    }),
+  );
+}
+
+export async function historyHandler(c: Context) {
+  const q = parseQuery(c, MongoHistoryQuerySchema);
+  return c.json(listMongoHistory(db, q.workspace, q.limit));
 }
 
 // Database-native enforcement helper (spec §10): restricted-user script for mongosh.

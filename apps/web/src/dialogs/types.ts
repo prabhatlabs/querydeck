@@ -1,4 +1,11 @@
-import type { MongoWriteOp, SavedViewDefinition, SqlWriteOp } from "@querydeck/types";
+import type {
+  MongoWriteOp,
+  SavedQueryDefinition,
+  SavedQueryPublic,
+  SavedViewDefinition,
+  SqlObjectKind,
+  SqlWriteOp,
+} from "@querydeck/types";
 
 export const DIALOGS = [
   "newWorkspace",
@@ -18,13 +25,18 @@ export const DIALOGS = [
   "sqlRenameTable",
   "sqlCreateIndex",
   "sqlAddForeignKey",
+  "sqlAddConstraint",
+  "sqlObjectDefinition",
   "mongoCreateCollection",
   "mongoCreateIndex",
   "mongoRenameCollection",
   "mongoDistinct",
+  "sqlImport",
+  "mongoImport",
   "schemaView",
   "openView",
   "saveView",
+  "saveQuery",
   "shareView",
   "helpSearch",
   "deleteLogs",
@@ -119,6 +131,23 @@ export type DialogPayloadMap = {
     columns: string[];
     onSuccess?: () => void;
   };
+  sqlAddConstraint: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    columns: string[];
+    onSuccess?: () => void;
+  };
+  sqlObjectDefinition: {
+    workspaceId: string;
+    schema: string;
+    kind: SqlObjectKind;
+    name: string;
+    /** Function overload disambiguator (pg_get_function_identity_arguments). */
+    identityArgs?: string;
+    /** Table a trigger belongs to. */
+    table?: string;
+  };
   mongoCreateCollection: {
     workspaceId: string;
     db: string;
@@ -145,6 +174,18 @@ export type DialogPayloadMap = {
     /** Prefill the filter editor when the viewer's filter parses as an object. */
     filter?: Record<string, unknown>;
   };
+  sqlImport: {
+    workspaceId: string;
+    schema: string;
+    table: string;
+    onSuccess?: () => void;
+  };
+  mongoImport: {
+    workspaceId: string;
+    db: string;
+    collection: string;
+    onSuccess?: () => void;
+  };
   schemaView: {
     workspaceId: string;
     engine: "postgres" | "mongodb";
@@ -158,6 +199,13 @@ export type DialogPayloadMap = {
   saveView: {
     workspaceId: string;
     definition: SavedViewDefinition;
+  };
+  saveQuery: {
+    workspaceId: string;
+    definition: SavedQueryDefinition;
+    /** Set when editing an existing saved query instead of creating one. */
+    savedQuery?: SavedQueryPublic;
+    onSaved?: () => void;
   };
   shareView: { viewId: string };
   helpSearch: undefined;

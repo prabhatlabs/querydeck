@@ -4,12 +4,16 @@ import { useTheme } from "next-themes";
 import { useShallow } from "zustand/react/shallow";
 import type * as monaco from "monaco-editor";
 import {
+  isSqlSavedQueryDefinition,
   isSqlSavedViewDefinition,
   type FindResponse,
   type AggregateResponse,
   type MongoExplainResponse,
+  type MongoHistoryEntry,
+  type MongoSavedQueryDefinition,
+  type SavedQueryDefinition,
 } from "@querydeck/types";
-import { MongoSavedViewDefinitionSchema } from "@querydeck/types/zod";
+import { MongoSavedQueryDefinitionSchema, MongoSavedViewDefinitionSchema } from "@querydeck/types/zod";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { useDialogStore } from "../../store/dialog";
 import { api } from "../../lib/api";
@@ -21,6 +25,9 @@ import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@querydeck/ui/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import { ItemContextMenu } from "@querydeck/ui";
+import MongoHistoryPanel from "./MongoHistoryPanel";
+import { SavedQueriesPanel } from "../common/SavedQueriesPanel";
+import ExplainPlan from "../common/ExplainPlan";
 
 // Explicit guard: FindResponse is a structural subtype of AggregateResponse, so
 // an inferred union would subtype-reduce and `in`-narrowing would lose `total`.
@@ -87,6 +94,9 @@ export default function MongoEditor({
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [inputError, setInputError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [savedNonce, setSavedNonce] = useState(0);
   // The value cell the pointer was over when the menu opened.
   const [contextColumn, setContextColumn] = useState<string | null>(null);
   const { find, aggregate, currentDb, currentCollection, setFindParam, runFind, runAggregate, cancelActive } =
@@ -302,6 +312,96 @@ export default function MongoEditor({
     });
   }
 
+  // Replay a logged operation into the editor. Mode switches remount the Monaco
+  // instance, so the payload is carried through pendingValueRef in that case.
+  function loadHistory(entry: MongoHistoryEntry) {
+    const { mode: entryMode, ...body } = entry.detail;
+    if (entryMode !== "find" && entryMode !== "aggregate") return;
+    const text = JSON.stringify(body, null, 2);
+    setInputError(null);
+    if (mode === entryMode && editorRef.current) {
+      editorRef.current.setValue(text);
+      return;
+    }
+    pendingValueRef.current = text;
+    setMode(entryMode);
+  }
+
+  /** Clean find/aggregate definition from the editor body, or null after showing an error. */
+  function currentDefinition(): MongoSavedQueryDefinition | null {
+    const parsed = parseMongoEditorBody(editorRef.current?.getValue() ?? "{}");
+    if (!parsed.ok) {
+      setInputError(parsed.error);
+      return null;
+    }
+    const { db, collection: targetCollection, body } = parsed.value;
+    if (mode === "aggregate") {
+      if (!Array.isArray(body.pipeline)) {
+        setInputError("aggregate needs db, collection, pipeline[]");
+        return null;
+      }
+      return {
+        mode: "aggregate",
+        db,
+        collection: targetCollection,
+        pipeline: body.pipeline as Record<string, unknown>[],
+      };
+    }
+    const filter = body.filter ?? {};
+    if (!isPlainObject(filter)) {
+      setInputError("filter must be a JSON object");
+      return null;
+    }
+    if (body.projection !== undefined && !isPlainObject(body.projection)) {
+      setInputError("projection must be a JSON object");
+      return null;
+    }
+    if (body.sort !== undefined && !isPlainObject(body.sort)) {
+      setInputError("sort must be a JSON object");
+      return null;
+    }
+    return {
+      mode: "find",
+      db,
+      collection: targetCollection,
+      filter,
+      projection: isPlainObject(body.projection) ? body.projection : undefined,
+      sort: isPlainObject(body.sort) ? body.sort : undefined,
+      limit: typeof body.limit === "number" ? body.limit : undefined,
+      skip: typeof body.skip === "number" ? body.skip : undefined,
+    };
+  }
+
+  function saveQuery() {
+    setInputError(null);
+    const definition = currentDefinition();
+    if (!definition) return;
+    const checked = MongoSavedQueryDefinitionSchema.safeParse(definition);
+    if (!checked.success) {
+      const issue = checked.error.issues[0];
+      setInputError(issue ? `${issue.path.join(".") || "definition"}: ${issue.message}` : "Invalid saved query");
+      return;
+    }
+    openDialog("saveQuery", {
+      workspaceId,
+      definition,
+      onSaved: () => setSavedNonce((n) => n + 1),
+    });
+  }
+
+  function loadSavedQuery(definition: SavedQueryDefinition) {
+    if (isSqlSavedQueryDefinition(definition)) return;
+    const { mode: savedMode, ...body } = definition;
+    const text = JSON.stringify(body, null, 2);
+    setInputError(null);
+    if (savedMode === mode && editorRef.current) {
+      editorRef.current.setValue(text);
+      return;
+    }
+    pendingValueRef.current = text;
+    setMode(savedMode);
+  }
+
   function toggleSort(col: string) {
     if (sortCol !== col) {
       setSortCol(col);
@@ -364,6 +464,15 @@ export default function MongoEditor({
         <Button variant="outline" onClick={openView}>
           Open view
         </Button>
+        <Button variant="outline" onClick={() => setHistoryOpen((open) => !open)}>
+          History
+        </Button>
+        <Button variant={savedOpen ? "default" : "outline"} onClick={() => setSavedOpen((open) => !open)}>
+          Saved
+        </Button>
+        <Button variant="outline" onClick={saveQuery}>
+          Save query
+        </Button>
         {mode === "aggregate" && (
           <Button variant="outline" onClick={saveAsView}>
             Save as view
@@ -373,6 +482,15 @@ export default function MongoEditor({
           Structured JSON only — banned: $out, $merge, $where, $function.
         </span>
       </div>
+
+      <MongoHistoryPanel workspaceId={workspaceId} open={historyOpen} onLoad={loadHistory} />
+      <SavedQueriesPanel
+        workspaceId={workspaceId}
+        engine="mongodb"
+        open={savedOpen}
+        refreshToken={savedNonce}
+        onLoad={loadSavedQuery}
+      />
 
       <div ref={mountRef} className="mt-3 h-65 overflow-hidden border" />
 
@@ -386,7 +504,7 @@ export default function MongoEditor({
             <Badge variant="secondary">Explain · executionStats</Badge>
             <Badge variant="secondary">{explainResult.duration_ms}ms</Badge>
           </div>
-          <JsonViewer value={explainResult.plan} bordered className="mt-2" />
+          <ExplainPlan engine="mongo" plan={explainResult.plan} />
         </div>
       )}
       {result && (

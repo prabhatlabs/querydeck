@@ -35,6 +35,13 @@ export function openDb(): Db {
   if (!workspaceColumns.some((column) => column.name === "connect_timeout_ms")) {
     db.exec(`ALTER TABLE workspaces ADD COLUMN connect_timeout_ms INTEGER`);
   }
+  if (!workspaceColumns.some((column) => column.name === "tls_config_enc")) {
+    db.exec(`ALTER TABLE workspaces ADD COLUMN tls_config_enc TEXT`);
+  }
+  const logColumns = db.prepare(`PRAGMA table_info(query_log)`).all() as { name: string }[];
+  if (!logColumns.some((column) => column.name === "detail_json")) {
+    db.exec(`ALTER TABLE query_log ADD COLUMN detail_json TEXT`);
+  }
   instance = db;
   return db;
 }

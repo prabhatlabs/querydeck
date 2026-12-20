@@ -31,6 +31,8 @@ export interface LogWriteRow {
   query_text_mode?: string | null;
   query_id?: string | null;
   cost_estimate?: number | null;
+  /** Structured replay payload, stored only when query text is retained in full. */
+  detail_json?: string | null;
 }
 
 const chainTip = new WeakMap<object, string>();
@@ -58,6 +60,7 @@ function appendHash(db: Db, row: LogWriteRow, ts: string): { prev: string; hash:
       row.policy_decision,
       row.status,
       row.summary ?? "",
+      row.detail_json ?? "",
       row.break_glass ? "1" : "0",
     ].join("|"),
   );
@@ -72,8 +75,8 @@ export function logQuery(db: Db, row: LogWriteRow) {
     `INSERT INTO query_log
        (ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary,
         target, filter_hash, rows, deny_reason, rule, break_glass, query_text_mode, query_id, cost_estimate,
-        prev_hash, row_hash)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        detail_json, prev_hash, row_hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     ts,
     row.duration_ms ?? null,
@@ -93,6 +96,7 @@ export function logQuery(db: Db, row: LogWriteRow) {
     row.query_text_mode ?? null,
     row.query_id ?? null,
     row.cost_estimate ?? null,
+    row.detail_json ?? null,
     prev,
     hash,
   );
@@ -114,6 +118,8 @@ export interface LogEntry {
    */
   breakGlass?: boolean | (() => boolean);
   costEstimate?: number;
+  /** Structured payload for history replay; kept only when query text is retained in full. */
+  detail?: Record<string, unknown>;
 }
 
 function breakGlassFlag(entry: LogEntry): boolean {
@@ -177,8 +183,12 @@ export async function withQueryLog<T>(
   // is written afterwards and reads the mark back.
   const ctx = createAuditContext();
   const elevated = () => breakGlassFlag(entry) || ctx.elevated;
+  // Replay detail carries raw query text: keep it only when the audit mode keeps text.
+  const detailFor = (mode: string | null) =>
+    mode === "full" && entry.detail ? JSON.stringify(entry.detail) : null;
   try {
     const result = await runWithAuditContext(ctx, run);
+    const mode = auditMode(db, entry.actor, entry.workspaceId);
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
@@ -192,14 +202,16 @@ export async function withQueryLog<T>(
       filter_hash: entry.filterHash ?? null,
       rows: entry.rows ?? null,
       break_glass: elevated(),
-      query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
+      query_text_mode: mode,
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
+      detail_json: detailFor(mode),
     });
     return result;
   } catch (err) {
     const blocked = err instanceof QueryDeckError && err.blocked;
     const message = errorMessage(err);
+    const mode = auditMode(db, entry.actor, entry.workspaceId);
     logQuery(db, {
       duration_ms: Date.now() - started,
       actor_type: entry.actor.type,
@@ -215,14 +227,46 @@ export async function withQueryLog<T>(
       deny_reason: blocked ? message.slice(0, 500) : null,
       rule: err instanceof QueryDeckError ? err.code : null,
       break_glass: elevated(),
-      query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
+      query_text_mode: mode,
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
+      detail_json: detailFor(mode),
     });
     // Driver/runtime failures become QueryDeckError so the HTTP layer can return the
     // (user-facing) database message with a stable code — and nothing is logged twice.
     throw err instanceof QueryDeckError ? err : new QueryDeckError(errorMessage(err), "OPERATION_FAILED", 500);
   }
+}
+
+/** One audit entry for a streamed operation, written when the stream ends (completed, failed or canceled). */
+export function logStreamOutcome(
+  db: Db,
+  entry: LogEntry,
+  outcome: { started: number; rows?: number; summary?: string; error?: unknown },
+): void {
+  const failed = outcome.error !== undefined;
+  const blocked = outcome.error instanceof QueryDeckError && outcome.error.blocked;
+  const message = failed ? errorMessage(outcome.error).slice(0, 200) : null;
+  logQuery(db, {
+    duration_ms: Date.now() - outcome.started,
+    actor_type: entry.actor.type,
+    actor_id: entry.actor.id,
+    workspace_id: entry.workspaceId,
+    operation: retainedOperation(db, entry.actor, entry.workspaceId, entry.operation),
+    policy_decision: blocked ? "blocked" : "allowed",
+    status: blocked ? "blocked" : failed ? "failure" : "success",
+    summary: failed ? message : (outcome.summary ?? null)?.slice(0, 200) ?? null,
+    target: entry.target ?? null,
+    filter_hash: entry.filterHash ?? null,
+    rows: outcome.rows ?? null,
+    deny_reason: blocked ? message : null,
+    rule: outcome.error instanceof QueryDeckError ? outcome.error.code : null,
+    break_glass: breakGlassFlag(entry),
+    query_text_mode: auditMode(db, entry.actor, entry.workspaceId),
+    query_id: entry.queryId ?? null,
+    cost_estimate: entry.costEstimate ?? null,
+    detail_json: null,
+  });
 }
 
 function alert(db: Db, kind: string, actorId: string | null, workspaceId: string | null, detail: unknown): void {
@@ -270,7 +314,12 @@ function maybeAlert(db: Db, row: LogWriteRow): void {
 }
 
 const LOG_COLUMNS =
-  "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary, target, filter_hash, rows, deny_reason, rule, break_glass, query_text_mode, query_id, cost_estimate, prev_hash, row_hash";
+  "id, ts, duration_ms, actor_type, actor_id, workspace_id, operation, policy_decision, status, summary, target, filter_hash, rows, deny_reason, rule, break_glass, query_text_mode, query_id, cost_estimate, detail_json, prev_hash, row_hash";
+
+/** Escape LIKE wildcards so a prefix is matched literally. */
+function escapeLike(value: string): string {
+  return value.replace(/[%_\\]/g, "\\$&");
+}
 
 /** Read the unified log (newest first). Validation/clamping lives here, not in controllers. */
 export function listLog(db: Db, opts: LogQuery = {}): LogRow[] {
@@ -288,6 +337,16 @@ export function listLog(db: Db, opts: LogQuery = {}): LogRow[] {
   where("status", opts.status);
   where("policy_decision", opts.policy);
   where("workspace_id", opts.workspace);
+
+  const prefixes = opts.operationPrefix
+    ? Array.isArray(opts.operationPrefix)
+      ? opts.operationPrefix
+      : [opts.operationPrefix]
+    : [];
+  if (prefixes.length > 0) {
+    clauses.push(`(${prefixes.map(() => `operation LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+    for (const prefix of prefixes) params.push(`${escapeLike(prefix)}%`);
+  }
 
   const filter = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
   return db

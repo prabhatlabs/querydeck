@@ -40,6 +40,8 @@ export interface ColumnRow {
   is_nullable: string;
   column_default: string | null;
   ordinal_position: number;
+  /** PostgreSQL column comment (`COMMENT ON COLUMN`). */
+  column_comment?: string | null;
 }
 
 export interface AddColumnInput {
@@ -143,6 +145,31 @@ export interface DropConstraintInput {
   name: string;
 }
 
+/** Constraint kinds the SQL add-constraint dialog can build. */
+export type AddConstraintKind = "primary_key" | "unique" | "check";
+
+export interface AddConstraintInput {
+  schema: string;
+  table: string;
+  name: string;
+  kind: AddConstraintKind;
+  /** Key columns for primary_key / unique constraints. */
+  columns?: string[];
+  /** Raw CHECK expression for check constraints. */
+  expression?: string;
+}
+
+/** Non-table catalog objects whose definition can be viewed read-only. */
+export type SqlObjectKind = "sequence" | "function" | "enum" | "trigger" | "extension";
+
+/** Catalog-generated definition for one non-table object (nothing is executed). */
+export interface SqlObjectDefinition {
+  kind: SqlObjectKind;
+  schema: string;
+  name: string;
+  definition: string;
+}
+
 /** Flat column metadata for editor completion (human UI only). */
 export interface SqlCompletionColumn {
   schema: string;
@@ -191,9 +218,35 @@ export interface SqlForeignKeyRef {
 export interface DescribeTable {
   columns: ColumnRow[];
   indexes: Array<{ index_name: string; column_name: string; indisunique: boolean; indisprimary: boolean }>;
-  constraints: Array<{ constraint_name: string; constraint_type: string; column_name: string | null }>;
+  constraints: Array<{
+    constraint_name: string;
+    constraint_type: string;
+    column_name: string | null;
+    /** `pg_get_constraintdef` (human-readable CHECK/FK/... definition). */
+    definition?: string | null;
+  }>;
   /** Column-level foreign-key targets (one row per column of composite FKs). */
   foreignKeys: SqlForeignKeyRef[];
+  /** Relation metadata from pg_class. */
+  table_comment?: string | null;
+  owner?: string | null;
+  /** Planner row estimate (reltuples); null when the table was never analyzed. */
+  row_estimate?: number | null;
+  size_bytes?: number | null;
+}
+
+/** Catalog-generated DDL for one relation (read-only; nothing is executed). */
+export interface SqlTableDdl {
+  sql: string;
+}
+
+/** Non-table objects of one schema, plus database-level extensions. */
+export interface SqlSchemaObjects {
+  sequences: Array<{ sequence_name: string; data_type: string }>;
+  functions: Array<{ function_name: string; identity_args: string; return_type: string; kind: string }>;
+  enums: Array<{ enum_name: string; labels: string[] }>;
+  triggers: Array<{ trigger_name: string; table_name: string; definition: string }>;
+  extensions: Array<{ extension_name: string; version: string }>;
 }
 
 export interface PageResult {

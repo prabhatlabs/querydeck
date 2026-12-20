@@ -4,7 +4,7 @@
 // engine connection pools are invalidated on update/delete/rotation.
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db/client.js";
-import type { WorkspaceRow, Engine, WorkspacePublic, SslMode } from "@querydeck/types";
+import type { WorkspaceRow, Engine, WorkspacePublic, SslMode, TlsConfig, TlsInput } from "@querydeck/types";
 import { QueryDeckError, errorMessage } from "../errors.js";
 import { encryptSecret, decryptSecret } from "../crypto/credentials.js";
 import { resolvePassphrase, DEV_PASSPHRASE, readPreviousPassphrase, saveLocalPassphrase } from "../crypto/localKey.js";
@@ -39,13 +39,61 @@ export function assertValidConnectionUri(uri: string): void {
 }
 
 // Session-only credentials ("don't save credentials"): kept in process memory, never
-// written to SQLite, lost on restart. Keyed by workspace id (+ ":replica").
+// written to SQLite, lost on restart. Keyed by workspace id (+ ":replica" / ":tls").
 const sessionCredentials = new Map<string, string>();
-const sessionKey = (workspaceId: string, field: "primary" | "replica") =>
-  field === "primary" ? workspaceId : `${workspaceId}:replica`;
+const sessionKey = (workspaceId: string, field: "primary" | "replica" | "tls") =>
+  field === "primary" ? workspaceId : `${workspaceId}:${field}`;
 
 export function hasSessionCredentials(workspaceId: string, field: "primary" | "replica" = "primary"): boolean {
   return sessionCredentials.has(sessionKey(workspaceId, field));
+}
+
+const TLS_FIELDS = ["caCert", "clientCert", "clientKey"] as const;
+
+/** Apply a partial TLS update (undefined keeps, null clears, PEM text replaces). Null when nothing remains. */
+function applyTlsPatch(current: TlsConfig | null, patch: TlsInput): TlsConfig | null {
+  const next: TlsConfig = { ...(current ?? {}) };
+  for (const field of TLS_FIELDS) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    const pem = value?.trim() ?? "";
+    if (!pem) {
+      delete next[field];
+      continue;
+    }
+    if (!/-----BEGIN [A-Z0-9 ]+-----/.test(pem)) {
+      throw new QueryDeckError(`${field} must be PEM text (-----BEGIN ... -----)`, "INVALID_TLS", 400);
+    }
+    next[field] = pem;
+  }
+  if (!!next.clientCert !== !!next.clientKey) {
+    throw new QueryDeckError("a client certificate and client key must be provided together", "INVALID_TLS", 400);
+  }
+  return Object.keys(next).length > 0 ? next : null;
+}
+
+function readTlsConfig(db: Db, w: WorkspaceRow): TlsConfig | null {
+  const session = sessionCredentials.get(sessionKey(w.id, "tls"));
+  if (session) return JSON.parse(session) as TlsConfig;
+  if (!w.tls_config_enc) return null;
+  return JSON.parse(decryptStoredField(db, w.id, w.name, w.tls_config_enc, "tls_config_enc")) as TlsConfig;
+}
+
+/** TLS material for a workspace (session memory or encrypted); null when none is configured. */
+export function getTlsConfig(db: Db, workspaceId: string): TlsConfig | null {
+  const w = getWorkspace(db, workspaceId);
+  return w ? readTlsConfig(db, w) : null;
+}
+
+/** TLS as it would be after a save with `patch` applied, for testing unsaved edits. */
+export function previewTlsConfig(db: Db, workspaceId: string, patch: TlsInput | undefined): TlsConfig | null {
+  const current = getTlsConfig(db, workspaceId);
+  return patch ? applyTlsPatch(current, patch) : current;
+}
+
+/** TLS for a connection test before the workspace exists. */
+export function tlsFromInput(input: TlsInput | undefined): TlsConfig | null {
+  return input ? applyTlsPatch(null, input) : null;
 }
 
 export function createWorkspace(
@@ -57,6 +105,7 @@ export function createWorkspace(
     connectionUri?: string;
     replicaUri?: string;
     ssl?: SslMode;
+    tls?: TlsInput;
     persistCredentials?: boolean;
     connectTimeoutMs?: number | null;
   },
@@ -66,17 +115,20 @@ export function createWorkspace(
   const trimmedReplica = input.replicaUri?.trim();
   if (trimmedUri) assertValidConnectionUri(trimmedUri);
   if (trimmedReplica) assertValidConnectionUri(trimmedReplica);
+  const tls = input.tls ? applyTlsPatch(null, input.tls) : null;
   const persist = input.persistCredentials !== false;
   const passphrase = getPassphrase();
   const enc = trimmedUri && persist ? encryptSecret(trimmedUri, passphrase) : null;
   const replicaEnc = trimmedReplica && persist ? encryptSecret(trimmedReplica, passphrase) : null;
+  const tlsEnc = tls && persist ? encryptSecret(JSON.stringify(tls), passphrase) : null;
   if (!persist) {
     if (trimmedUri) sessionCredentials.set(sessionKey(id, "primary"), trimmedUri);
     if (trimmedReplica) sessionCredentials.set(sessionKey(id, "replica"), trimmedReplica);
+    if (tls) sessionCredentials.set(sessionKey(id, "tls"), JSON.stringify(tls));
   }
   db.prepare(
-    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, ssl_mode, connect_timeout_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, tls_config_enc, ssl_mode, connect_timeout_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name.trim(),
@@ -84,6 +136,7 @@ export function createWorkspace(
     input.environment ?? "dev",
     enc,
     replicaEnc,
+    tlsEnc,
     input.ssl ?? "prefer",
     input.connectTimeoutMs ?? null,
   );
@@ -92,6 +145,38 @@ export function createWorkspace(
 
 export function listWorkspacesPublic(db: Db): WorkspacePublic[] {
   return listWorkspaces(db).map(toPublic);
+}
+
+/**
+ * Copy a workspace's connection settings (URI ciphertext, TLS material, SSL mode,
+ * timeouts) under a new name. Agent bindings, policies and saved views are NOT
+ * copied: the duplicate starts unbound, exactly like a freshly created workspace.
+ */
+export function duplicateWorkspace(db: Db, id: string, name?: string): WorkspacePublic {
+  const w = requireWorkspace(db, id);
+  const newId = randomUUID();
+  const label = (name?.trim() || `${w.name} (copy)`).slice(0, 200);
+  db.prepare(
+    `INSERT INTO workspaces (id, name, engine, environment, connection_uri_enc, replica_uri_enc, tls_config_enc, ssl_mode, connect_timeout_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    newId,
+    label,
+    w.engine,
+    w.environment,
+    w.connection_uri_enc,
+    w.replica_uri_enc,
+    w.tls_config_enc,
+    w.ssl_mode,
+    w.connect_timeout_ms,
+  );
+  // Session-only credentials are process memory: copy them so the duplicate works
+  // until restart, like the source.
+  for (const field of ["primary", "replica", "tls"] as const) {
+    const value = sessionCredentials.get(sessionKey(id, field));
+    if (value !== undefined) sessionCredentials.set(sessionKey(newId, field), value);
+  }
+  return toPublic(getWorkspace(db, newId)!);
 }
 
 export function listWorkspaces(db: Db): WorkspaceRow[] {
@@ -122,6 +207,7 @@ export function updateWorkspace(
     connectionUri?: string;
     replicaUri?: string;
     ssl?: SslMode;
+    tls?: TlsInput;
     persistCredentials?: boolean;
     connectTimeoutMs?: number | null;
   },
@@ -209,18 +295,32 @@ export function updateWorkspace(
   if (sessionReplica !== undefined) sessionCredentials.set(sessionKey(id, "replica"), sessionReplica);
   else sessionCredentials.delete(sessionKey(id, "replica"));
 
+  // TLS material follows the same storage rule as the URI: encrypted, or session memory only.
+  let tlsEnc = w.tls_config_enc;
+  let tlsChanged = false;
+  if (input.tls !== undefined || persist !== undefined) {
+    const current = readTlsConfig(db, w);
+    const next = input.tls !== undefined ? applyTlsPatch(current, input.tls) : current;
+    tlsChanged = input.tls !== undefined && JSON.stringify(next) !== JSON.stringify(current);
+    sessionCredentials.delete(sessionKey(id, "tls"));
+    tlsEnc = null;
+    if (next && storeInSession) sessionCredentials.set(sessionKey(id, "tls"), JSON.stringify(next));
+    else if (next) tlsEnc = encryptSecret(JSON.stringify(next), passphrase);
+  }
+
   const ssl = input.ssl ?? w.ssl_mode;
   const environment = input.environment ?? w.environment;
   const connectTimeoutMs =
     input.connectTimeoutMs !== undefined ? input.connectTimeoutMs : (w.connect_timeout_ms ?? null);
   db.prepare(
-    `UPDATE workspaces SET name = ?, environment = ?, connection_uri_enc = ?, replica_uri_enc = ?, ssl_mode = ?, connect_timeout_ms = ? WHERE id = ?`,
-  ).run(name, environment, enc, replicaEnc, ssl, connectTimeoutMs, id);
-  // URI, timeout or SSL changed → pooled clients must not keep using the old config/credentials.
+    `UPDATE workspaces SET name = ?, environment = ?, connection_uri_enc = ?, replica_uri_enc = ?, tls_config_enc = ?, ssl_mode = ?, connect_timeout_ms = ? WHERE id = ?`,
+  ).run(name, environment, enc, replicaEnc, tlsEnc, ssl, connectTimeoutMs, id);
+  // URI, TLS, timeout or SSL changed → pooled clients must not keep using the old config/credentials.
   if (
     enc !== w.connection_uri_enc ||
     ssl !== w.ssl_mode ||
     replicaEnc !== w.replica_uri_enc ||
+    tlsChanged ||
     connectTimeoutMs !== (w.connect_timeout_ms ?? null)
   ) {
     uriCache.delete(id);
@@ -238,6 +338,7 @@ export function deleteWorkspace(db: Db, id: string): boolean {
     uriCache.delete(id);
     sessionCredentials.delete(sessionKey(id, "primary"));
     sessionCredentials.delete(sessionKey(id, "replica"));
+    sessionCredentials.delete(sessionKey(id, "tls"));
     invalidateWorkspaceConnections(id);
   }
   return changes > 0;
@@ -249,9 +350,10 @@ function decryptStoredField(
   workspaceId: string,
   workspaceName: string,
   enc: string,
-  field: "connection_uri_enc" | "replica_uri_enc",
+  field: "connection_uri_enc" | "replica_uri_enc" | "tls_config_enc",
 ): string {
-  const cacheKey = field === "connection_uri_enc" ? workspaceId : `${workspaceId}:replica`;
+  const cacheKey =
+    field === "connection_uri_enc" ? workspaceId : `${workspaceId}:${field === "replica_uri_enc" ? "replica" : "tls"}`;
   const cached = uriCache.get(cacheKey);
   if (cached && cached.enc === enc) return cached.uri;
 
@@ -272,8 +374,10 @@ function decryptStoredField(
     }
   }
   if (uri === null) {
+    const label =
+      field === "replica_uri_enc" ? "replica connection URI" : field === "tls_config_enc" ? "TLS configuration" : "connection URI";
     throw new QueryDeckError(
-      `failed to decrypt workspace "${workspaceName}" ${field === "replica_uri_enc" ? "replica " : ""}connection URI — encryption key mismatch`,
+      `failed to decrypt workspace "${workspaceName}" ${label} — encryption key mismatch`,
       "DECRYPT_FAILED",
       500,
     );
@@ -310,15 +414,16 @@ export function resolveWorkspaceForEngine(
   workspaceId: string,
   engine: Engine,
   target: "primary" | "replica" = "primary",
-): { w: WorkspaceRow; uri: string; ssl: SslMode; connectTimeoutMs: number | null } {
+): { w: WorkspaceRow; uri: string; ssl: SslMode; connectTimeoutMs: number | null; tls: TlsConfig | null } {
   const w = getWorkspace(db, workspaceId);
   if (!w) throw new QueryDeckError(`workspace ${workspaceId} not found`, "WORKSPACE_NOT_FOUND", 404);
   if (w.engine !== engine)
     throw new QueryDeckError(`workspace is ${w.engine}, endpoint needs ${engine}`, "ENGINE_MISMATCH", 400);
   const connectTimeoutMs = w.connect_timeout_ms ?? null;
+  const tls = readTlsConfig(db, w);
   if (target === "replica") {
     const session = sessionCredentials.get(sessionKey(workspaceId, "replica"));
-    if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs };
+    if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs, tls };
     if (!w.replica_uri_enc) {
       throw new QueryDeckError(
         `workspace "${w.name}" has no read-replica URI — configure one or use the primary target`,
@@ -331,10 +436,11 @@ export function resolveWorkspaceForEngine(
       uri: decryptStoredField(db, w.id, w.name, w.replica_uri_enc, "replica_uri_enc"),
       ssl: w.ssl_mode,
       connectTimeoutMs,
+      tls,
     };
   }
   const session = sessionCredentials.get(sessionKey(workspaceId, "primary"));
-  if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs };
+  if (session) return { w, uri: session, ssl: w.ssl_mode, connectTimeoutMs, tls };
   const uri = w.connection_uri_enc ? decryptStoredUri(db, w as WorkspaceRow & { connection_uri_enc: string }) : null;
   if (!uri) {
     throw new QueryDeckError(
@@ -343,7 +449,7 @@ export function resolveWorkspaceForEngine(
       400,
     );
   }
-  return { w, uri, ssl: w.ssl_mode, connectTimeoutMs };
+  return { w, uri, ssl: w.ssl_mode, connectTimeoutMs, tls };
 }
 
 /**
@@ -361,7 +467,7 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
   }
   const old = getPassphrase();
   const previous = readPreviousPassphrase();
-  const rows = listWorkspaces(db).filter((w) => !!w.connection_uri_enc || !!w.replica_uri_enc);
+  const rows = listWorkspaces(db).filter((w) => !!w.connection_uri_enc || !!w.replica_uri_enc || !!w.tls_config_enc);
   const decrypt = (enc: string, label: string): string => {
     const value =
       tryDecrypt(enc, old) ?? (previous ? tryDecrypt(enc, previous) : null) ?? tryDecrypt(enc, DEV_PASSPHRASE);
@@ -370,11 +476,12 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
     }
     return value;
   };
-  const uris = new Map<string, { primary: string | null; replica: string | null }>();
+  const uris = new Map<string, { primary: string | null; replica: string | null; tls: string | null }>();
   for (const w of rows) {
     uris.set(w.id, {
       primary: w.connection_uri_enc ? decrypt(w.connection_uri_enc, `workspace "${w.name}"`) : null,
       replica: w.replica_uri_enc ? decrypt(w.replica_uri_enc, `workspace "${w.name}"`) : null,
+      tls: w.tls_config_enc ? decrypt(w.tls_config_enc, `workspace "${w.name}" TLS configuration`) : null,
     });
   }
   // Agent tokens share the local key — re-encrypt them in the same transaction.
@@ -390,10 +497,11 @@ export function rotateWorkspacePassphrase(db: Db, newPassphrase: string): { coun
   saveLocalPassphrase(newPassphrase, old);
   db.exec("BEGIN");
   try {
-    for (const [id, { primary, replica }] of uris) {
-      db.prepare(`UPDATE workspaces SET connection_uri_enc = ?, replica_uri_enc = ? WHERE id = ?`).run(
+    for (const [id, { primary, replica, tls }] of uris) {
+      db.prepare(`UPDATE workspaces SET connection_uri_enc = ?, replica_uri_enc = ?, tls_config_enc = ? WHERE id = ?`).run(
         primary ? encryptSecret(primary, newPassphrase) : null,
         replica ? encryptSecret(replica, newPassphrase) : null,
+        tls ? encryptSecret(tls, newPassphrase) : null,
         id,
       );
     }

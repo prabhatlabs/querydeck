@@ -64,6 +64,38 @@ describe("listLog filters", () => {
     expect(listLog(db, { limit: 1 })).toHaveLength(1);
     expect(listLog(db, { limit: 5000 }).length).toBeLessThanOrEqual(500);
   });
+
+  test("filters by one or several operation prefixes, matching literally", () => {
+    const db = memoryDb();
+    seedLogs(db);
+    expect(listLog(db, { operationPrefix: "mongo" }).map((r) => r.operation)).toEqual(["mongo/find"]);
+    expect(listLog(db, { operationPrefix: ["sql", "startup"] }).map((r) => r.operation)).toEqual([
+      "startup",
+      "sql/query",
+    ]);
+    // LIKE wildcards in the prefix are escaped, not interpreted.
+    expect(listLog(db, { operationPrefix: "%" })).toHaveLength(0);
+    expect(listLog(db, { operationPrefix: "sql/query" })).toHaveLength(1);
+    expect(listLog(db, { operationPrefix: "sql/querx" })).toHaveLength(0);
+  });
+});
+
+describe("detail retention", () => {
+  test("human operations keep the replay detail", async () => {
+    const db = memoryDb();
+    await withQueryLog(
+      db,
+      {
+        actor: { type: "human", id: "local" },
+        workspaceId: "ws-1",
+        operation: "mongo:find ws.c {}",
+        detail: { mode: "find", db: "ws", collection: "c", filter: { a: 1 } },
+      },
+      async () => "ok",
+    );
+    const row = listLog(db)[0]!;
+    expect(JSON.parse(row.detail_json!)).toEqual({ mode: "find", db: "ws", collection: "c", filter: { a: 1 } });
+  });
 });
 
 describe("break-glass tagging", () => {

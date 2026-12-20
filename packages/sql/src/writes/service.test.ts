@@ -8,6 +8,7 @@ import {
   SqlEditColumnSchema,
 } from "@querydeck/types/zod";
 import {
+  buildAddConstraintStatements,
   buildAddForeignKeyStatements,
   buildCreateIndexStatements,
   buildCreateSchemaStatements,
@@ -263,6 +264,57 @@ describe("DDL builders", () => {
       try {
         buildCreateViewStatements({ schema: "public", name: "v", sql });
         expect.unreachable(`expected view definition to be rejected: ${sql}`);
+      } catch (error) {
+        expect(error).toBeInstanceOf(QueryDeckError);
+        expect((error as QueryDeckError).code).toBe("INVALID_WRITE");
+      }
+    }
+  });
+
+  test("add constraint builds primary key, unique and check clauses", () => {
+    expect(
+      buildAddConstraintStatements({
+        schema: "public",
+        table: "orders",
+        name: "orders_pkey",
+        kind: "primary_key",
+        columns: ["tenant_id", "id"],
+      }),
+    ).toEqual([
+      {
+        sql: 'ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_pkey" PRIMARY KEY ("tenant_id", "id")',
+        params: [],
+      },
+    ]);
+    expect(
+      buildAddConstraintStatements({
+        schema: "public",
+        table: "orders",
+        name: "orders_email_key",
+        kind: "unique",
+        columns: ["email"],
+      })[0]!.sql,
+    ).toBe('ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_email_key" UNIQUE ("email")');
+    expect(
+      buildAddConstraintStatements({
+        schema: "public",
+        table: "orders",
+        name: "orders_total_check",
+        kind: "check",
+        expression: "total >= 0",
+      })[0]!.sql,
+    ).toBe('ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_total_check" CHECK (total >= 0)');
+  });
+
+  test("add constraint rejects empty or duplicate columns and empty checks", () => {
+    for (const req of [
+      { schema: "public", table: "t", name: "c", kind: "unique" as const, columns: [] },
+      { schema: "public", table: "t", name: "c", kind: "primary_key" as const, columns: ["a", "a"] },
+      { schema: "public", table: "t", name: "c", kind: "check" as const, expression: "   " },
+    ]) {
+      try {
+        buildAddConstraintStatements(req);
+        expect.unreachable("expected invalid constraint input to fail");
       } catch (error) {
         expect(error).toBeInstanceOf(QueryDeckError);
         expect((error as QueryDeckError).code).toBe("INVALID_WRITE");

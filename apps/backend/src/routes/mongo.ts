@@ -5,6 +5,7 @@ import {
   describeCollectionHandler,
   findDocsHandler,
   exportDocsHandler,
+  importDocsHandler,
   countDocsHandler,
   aggregateDocsHandler,
   writeDocsHandler,
@@ -19,6 +20,7 @@ import {
   dropDatabaseHandler,
   renameCollectionHandler,
   explainDocsHandler,
+  historyHandler,
 } from "../controllers/mongo.controller.js";
 
 export const mongoRoute = new Hono();
@@ -28,6 +30,8 @@ mongoRoute.get("/mongo/collections", listCollectionsHandler);
 mongoRoute.get("/mongo/describe", describeCollectionHandler);
 mongoRoute.get("/mongo/schema-graph", schemaGraphHandler);
 mongoRoute.get("/mongo/export", exportDocsHandler);
+mongoRoute.post("/mongo/import", importDocsHandler);
+mongoRoute.get("/mongo/history", historyHandler);
 mongoRoute.post("/mongo/find", findDocsHandler);
 mongoRoute.post("/mongo/cancel", cancelQueryHandler);
 mongoRoute.post("/mongo/count", countDocsHandler);

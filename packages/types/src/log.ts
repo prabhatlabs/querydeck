@@ -22,6 +22,8 @@ export interface LogRow {
   cost_estimate: number | null;
   prev_hash: string | null;
   row_hash: string | null;
+  /** Structured replay payload (Mongo editor operations); null when not retained. */
+  detail_json?: string | null;
 }
 
 export interface LogListResponse {
@@ -36,6 +38,8 @@ export interface LogQuery {
   status?: RecordStatus;
   policy?: PolicyDecision;
   workspace?: string;
+  /** Match operations starting with this prefix (one string or any of several). */
+  operationPrefix?: string | string[];
 }
 
 /** Manual purge requested from the Query Log page (human-only; never an MCP tool). */

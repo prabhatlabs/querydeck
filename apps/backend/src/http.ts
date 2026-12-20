@@ -2,8 +2,7 @@
 // Thrown QueryDeckErrors are mapped to responses by app.onError (ONE error path).
 import type { Context } from "hono";
 import type { ZodType, ZodTypeDef } from "zod";
-import type { ExportPayload } from "@querydeck/types";
-import { QueryDeckError } from "@querydeck/core";
+import { QueryDeckError, type ExportStream } from "@querydeck/core";
 
 export async function parseBody<T>(c: Context, schema: ZodType<T, ZodTypeDef, unknown>): Promise<T> {
   const body = await c.req.json().catch(() => null);
@@ -23,10 +22,22 @@ export function parseQuery<T>(c: Context, schema: ZodType<T, ZodTypeDef, unknown
   return parsed.data;
 }
 
-/** One download response for both engine export endpoints. */
-export function sendExport(c: Context, payload: ExportPayload) {
-  c.header("Content-Type", payload.contentType);
-  c.header("Content-Disposition", `attachment; filename="${payload.filename}"`);
-  if (payload.truncated) c.header("X-QueryDeck-Truncated", "true");
-  return c.body(payload.body);
+/** Read a raw text request body (CSV/JSON import payloads); limit enforced by middleware. */
+export async function parseTextBody(c: Context): Promise<string> {
+  let text: string;
+  try {
+    text = await c.req.text();
+  } catch {
+    throw new QueryDeckError("could not read request body", "INVALID_BODY", 400);
+  }
+  if (!text.trim()) throw new QueryDeckError("request body is empty", "INVALID_BODY", 400);
+  return text;
+}
+
+/** One streamed download response for both engine export endpoints. */
+export function sendExport(c: Context, stream: ExportStream) {
+  c.header("Content-Type", stream.contentType);
+  c.header("Content-Disposition", `attachment; filename="${stream.filename}"`);
+  c.header("Cache-Control", "no-store");
+  return c.body(stream.body);
 }

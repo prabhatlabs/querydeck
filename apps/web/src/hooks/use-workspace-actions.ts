@@ -7,6 +7,7 @@ import { useConfirmDelete } from "./use-confirm-delete";
 
 export function useWorkspaceActions() {
   const test = useWorkspacesStore((s) => s.test);
+  const duplicate = useWorkspacesStore((s) => s.duplicate);
   const remove = useWorkspacesStore((s) => s.remove);
   const confirmDelete = useConfirmDelete();
 
@@ -41,5 +42,18 @@ export function useWorkspaceActions() {
     [remove, confirmDelete],
   );
 
-  return { testWorkspace, deleteWorkspace };
+  const duplicateWorkspace = useCallback(
+    async (id: string, name?: string) => {
+      const toastId = toast.loading("Duplicating workspace…");
+      try {
+        const w = await duplicate(id, name);
+        toast.success(`Created "${w.name}"`, { id: toastId });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Duplicate failed", { id: toastId });
+      }
+    },
+    [duplicate],
+  );
+
+  return { testWorkspace, duplicateWorkspace, deleteWorkspace };
 }

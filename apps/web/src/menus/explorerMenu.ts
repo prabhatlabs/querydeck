@@ -1,6 +1,6 @@
 // Canonical actions for SQL/Mongo explorer rows. Declared once so every explorer
 // right-click menu follows the same entry ids and labels as the other entity menus.
-import { Eye, PenLine, Plus, Table } from "lucide-react";
+import { Eye, PenLine, Plus, Table, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import type { ContextMenuEntry } from "@querydeck/ui";
@@ -19,6 +19,7 @@ export const EXPLORER_MENU = {
   sqlDeleteSchema: "explorer.sql.deleteSchema",
   sqlAddColumn: "explorer.sql.addColumn",
   sqlEditColumn: "explorer.sql.editColumn",
+  sqlImport: "explorer.sql.import",
   sqlRenameTable: "explorer.sql.renameTable",
   sqlTruncateTable: "explorer.sql.truncateTable",
   sqlDeleteTable: "explorer.sql.deleteTable",
@@ -26,6 +27,7 @@ export const EXPLORER_MENU = {
   mongoDropDatabase: "explorer.mongo.dropDatabase",
   mongoCopyName: "explorer.mongo.copyName",
   mongoInsertDocument: "explorer.mongo.insertDocument",
+  mongoImport: "explorer.mongo.import",
   mongoRenameCollection: "explorer.mongo.renameCollection",
   mongoDeleteCollection: "explorer.mongo.deleteCollection",
 } as const;
@@ -56,6 +58,7 @@ export type SqlTableMenuActions = {
   onAddColumn: () => void;
   onEditColumn: () => void;
   onDelete: () => void;
+  onImport?: () => void;
   onRename?: () => void;
   onTruncate?: () => void;
   /** "Delete table…" by default; views use "Delete view…". */
@@ -68,6 +71,14 @@ export function sqlTableMenuItems(actions: SqlTableMenuActions, options?: MenuOp
     { key: EXPLORER_MENU.sqlAddColumn, label: "Add column…", icon: Plus, onSelect: actions.onAddColumn },
     { key: EXPLORER_MENU.sqlEditColumn, label: "Edit column…", icon: PenLine, onSelect: actions.onEditColumn },
   ];
+  if (actions.onImport) {
+    entries.push({
+      key: EXPLORER_MENU.sqlImport,
+      label: "Import data…",
+      icon: Upload,
+      onSelect: actions.onImport,
+    });
+  }
   if (actions.onRename) {
     entries.push({
       key: EXPLORER_MENU.sqlRenameTable,
@@ -123,6 +134,7 @@ export function mongoDatabaseMenuItems(actions: MongoDatabaseMenuActions, option
 export type MongoCollectionMenuActions = {
   onInsertDocument: () => void;
   onDelete: () => void;
+  onImport?: () => void;
   onRename?: () => void;
 };
 
@@ -147,6 +159,14 @@ export function mongoCollectionMenuItems(
       onSelect: actions.onInsertDocument,
     },
   ];
+  if (actions.onImport) {
+    entries.push({
+      key: EXPLORER_MENU.mongoImport,
+      label: "Import documents…",
+      icon: Upload,
+      onSelect: actions.onImport,
+    });
+  }
   if (actions.onRename) {
     entries.push({
       key: EXPLORER_MENU.mongoRenameCollection,
@@ -237,6 +257,9 @@ export function useSqlTableMenuBuilder(
     return sqlTableMenuItems({
       onAddColumn: () => open("sqlAddColumn", { workspaceId, schema, table, onSuccess: refreshTable }),
       onEditColumn: () => open("sqlEditColumn", { workspaceId, schema, table, onSuccess: refreshTable }),
+      onImport: isView
+        ? undefined
+        : () => open("sqlImport", { workspaceId, schema, table, onSuccess: refreshTable }),
       onRename: isView
         ? undefined
         : () =>
@@ -339,6 +362,13 @@ export function useMongoCollectionMenuBuilder(
   const fetchDescribe = useMongoBrowserStore((s) => s.fetchDescribe);
   const currentDb = useMongoBrowserStore((s) => s.currentDb);
   const currentCollection = useMongoBrowserStore((s) => s.currentCollection);
+  const refreshCollection = (collection: string) => {
+    if (currentDb === dbName && currentCollection === collection) {
+      void runFind(workspaceId, dbName, collection);
+      void fetchCount(workspaceId, dbName, collection);
+      void fetchDescribe(workspaceId, dbName, collection);
+    }
+  };
 
   return (collection) =>
     mongoCollectionMenuItems(collection, {
@@ -348,13 +378,14 @@ export function useMongoCollectionMenuBuilder(
           db: dbName,
           collection,
           op: "insert",
-          onSuccess: () => {
-            if (currentDb === dbName && currentCollection === collection) {
-              void runFind(workspaceId, dbName, collection);
-              void fetchCount(workspaceId, dbName, collection);
-              void fetchDescribe(workspaceId, dbName, collection);
-            }
-          },
+          onSuccess: () => refreshCollection(collection),
+        }),
+      onImport: () =>
+        open("mongoImport", {
+          workspaceId,
+          db: dbName,
+          collection,
+          onSuccess: () => refreshCollection(collection),
         }),
       onRename: () =>
         open("mongoRenameCollection", {

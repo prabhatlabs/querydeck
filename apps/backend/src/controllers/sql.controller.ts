@@ -11,6 +11,7 @@ import {
   explainQuery,
   readTablePage,
   exportTable,
+  importTableData,
   generatePgReadOnlyRole,
   generatePgWriteRole,
   insertRecord,
@@ -35,6 +36,11 @@ import {
   createView,
   addForeignKey,
   dropConstraint,
+  addConstraint,
+  tableDdl,
+  listSchemaObjects,
+  getSchemaObjectDefinition,
+  executeTransaction,
 } from "@querydeck/sql";
 import type { SqlClassifyResponse } from "@querydeck/types";
 import {
@@ -63,8 +69,12 @@ import {
   SqlCreateViewSchema,
   SqlAddForeignKeySchema,
   SqlDropConstraintSchema,
+  SqlAddConstraintSchema,
+  SqlObjectDefinitionQuerySchema,
+  SqlTransactionSchema,
+  SqlImportQuerySchema,
 } from "@querydeck/types/zod";
-import { parseBody, parseQuery, sendExport } from "../http.js";
+import { parseBody, parseQuery, parseTextBody, sendExport } from "../http.js";
 import { roleScriptResponse } from "./role-script.js";
 
 const db = openDb();
@@ -82,6 +92,28 @@ export async function listTablesHandler(c: Context) {
 export async function describeTableHandler(c: Context) {
   const { workspace, schema, table } = parseQuery(c, SqlDescribeQuerySchema);
   return c.json(await describeTable(db, HUMAN_ACTOR, workspace, schema, table));
+}
+
+export async function ddlHandler(c: Context) {
+  const { workspace, schema, table } = parseQuery(c, SqlDescribeQuerySchema);
+  return c.json(await tableDdl(db, HUMAN_ACTOR, workspace, schema, table));
+}
+
+export async function listObjectsHandler(c: Context) {
+  const { workspace, schema } = parseQuery(c, SqlSchemaGraphQuerySchema);
+  return c.json(await listSchemaObjects(db, HUMAN_ACTOR, workspace, schema));
+}
+
+export async function objectDefinitionHandler(c: Context) {
+  const q = parseQuery(c, SqlObjectDefinitionQuerySchema);
+  return c.json(
+    await getSchemaObjectDefinition(db, HUMAN_ACTOR, q.workspace, q.schema, {
+      kind: q.kind,
+      name: q.name,
+      identityArgs: q.identityArgs,
+      table: q.table,
+    }),
+  );
 }
 
 export async function readDataHandler(c: Context) {
@@ -132,6 +164,26 @@ export async function classifyHandler(ctx: Context) {
 export async function exportDataHandler(c: Context) {
   const q = parseQuery(c, SqlExportQuerySchema);
   return sendExport(c, await exportTable(db, HUMAN_ACTOR, q.workspace, q));
+}
+
+// Bulk CSV/JSON import (human-only). Options travel in the query string; the raw
+// request body is the file text (no JSON escaping) with a larger size limit.
+export async function importDataHandler(c: Context) {
+  const q = parseQuery(c, SqlImportQuerySchema);
+  const data = await parseTextBody(c);
+  return c.json(
+    await importTableData(db, HUMAN_ACTOR, q.workspace, {
+      schema: q.schema,
+      table: q.table,
+      format: q.format,
+      conflict: q.conflict,
+      conflictColumns: q.conflictColumns,
+      columns: q.columns,
+      header: q.header,
+      emptyAsNull: q.emptyAsNull,
+      data,
+    }),
+  );
 }
 
 export async function sqlWriteHandler(c: Context) {
@@ -320,6 +372,25 @@ export async function dropConstraintHandler(c: Context) {
       name: body.name,
     }),
   );
+}
+
+export async function addConstraintHandler(c: Context) {
+  const body = await parseBody(c, SqlAddConstraintSchema);
+  return c.json(
+    await addConstraint(db, HUMAN_ACTOR, body.workspace, {
+      schema: body.schema,
+      table: body.table,
+      name: body.name,
+      kind: body.kind,
+      columns: body.columns,
+      expression: body.expression,
+    }),
+  );
+}
+
+export async function transactionHandler(c: Context) {
+  const body = await parseBody(c, SqlTransactionSchema);
+  return c.json(await executeTransaction(db, HUMAN_ACTOR, body.workspace, body.sql, body.requestId));
 }
 
 export async function resumeQueryHandler(c: Context) {

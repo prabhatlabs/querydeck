@@ -14,15 +14,20 @@ import {
   requireWorkspace,
   updateWorkspace,
   deleteWorkspace,
+  duplicateWorkspace,
   getConnectionUri,
   hasSessionCredentials,
   redactUri,
   parseConnectionUri,
+  getTlsConfig,
+  previewTlsConfig,
+  tlsFromInput,
 } from "@querydeck/core";
 import { testPgConnection, pingPgConnection } from "@querydeck/sql";
 import { testMongoConnection, pingMongoConnection } from "@querydeck/mongo";
 import {
   CreateWorkspaceSchema,
+  DuplicateWorkspaceSchema,
   UpdateWorkspaceSchema,
   TestWorkspaceSchema,
   TestConnectionSchema,
@@ -48,6 +53,7 @@ export async function listWorkspacesHandler(c: Context) {
 export async function getWorkspaceHandler(c: Context) {
   const w = requireWorkspace(db, c.req.param("id")!);
   const uri = getConnectionUri(db, w.id);
+  const tls = getTlsConfig(db, w.id);
   const detail: WorkspaceDetail = {
     id: w.id,
     name: w.name,
@@ -58,6 +64,8 @@ export async function getWorkspaceHandler(c: Context) {
     has_credentials: !!uri,
     session_credentials: !w.connection_uri_enc && hasSessionCredentials(w.id),
     has_replica: !!w.replica_uri_enc || hasSessionCredentials(w.id, "replica"),
+    has_ca_cert: !!tls?.caCert,
+    has_client_cert: !!tls?.clientCert,
     connect_timeout_ms: w.connect_timeout_ms ?? null,
   };
   return c.json(detail);
@@ -115,17 +123,32 @@ export async function deleteWorkspaceHandler(c: Context) {
   return c.json({ deleted: true });
 }
 
-export async function testWorkspaceHandler(c: Context) {
+export async function duplicateWorkspaceHandler(c: Context) {
+  const source = requireWorkspace(db, c.req.param("id")!);
+  const body = await parseBody(c, DuplicateWorkspaceSchema);
+  const w = duplicateWorkspace(db, source.id, body.name);
+  logQuery(db, {
+    actor_type: "human",
+    actor_id: HUMAN_ACTOR.id,
+    workspace_id: w.id,
+    operation: `duplicate_workspace:${source.name}`,
+    policy_decision: "n/a",
+    status: "success",
+    summary: `copy saved as ${w.name}`,
+  });
+  return c.json(w, 201);
+}export async function testWorkspaceHandler(c: Context) {
   const w = requireWorkspace(db, c.req.param("id")!);
   const body = await parseBody(c, TestWorkspaceSchema);
   const uri = body.connectionUri ?? getConnectionUri(db, w.id);
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const ssl = body.ssl ?? w.ssl_mode;
   const connectTimeoutMs = w.connect_timeout_ms ?? null;
+  const tls = previewTlsConfig(db, w.id, body.tls);
   const result =
     w.engine === "postgres"
-      ? await testPgConnection(uri, { ssl, connectTimeoutMs })
-      : await testMongoConnection(uri, { ssl, connectTimeoutMs });
+      ? await testPgConnection(uri, { ssl, connectTimeoutMs, tls })
+      : await testMongoConnection(uri, { ssl, connectTimeoutMs, tls });
   logQuery(db, {
     actor_type: "human",
     actor_id: HUMAN_ACTOR.id,
@@ -144,8 +167,8 @@ export async function pingWorkspaceHandler(c: Context) {
   if (!uri) return c.json({ ok: false, error: "no_connection_uri" });
   const result =
     w.engine === "postgres"
-      ? await pingPgConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms)
-      : await pingMongoConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms);
+      ? await pingPgConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms, getTlsConfig(db, w.id))
+      : await pingMongoConnection(w.id, uri, w.ssl_mode, w.connect_timeout_ms, getTlsConfig(db, w.id));
   return c.json({ ...result, host: safeHost(uri) });
 }
 
@@ -154,7 +177,7 @@ export async function testNewWorkspaceHandler(c: Context) {
   const body = await parseBody(c, TestConnectionSchema);
   const result =
     body.engine === "postgres"
-      ? await testPgConnection(body.connectionUri, { ssl: body.ssl })
-      : await testMongoConnection(body.connectionUri, { ssl: body.ssl });
+      ? await testPgConnection(body.connectionUri, { ssl: body.ssl, tls: tlsFromInput(body.tls) })
+      : await testMongoConnection(body.connectionUri, { ssl: body.ssl, tls: tlsFromInput(body.tls) });
   return c.json({ ...result, host: safeHost(body.connectionUri) });
 }

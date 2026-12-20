@@ -2,8 +2,8 @@
 // detection + invalidation on workspace update/delete; the old Map ignored URI
 // changes and leaked pools forever). The workspace SSL mode is now honored here,
 // not just in the test-connection path.
-import { ConnectionCache, registerConnectionInvalidator, mapConnectionError } from "@querydeck/core";
-import type { SslMode } from "@querydeck/types";
+import { ConnectionCache, registerConnectionInvalidator, mapConnectionError, sha256Hex } from "@querydeck/core";
+import type { SslMode, TlsConfig } from "@querydeck/types";
 import { createPgClient, PG_ERROR_MAP, type PgClient } from "./client.js";
 
 const cache = new ConnectionCache<PgClient>((c) => c.end({ timeout: 5 }));
@@ -14,9 +14,13 @@ export function getClientForWorkspace(
   connectionUri: string,
   ssl?: SslMode,
   connectTimeoutMs?: number | null,
+  tls?: TlsConfig | null,
 ): PgClient {
-  return cache.get(workspaceId, `${connectionUri}|${ssl ?? "auto"}|${connectTimeoutMs ?? "default"}`, () =>
-    createPgClient(connectionUri, { ssl, connectTimeoutMs }),
+  const tlsKey = tls ? sha256Hex(JSON.stringify(tls)) : "none";
+  return cache.get(
+    workspaceId,
+    `${connectionUri}|${ssl ?? "auto"}|${connectTimeoutMs ?? "default"}|${tlsKey}`,
+    () => createPgClient(connectionUri, { ssl, connectTimeoutMs, tls }),
   );
 }
 
@@ -26,8 +30,9 @@ export async function pingPgConnection(
   connectionUri: string,
   ssl?: SslMode,
   connectTimeoutMs?: number | null,
+  tls?: TlsConfig | null,
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getClientForWorkspace(workspaceId, connectionUri, ssl, connectTimeoutMs);
+  const client = getClientForWorkspace(workspaceId, connectionUri, ssl, connectTimeoutMs, tls);
   try {
     await client`SELECT 1`;
     return { ok: true };

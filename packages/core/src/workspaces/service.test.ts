@@ -3,6 +3,7 @@ import { memoryDb, seedWorkspace } from "../testing/db.js";
 import {
   createWorkspace,
   deleteWorkspace,
+  duplicateWorkspace,
   getConnectionUri,
   getReplicaUri,
   hasSessionCredentials,
@@ -32,6 +33,10 @@ describe("deleteWorkspace", () => {
       db.prepare(
         `INSERT INTO saved_views (id, workspace_id, name, engine, sql) VALUES (?, ?, ?, 'postgres', 'SELECT 1')`,
       ).run(`view-${id}`, id, `view-${id}`);
+      db.prepare(
+        `INSERT INTO saved_queries (id, workspace_id, engine, name, definition_json)
+         VALUES (?, ?, 'postgres', ?, '{"sql":"SELECT 1"}')`,
+      ).run(`query-${id}`, id, `query-${id}`);
       // schema_layouts is an FK to workspaces too (remembered canvas positions).
       db.prepare(
         `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json) VALUES (?, 'postgres', 'public', '{}')`,
@@ -52,6 +57,7 @@ describe("deleteWorkspace", () => {
       "policy_versions",
       "elevation_grants",
       "saved_views",
+      "saved_queries",
       "schema_layouts",
     ]) {
       expect(referencingRows(db, table, ws)).toBe(0);
@@ -60,6 +66,45 @@ describe("deleteWorkspace", () => {
     // The agent itself and the other workspace survive.
     expect(db.prepare(`SELECT id FROM agents WHERE id = 'a1'`).get()).toBeTruthy();
     expect(deleteWorkspace(db, ws)).toBe(false);
+  });
+});
+
+describe("duplicateWorkspace", () => {
+  test("copies connection settings under a new name without bindings or views", () => {
+    const db = memoryDb();
+    const primary = "postgres://u:p@127.0.0.1:5432/src";
+    const source = createWorkspace(db, { name: "source", engine: "postgres", connectionUri: primary });
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES ('a1', 'a1', 'hash')`).run();
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES ('a1', ?)`).run(source.id);
+    db.prepare(
+      `INSERT INTO saved_views (id, workspace_id, name, engine, sql) VALUES ('v1', ?, 'v1', 'postgres', 'SELECT 1')`,
+    ).run(source.id);
+
+    const copy = duplicateWorkspace(db, source.id, "  source copy  ");
+    expect(copy).toMatchObject({ name: "source copy", engine: "postgres", environment: "dev" });
+    expect(copy.id).not.toBe(source.id);
+    expect(getConnectionUri(db, copy.id)).toBe(primary);
+    expect(db.prepare(`SELECT connection_uri_enc FROM workspaces WHERE id = ?`).get(copy.id)).toEqual(
+      db.prepare(`SELECT connection_uri_enc FROM workspaces WHERE id = ?`).get(source.id),
+    );
+    expect(referencingRows(db, "agent_workspaces", copy.id)).toBe(0);
+    expect(referencingRows(db, "saved_views", copy.id)).toBe(0);
+
+    expect(duplicateWorkspace(db, source.id).name).toBe("source (copy)");
+    expect(() => duplicateWorkspace(db, "missing")).toThrow(/not found/i);
+  });
+
+  test("copies session-only credentials in process memory", () => {
+    const db = memoryDb();
+    const source = createWorkspace(db, {
+      name: "session",
+      engine: "postgres",
+      connectionUri: "postgres://u:p@127.0.0.1:5432/session",
+      persistCredentials: false,
+    });
+    const copy = duplicateWorkspace(db, source.id);
+    expect(hasSessionCredentials(copy.id)).toBe(true);
+    expect(getConnectionUri(db, copy.id)).toBe("postgres://u:p@127.0.0.1:5432/session");
   });
 });
 

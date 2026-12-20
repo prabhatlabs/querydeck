@@ -5,8 +5,8 @@ import DocumentViewer from "../components/mongo/DocumentViewer";
 import SqlEditor from "../components/sql/SqlEditor";
 import MongoEditor from "../components/mongo/MongoEditor";
 import { StateMessage } from "@querydeck/ui";
-import { exportUrl, type Workspace } from "../lib/api";
-import { useMongoBrowserStore } from "../store/mongoBrowser";
+import type { TableFilter } from "@querydeck/types";
+import type { Workspace } from "../lib/api";import { useMongoBrowserStore } from "../store/mongoBrowser";
 import { useWorkspacesStore } from "../store/workspaces";
 
 interface Ctx {
@@ -25,11 +25,10 @@ export function SqlDataPage() {
       workspaceId={workspace.id}
       schema={s}
       table={t}
-      exportUrl={exportUrl(workspace.id, s, t, "csv")}
-      exportJson={exportUrl(workspace.id, s, t, "json")}
-      onOpenTable={(nextSchema, nextTable) =>
+      onOpenTable={(nextSchema, nextTable, initialFilters) =>
         nav(
           `/workspaces/${workspace.id}/table/${encodeURIComponent(nextSchema)}/${encodeURIComponent(nextTable)}`,
+          initialFilters && initialFilters.length > 0 ? { state: { filters: initialFilters } } : undefined,
         )
       }
     />

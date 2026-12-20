@@ -25,6 +25,7 @@ import type {
   MongoExplainInput,
   MongoExplainResponse,
   MongoPolicy,
+  MongoSortDir,
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validatePipeline, validateFilter, validateSort, validateProjection } from "../validation/pipeline.js";
@@ -35,12 +36,35 @@ export function serialize(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value));
 }
 
+/**
+ * Policy-aware validation shared by find and export: filter/sort/projection checks,
+ * agent row filters. Returns the filter the operation actually runs with.
+ */
+export function prepareMongoReadQuery(
+  req: {
+    filter?: Record<string, unknown>;
+    sort?: Record<string, MongoSortDir>;
+    projection?: Record<string, unknown>;
+  },
+  actor: Actor,
+  policy: MongoPolicy,
+): Record<string, unknown> {
+  const baseFilter = req.filter ?? {};
+  validateFilter(baseFilter, actor.type === "agent" ? policy : undefined, {
+    requireNonEmpty: actor.type === "agent",
+  });
+  validateSort(req.sort, actor.type === "agent" ? policy : undefined);
+  validateProjection(req.projection, actor.type === "agent" ? policy : undefined);
+  return actor.type === "agent" ? applyRowFilters(baseFilter, policy) : baseFilter;
+}
+
+
 /** Read paths honour the agent's primary/replica binding target. */
 function resolveMongoRead(
   db: Db,
   actor: Actor,
   workspaceId: string,
-): { uri: string; ssl: "disable" | "prefer" | "require"; connectTimeoutMs: number | null } {
+): ReturnType<typeof resolveWorkspaceForEngine> {
   return resolveWorkspaceForEngine(db, workspaceId, "mongodb", bindingTargetFor(db, actor, workspaceId));
 }
 
@@ -113,24 +137,29 @@ export async function findDocs(
       workspaceId,
       operation: `mongo:find ${dbName}.${collection} ${JSON.stringify(req.filter ?? {}).slice(0, 200)}`,
       target: `${dbName}.${collection}`,
+      // Replay payload for the editor history (kept only when text retention is full).
+      detail: {
+        mode: "find",
+        db: dbName,
+        collection,
+        filter: req.filter ?? {},
+        projection: req.projection,
+        sort: req.sort,
+        limit: req.limit,
+        skip: req.skip,
+      },
     },
     async () => {
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, collection }]);
       const { limits, policy } = guard;
-      const baseFilter = req.filter ?? {};
-      validateFilter(baseFilter, actor.type === "agent" ? policy : undefined, {
-        requireNonEmpty: actor.type === "agent",
-      });
-      validateSort(req.sort, actor.type === "agent" ? policy : undefined);
-      validateProjection(req.projection, actor.type === "agent" ? policy : undefined);
-      const filter = actor.type === "agent" ? applyRowFilters(baseFilter, policy) : baseFilter;
+      const filter = prepareMongoReadQuery(req, actor, policy);
       if (actor.type === "agent" && policy.mongo.find.requireHint && !req.hint) {
         throw QueryDeckError.blocked("this policy requires an explicit index hint", "MONGO_HINT_REQUIRED", 403);
       }
       const limit = Math.min(clampPageSize(req.limit ?? 100), limits.maxRows);
       const skip = Math.max(0, Math.floor(req.skip ?? 0));
-      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const col = client.db(dbName).collection(collection);
       if (actor.type === "agent") await enforceIndexPolicy(col, filter, policy);
       const started = Date.now();
@@ -224,8 +253,8 @@ export async function explainDocs(
           ...(req.sort ? { sort: req.sort } : {}),
         };
       }
-      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       const result = await client.db(dbName).command({
         explain: explainSpec,
@@ -257,8 +286,8 @@ export async function countDocs(
       const baseFilter = req.filter ?? {};
       validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
       const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
-      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const col = client.db(req.db).collection(req.collection);
       const started = Date.now();
       const count =
@@ -296,8 +325,8 @@ export async function distinctDocs(
       const baseFilter = req.filter ?? {};
       validateFilter(baseFilter, actor.type === "agent" ? guard.policy : undefined);
       const filter = actor.type === "agent" ? applyRowFilters(baseFilter, guard.policy) : baseFilter;
-      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveMongoRead(db, actor, workspaceId);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       const values = await client
         .db(req.db)
@@ -323,6 +352,7 @@ export async function aggregateDocs(
       workspaceId,
       operation: `mongo:aggregate ${req.db}.${req.collection}`,
       target: `${req.db}.${req.collection}`,
+      detail: { mode: "aggregate", db: req.db, collection: req.collection, pipeline: req.pipeline },
     },
     async () => {
       const guard = resolveMongoGuard(db, actor, workspaceId, [
@@ -330,7 +360,7 @@ export async function aggregateDocs(
       ]);
       const { limits, policy } = guard;
       validatePipeline(req.pipeline, actor.type === "agent" ? policy : undefined);
-      const { uri, ssl, connectTimeoutMs } = resolveMongoRead(db, actor, workspaceId);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveMongoRead(db, actor, workspaceId);
       // Push the row cap to the SERVER (the old code materialized the full result first).
       const pipeline: Record<string, unknown>[] = [...req.pipeline];
       const last = pipeline[pipeline.length - 1];
@@ -339,7 +369,7 @@ export async function aggregateDocs(
       } else {
         pipeline.push({ $limit: limits.maxRows });
       }
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       const docs = await withCancelable(requestId, (signal) =>
         client

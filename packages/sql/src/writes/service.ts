@@ -15,6 +15,7 @@ import {
 } from "@querydeck/core";
 import type {
   Actor,
+  AddConstraintInput,
   AddForeignKeyInput,
   CreateIndexInput,
   CreateSchemaInput,
@@ -108,8 +109,8 @@ async function runWrite(
         }
       }
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
       const rows =
@@ -657,5 +658,46 @@ export async function dropConstraint(
     { schema: req.schema, table: req.table },
     () => buildDropConstraintStatements(req),
     "drop_constraint",
+  );
+}
+
+export function buildAddConstraintStatements(req: AddConstraintInput): BuiltWrite[] {
+  const qualified = `${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)}`;
+  const name = quoteIdentifier(req.name);
+  if (req.kind === "check") {
+    const expression = req.expression?.trim();
+    if (!expression) throw new QueryDeckError("check constraint expression is required", "INVALID_WRITE", 400);
+    return [{ sql: `ALTER TABLE ${qualified} ADD CONSTRAINT ${name} CHECK (${expression})`, params: [] }];
+  }
+  const columns = req.columns ?? [];
+  if (columns.length === 0) {
+    throw new QueryDeckError("at least one column is required", "INVALID_WRITE", 400);
+  }
+  if (new Set(columns).size !== columns.length) {
+    throw new QueryDeckError("constraint columns must be unique", "INVALID_WRITE", 400);
+  }
+  const clause = req.kind === "primary_key" ? "PRIMARY KEY" : "UNIQUE";
+  return [
+    {
+      sql: `ALTER TABLE ${qualified} ADD CONSTRAINT ${name} ${clause} (${columns.map(quoteIdentifier).join(", ")})`,
+      params: [],
+    },
+  ];
+}
+
+export async function addConstraint(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  req: AddConstraintInput,
+): Promise<WriteResult> {
+  return runWrite(
+    db,
+    actor,
+    workspaceId,
+    "ddl",
+    { schema: req.schema, table: req.table },
+    () => buildAddConstraintStatements(req),
+    "add_constraint",
   );
 }

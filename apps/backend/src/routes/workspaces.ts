@@ -6,6 +6,7 @@ import {
   createWorkspaceHandler,
   updateWorkspaceHandler,
   deleteWorkspaceHandler,
+  duplicateWorkspaceHandler,
   testWorkspaceHandler,
   testNewWorkspaceHandler,
   pingWorkspaceHandler,
@@ -20,5 +21,6 @@ workspacesRoute.post("/workspaces", createWorkspaceHandler);
 workspacesRoute.post("/workspaces/test", testNewWorkspaceHandler);
 workspacesRoute.put("/workspaces/:id", updateWorkspaceHandler);
 workspacesRoute.delete("/workspaces/:id", deleteWorkspaceHandler);
+workspacesRoute.post("/workspaces/:id/duplicate", duplicateWorkspaceHandler);
 workspacesRoute.post("/workspaces/:id/test", testWorkspaceHandler);
 workspacesRoute.post("/workspaces/:id/ping", pingWorkspaceHandler);

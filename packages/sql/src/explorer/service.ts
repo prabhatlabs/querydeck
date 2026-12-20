@@ -28,8 +28,8 @@ export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Pr
     { actor, workspaceId, operation: "sql:list_schemas" },
     async () => {
       const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", listing: true }]);
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const rows = await sql`
       SELECT schema_name FROM information_schema.schemata
       WHERE schema_name NOT IN ('pg_catalog', 'information_schema')
@@ -54,8 +54,8 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
         actor.type === "agent" &&
         resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, listing: true }]).policy.controls.objects
           .viewOnly;
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       // pg_class includes materialized views (information_schema.tables does not).
       const rows = schema
         ? await sql`
@@ -106,8 +106,8 @@ export async function describeTable(
     { actor, workspaceId, operation: `sql:describe ${schema}.${table}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       // information_schema.columns omits materialized views; fall back to pg_attribute
       // when the relation has no information_schema rows.
       let columns = await sql`
@@ -141,10 +141,14 @@ export async function describeTable(
       JOIN pg_namespace n ON n.oid = t.relnamespace
       WHERE n.nspname = ${schema} AND t.relname = ${table}`;
       const constraints = await sql`
-      SELECT tc.constraint_name, tc.constraint_type, kcu.column_name
+      SELECT tc.constraint_name, tc.constraint_type, kcu.column_name,
+             pg_get_constraintdef(con.oid, true) AS definition
       FROM information_schema.table_constraints tc
       LEFT JOIN information_schema.key_column_usage kcu
         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+      LEFT JOIN pg_constraint con
+        ON con.conname = tc.constraint_name
+       AND con.conrelid = (quote_ident(tc.table_schema) || '.' || quote_ident(tc.table_name))::regclass
       WHERE tc.table_schema = ${schema} AND tc.table_name = ${table}
       ORDER BY tc.constraint_name`;
       // FK targets via pg_constraint + paired attribute arrays so composite keys
@@ -165,7 +169,50 @@ export async function describeTable(
       JOIN pg_attribute fatt ON fatt.attrelid = con.confrelid AND fatt.attnum = k.fattnum
       WHERE con.contype = 'f' AND nsp.nspname = ${schema} AND rel.relname = ${table}
       ORDER BY con.conname, k.ord`;
-      return { columns, indexes, constraints, foreignKeys } as unknown as DescribeTable;
+      // Column comments live on pg_attribute, not information_schema.
+      const columnComments = await sql`
+      SELECT a.attname AS column_name, col_description(a.attrelid, a.attnum) AS comment
+      FROM pg_attribute a
+      JOIN pg_class c ON c.oid = a.attrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = ${schema} AND c.relname = ${table} AND a.attnum > 0 AND NOT a.attisdropped`;
+      const commentByColumn = new Map(
+        (columnComments as unknown as { column_name: string; comment: string | null }[]).map((r) => [
+          r.column_name,
+          r.comment,
+        ]),
+      );
+      // Relation metadata: owner, comment, planner estimate and on-disk size.
+      // Cast to text so int8 parsing cannot differ between drivers.
+      const relations = await sql`
+      SELECT pg_get_userbyid(c.relowner) AS owner,
+             obj_description(c.oid, 'pg_class') AS table_comment,
+             CASE WHEN c.reltuples < 0 THEN NULL ELSE c.reltuples::bigint::text END AS row_estimate,
+             pg_total_relation_size(c.oid)::text AS size_bytes
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = ${schema} AND c.relname = ${table}`;
+      const relation = (
+        relations as unknown as {
+          owner: string;
+          table_comment: string | null;
+          row_estimate: string | null;
+          size_bytes: string | null;
+        }[]
+      )[0];
+      const withComments = (
+        columns as unknown as { column_name: string }[]
+      ).map((col) => ({ ...col, column_comment: commentByColumn.get(col.column_name) ?? null }));
+      return {
+        columns: withComments,
+        indexes,
+        constraints,
+        foreignKeys,
+        table_comment: relation?.table_comment ?? null,
+        owner: relation?.owner ?? null,
+        row_estimate: relation?.row_estimate != null ? Number(relation.row_estimate) : null,
+        size_bytes: relation?.size_bytes != null ? Number(relation.size_bytes) : null,
+      } as unknown as DescribeTable;
     },
     (d) => `${d.columns.length} columns`,
   );
@@ -182,8 +229,8 @@ export async function describeSchemaGraph(
     { actor, workspaceId, operation: `sql:schema_graph ${schema}` },
     async () => {
       guardSql(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
 
       const colRows = await sql`
       SELECT c.relname AS table_name, a.attname AS column_name,
@@ -265,8 +312,8 @@ export async function completionMetadata(
     { actor, workspaceId, operation: "sql:completion_metadata" },
     async () => {
       resolveSqlGuard(db, actor, workspaceId, [{ op: "read", listing: true }]);
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const rows = (await sql`
         SELECT table_schema AS schema, table_name AS table, column_name AS column, data_type AS "dataType"
         FROM information_schema.columns

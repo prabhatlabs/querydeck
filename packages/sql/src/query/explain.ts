@@ -44,14 +44,16 @@ export async function explainQuery(
       const guard = resolveSqlGuard(db, actor, workspaceId, checks);
       if (actor.type === "agent") enforceSqlPolicy(guard.policy, c, sql);
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "postgres",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
-      const explainSql = c.isExplain ? sql : `EXPLAIN ${sql}`;
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      // A user-written EXPLAIN keeps its own format; QueryDeck's own EXPLAIN asks for
+      // JSON so the UI can render a plan tree instead of text rows.
+      const explainSql = c.isExplain ? sql : `EXPLAIN (FORMAT JSON) ${sql}`;
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
       let rows: Awaited<ReturnType<typeof runSql>>;
       try {

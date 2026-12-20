@@ -5,10 +5,13 @@ import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
 import type * as monaco from "monaco-editor";
 import {
+  isSqlSavedQueryDefinition,
   isSqlSavedViewDefinition,
   type AsyncStatus,
   type PageQuery,
   type PageResult,
+  type SavedQueryDefinition,
+  type SqlClassifyResponse,
   type ViewMode,
 } from "@querydeck/types";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
@@ -27,6 +30,8 @@ import {
 import { sortRows } from "../../lib/valueUtils";
 import { formatSql } from "../../lib/sqlFormat";
 import { sqlCompletions, trailingQualifier } from "../../lib/sqlCompletion";
+import { statementAtCursor } from "../../lib/sqlStatements";
+import { activeColumnFilters, filterResultRows } from "../../lib/resultFilter";
 import { downloadResult } from "../../lib/resultExport";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
 import { cellText, JsonViewer, SkeletonRows, StateMessage, TruncationNotice } from "@querydeck/ui";
@@ -35,6 +40,8 @@ import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
 import TableDataBody from "./TableDataBody";
 import SqlHistoryPanel from "./SqlHistoryPanel";
+import { SavedQueriesPanel } from "../common/SavedQueriesPanel";
+import ExplainPlan from "../common/ExplainPlan";
 
 export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -45,16 +52,19 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState("table");
   const [explain, setExplain] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [savedNonce, setSavedNonce] = useState(0);
   const [tabState, setTabState] = useState<SqlTabState>(() => loadTabs(workspaceId));
   // Event handlers read the latest tabs without re-binding Monaco callbacks.
   const tabStateRef = useRef(tabState);
   useEffect(() => {
     tabStateRef.current = tabState;
   }, [tabState]);
-  const { query, runQuery, cancelQuery, resumeQuery } = useSqlExplorerStore(
+  const { query, runQuery, runTransaction, cancelQuery, resumeQuery } = useSqlExplorerStore(
     useShallow((s) => ({
       query: s.query,
       runQuery: s.runQuery,
+      runTransaction: s.runTransaction,
       cancelQuery: s.cancelQuery,
       resumeQuery: s.resumeQuery,
     })),
@@ -78,12 +88,19 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
   const [detailPending, setDetailPending] = useState(false);
   const [sortCol, setSortCol] = useState<string | undefined>(undefined);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [colFilters, setColFilters] = useState<Record<string, string>>({});
+
+  // Column filters belong to one result set; a new run starts clean.
+  useEffect(() => {
+    setColFilters({});
+  }, [result]);
 
   const cols = queryResult?.columns ?? [];
   const rawRows = (queryResult?.rows ?? []).map((r) =>
     typeof r === "object" && r !== null ? (r as Record<string, unknown>) : {},
   );
-  const rows = sortRows(rawRows, sortCol, sortDir);
+  const filteredRows = filterResultRows(rawRows, colFilters);
+  const rows = sortRows(filteredRows, sortCol, sortDir);
   const displayRows = rows.map((row, index) => ({ row, index }));
   const p: PageQuery = { page: 1, pageSize: rows.length || 100, sortBy: sortCol, sortDir };
   const data: { status: AsyncStatus; error: string | null; page: PageResult | null; params: PageQuery } = {
@@ -198,6 +215,8 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             schema: monaco.languages.CompletionItemKind.Module,
             table: monaco.languages.CompletionItemKind.Struct,
             column: monaco.languages.CompletionItemKind.Field,
+            keyword: monaco.languages.CompletionItemKind.Keyword,
+            function: monaco.languages.CompletionItemKind.Function,
           };
           return {
             suggestions: sqlCompletions(completionRef.current, trailingQualifier(textBefore)).map((s) => ({
@@ -293,6 +312,15 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     return text.trim() ? text : null;
   }
 
+  // Otherwise run the statement the cursor is in (quote/comment aware).
+  function statementUnderCursor(): string | null {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    const position = editor?.getPosition();
+    if (!editor || !model || !position) return null;
+    return statementAtCursor(model.getValue(), model.getOffsetAt(position));
+  }
+
   useEffect(() => {
     let live = true;
     import("monaco-editor").then((m) => {
@@ -305,13 +333,14 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
 
   // Best-effort pre-run warning: classify first, confirm when the statement can
   // modify data (or executes via EXPLAIN ANALYZE). The server remains the gate.
-  const run = async () => {
-    const sql = selectedSql() ?? editorRef.current?.getValue() ?? "";
-    if (!sql.trim()) return;
+  async function confirmAndRun(
+    sql: string,
+    shouldConfirm: (cls: SqlClassifyResponse) => boolean,
+    action: () => Promise<void>,
+  ) {
     try {
       const cls = await api.sqlClassify({ sql });
-      const executes = cls.explainAnalyze || (!explain && cls.writes);
-      if (executes) {
+      if (shouldConfirm(cls)) {
         openDialog("confirm", {
           title: cls.explainAnalyze ? "EXPLAIN ANALYZE executes this statement" : "This statement modifies data",
           description: [
@@ -322,17 +351,32 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
             .join(" · "),
           confirmLabel: "Run anyway",
           destructive: true,
-          onConfirm: () => runQuery(workspaceId, sql, explain),
+          onConfirm: action,
         });
         return;
       }
     } catch {
       // Parse errors are reported by the server when the query runs.
     }
-    await runQuery(workspaceId, sql, explain);
+    await action();
+  }
+
+  const run = async () => {
+    const sql = selectedSql() ?? statementUnderCursor() ?? editorRef.current?.getValue() ?? "";
+    if (!sql.trim()) return;
+    await confirmAndRun(sql, (cls) => cls.explainAnalyze || (!explain && cls.writes), () =>
+      runQuery(workspaceId, sql, explain),
+    );
   };
   runRef.current = () => {
     if (!running) void run();
+  };
+
+  // The whole script (or the selection) runs atomically on the server.
+  const runInTransaction = async () => {
+    const sql = selectedSql() ?? editorRef.current?.getValue() ?? "";
+    if (!sql.trim()) return;
+    await confirmAndRun(sql, (cls) => cls.writes, () => runTransaction(workspaceId, sql));
   };
 
   function formatEditorSql() {
@@ -371,11 +415,42 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
     });
   }
 
+  function saveQuery() {
+    const sql = editorRef.current?.getValue() ?? "";
+    if (!sql.trim()) {
+      toast.error("Enter a SQL query before saving it.");
+      return;
+    }
+    openDialog("saveQuery", {
+      workspaceId,
+      definition: { sql },
+      onSaved: () => setSavedNonce((n) => n + 1),
+    });
+  }
+
+  function loadSavedQuery(definition: SavedQueryDefinition) {
+    if (!isSqlSavedQueryDefinition(definition)) return;
+    if (editorRef.current) {
+      editorRef.current.setValue(definition.sql);
+      setTabState((prev) => withActiveSql(prev, definition.sql));
+    } else {
+      pendingSqlRef.current = definition.sql;
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={run} disabled={running} title="Run (Ctrl/Cmd+Enter)">
+        <Button onClick={run} disabled={running} title="Run selection, statement under cursor, or all (Ctrl/Cmd+Enter)">
           {running ? "Running..." : "Run"}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => void runInTransaction()}
+          disabled={running}
+          title="Run the selection or whole script in one transaction (all statements commit or roll back)"
+        >
+          Run in transaction
         </Button>
         {running && (
           <Button variant="destructive" onClick={() => void cancelQuery()}>
@@ -397,6 +472,12 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
         <Button variant="outline" onClick={() => setHistoryOpen((open) => !open)}>
           History
         </Button>
+        <Button variant={savedOpen ? "default" : "outline"} onClick={() => setSavedOpen((open) => !open)}>
+          Saved
+        </Button>
+        <Button variant="outline" onClick={saveQuery}>
+          Save query
+        </Button>
         {queryResult?.writes && (
           <Badge variant="destructive" className="ml-auto gap-1">
             <TriangleAlert className="size-3.5" /> Destructive statement — server-confirmed write
@@ -410,6 +491,13 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       </div>
 
       <SqlHistoryPanel workspaceId={workspaceId} open={historyOpen} onLoad={loadSql} />
+      <SavedQueriesPanel
+        workspaceId={workspaceId}
+        engine="postgres"
+        open={savedOpen}
+        refreshToken={savedNonce}
+        onLoad={loadSavedQuery}
+      />
 
       <div className="mt-3 flex flex-wrap items-center gap-1">
         {tabState.tabs.map((tab) => (
@@ -453,7 +541,7 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
       {explainResult && (
         <div className="mt-4">
           {explainResult.warning && <p className="text-sm text-destructive">{explainResult.warning}</p>}
-          <JsonViewer value={explainResult.rows} bordered className="mt-2" />
+          <ExplainPlan engine="postgres" plan={explainResult.rows} />
         </div>
       )}
 
@@ -462,22 +550,32 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <Badge variant="secondary">{queryResult.duration_ms}ms</Badge>
             <Badge variant="secondary">{queryResult.row_count} rows</Badge>
+            {activeColumnFilters(colFilters).length > 0 && (
+              <Badge variant="outline">
+                {rows.length}/{rawRows.length} shown
+              </Badge>
+            )}
             <span>types: [{queryResult.types.join(", ")}]</span>
             {queryResult.tables.length > 0 && <span>tables: [{queryResult.tables.join(", ")}]</span>}
             {queryResult.summary && <span>{queryResult.summary}</span>}
+            {activeColumnFilters(colFilters).length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setColFilters({})}>
+                Clear filters
+              </Button>
+            )}
             {cols.length > 0 && rawRows.length > 0 && (
               <span className="ml-auto flex items-center gap-1">
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => downloadResult(rawRows, cols, "csv", `${workspaceId}-query`)}
+                  onClick={() => downloadResult(rows, cols, "csv", `${workspaceId}-query`)}
                 >
                   <Download className="size-3.5" /> CSV
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => downloadResult(rawRows, cols, "json", `${workspaceId}-query`)}
+                  onClick={() => downloadResult(rows, cols, "json", `${workspaceId}-query`)}
                 >
                   <Download className="size-3.5" /> JSON
                 </Button>
@@ -528,6 +626,8 @@ export default function SqlEditor({ workspaceId }: { workspaceId: string }) {
                   openAddColumn={() => {}}
                   p={p}
                   toggleSort={toggleSort}
+                  columnFilters={colFilters}
+                  onColumnFilterChange={(col, value) => setColFilters((prev) => ({ ...prev, [col]: value }))}
                   detailView={detailView}
                   setDetailView={setDetailView}
                   detailJson={detailJson}

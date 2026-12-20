@@ -5,10 +5,12 @@ import type { TableFilter } from "@querydeck/types";
 import { StateMessage, type ContextMenuEntry } from "@querydeck/ui";
 import { Tabs, TabsContent } from "@querydeck/ui/components/ui/tabs";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import { api } from "../../lib/api";
+import { api, exportUrl } from "../../lib/api";
 import { clampDetailIndex } from "../../lib/detail";
+import { columnWidthsKey } from "../../lib/columnWidths";
 import { coerceSqlValue, deepEqual, sortRows } from "../../lib/valueUtils";
 import { sqlRowMenuItems } from "../../menus/rowMenu";
 import { useDialogStore } from "../../store/dialog";
@@ -16,29 +18,22 @@ import { useSqlExplorerStore } from "../../store/sqlExplorer";
 import { useConfirmDelete } from "../../hooks/use-confirm-delete";
 import { useViewModeStore } from "../../store/viewMode";
 import TableDataBody from "./TableDataBody";
+import TableDdl from "./TableDdl";
 import TableFilters from "./TableFilters";
 import TableStructure from "./TableStructure";
 import TableViewerHeader, { type TableViewerView } from "./TableViewerHeader";
 import { activeFilters, createEmptyFilter, sameFilters } from "./tableFilterUtils";
+import { fkFiltersForRow, fkGroupsForColumn, fkTarget, foreignKeyColumns } from "./fkNav";
 
 interface SqlTableViewerProps {
   workspaceId: string;
   schema: string;
   table: string;
-  exportUrl: string;
-  exportJson: string;
   /** Open a referenced table (foreign-key target) in the explorer. */
-  onOpenTable?: (schema: string, table: string) => void;
+  onOpenTable?: (schema: string, table: string, initialFilters?: TableFilter[]) => void;
 }
 
-export default function SqlTableViewer({
-  workspaceId,
-  schema,
-  table,
-  exportUrl,
-  exportJson,
-  onOpenTable,
-}: SqlTableViewerProps) {
+export default function SqlTableViewer({ workspaceId, schema, table, onOpenTable }: SqlTableViewerProps) {
   const { data, setPageParam, fetchData, patchRow, describe, fetchDescribe } = useSqlExplorerStore(
     useShallow((s) => ({
       data: s.data,
@@ -52,6 +47,9 @@ export default function SqlTableViewer({
   const { mode, setMode } = useViewModeStore(useShallow((s) => ({ mode: s.mode, setMode: s.setMode })));
   const open = useDialogStore((s) => s.open);
   const confirmDelete = useConfirmDelete();
+  const location = useLocation();
+  // FK navigation passes the target table's filters through the route state.
+  const navFilters = (location.state as { filters?: TableFilter[] } | null)?.filters;
 
   const [view, setView] = useState<TableViewerView>("data");
   const [filters, setFilters] = useState<TableFilter[]>(() => [createEmptyFilter()]);
@@ -100,18 +98,24 @@ export default function SqlTableViewer({
   }, [rows, expandedIndex]);
 
   useEffect(() => {
+    // A table opened from an FK link seeds its filters from the route state;
+    // a plain explorer click starts empty. `location.key` re-runs this when the
+    // same table is opened again with different filters.
+    const seeded = navFilters ?? [];
     setPageParam({
       page: 1,
       sortBy: undefined,
       sortDir: "asc",
-      filters: undefined,
+      filters: seeded.length > 0 ? seeded : undefined,
       filterCol: undefined,
       filterVal: undefined,
     });
-    setFilters([createEmptyFilter()]);
+    setFilters(seeded.length > 0 ? seeded : [createEmptyFilter()]);
     fetchDescribe(workspaceId, schema, table);
     fetchData(workspaceId, schema, table);
-  }, [workspaceId, schema, table, setPageParam, fetchData, fetchDescribe]);
+    // navFilters belongs to this location; location.key changes whenever it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, schema, table, location.key, setPageParam, fetchData, fetchDescribe]);
 
   // Debounced filter draft -> store params + fetch. Incomplete rows are ignored.
   useEffect(() => {
@@ -284,6 +288,17 @@ export default function SqlTableViewer({
       },
     });
   }
+  function openImport() {
+    open("sqlImport", {
+      workspaceId,
+      schema,
+      table,
+      onSuccess: () => {
+        fetchDescribe(workspaceId, schema, table);
+        fetchData(workspaceId, schema, table);
+      },
+    });
+  }
   function openRowWrite(op: "update" | "delete", row: Record<string, unknown>) {
     // Target exactly one row: primary key when known, every column otherwise.
     const whereCols = pkCols.length ? pkCols : Object.keys(row);
@@ -300,8 +315,18 @@ export default function SqlTableViewer({
       },
     });
   }
-  function rowMenu(ctx: { row: Record<string, unknown>; index: number; column: string | null }) {
-    const { row, index } = ctx;
+  // Follow a FK cell: open the referenced table filtered to the referenced row(s).
+  function openForeignKey(column: string, row: Record<string, unknown>) {
+    if (!onOpenTable) return;
+    const group = fkGroupsForColumn(describe.item?.foreignKeys, column)[0];
+    if (!group) return;
+    const filters = fkFiltersForRow(group, row);
+    if (!filters) return;
+    const target = fkTarget(group);
+    onOpenTable(target.schema, target.table, filters);
+  }
+
+  function rowMenu(ctx: { row: Record<string, unknown>; index: number; column: string | null }) {    const { row, index } = ctx;
     return {
       label: `${schema}.${table}`,
       items: sqlRowMenuItems(ctx, {
@@ -355,6 +380,16 @@ export default function SqlTableViewer({
 
   function addForeignKey() {
     open("sqlAddForeignKey", {
+      workspaceId,
+      schema,
+      table,
+      columns: describe.item?.columns.map((c) => c.column_name) ?? cols,
+      onSuccess: refreshStructure,
+    });
+  }
+
+  function addConstraint() {
+    open("sqlAddConstraint", {
       workspaceId,
       schema,
       table,
@@ -461,6 +496,10 @@ export default function SqlTableViewer({
 
   const currPage = page?.page ?? p.page ?? 1;
   const pageCount = page?.pageCount ?? 1;
+  // Exports carry the viewer's active filters and sort so the file matches the grid.
+  const exportOptions = { filters: p.filters, sortBy: p.sortBy, sortDir: p.sortDir };
+  const exportCsvUrl = exportUrl(workspaceId, schema, table, "csv", exportOptions);
+  const exportJsonUrl = exportUrl(workspaceId, schema, table, "json", exportOptions);
 
   return (
     <Tabs
@@ -477,8 +516,9 @@ export default function SqlTableViewer({
           view={view}
           openWrite={openWrite}
           openAddColumn={openAddColumn}
-          exportUrl={exportUrl}
-          exportJson={exportJson}
+          onImport={openImport}
+          exportUrl={exportCsvUrl}
+          exportJson={exportJsonUrl}
         />
         {view === "data" && (
           <TableFilters
@@ -513,6 +553,7 @@ export default function SqlTableViewer({
           <TableDataBody
             data={data}
             mode={mode}
+            widthsKey={columnWidthsKey(workspaceId, schema, table)}
             cols={visibleCols}
             rows={rows}
             displayRows={displayRows}
@@ -542,6 +583,8 @@ export default function SqlTableViewer({
             saveDetailJson={saveDetailJson}
             saveDetailForm={saveDetailForm}
             rowMenu={rowMenu}
+            foreignKeyColumns={foreignKeyColumns(describe.item?.foreignKeys)}
+            onOpenForeignKey={onOpenTable ? openForeignKey : undefined}
           />
         )}
       </TabsContent>
@@ -557,9 +600,13 @@ export default function SqlTableViewer({
           onCreateIndex={createIndex}
           onDropIndex={dropIndex}
           onAddForeignKey={addForeignKey}
+          onAddConstraint={addConstraint}
           onDropConstraint={dropConstraint}
           onOpenTable={onOpenTable}
         />
+      </TabsContent>
+      <TabsContent value="ddl" className="mt-0 min-h-0 min-w-0 flex-1 overflow-auto">
+        <TableDdl workspaceId={workspaceId} schema={schema} table={table} />
       </TabsContent>
     </Tabs>
   );

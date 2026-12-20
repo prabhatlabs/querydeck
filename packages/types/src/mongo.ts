@@ -57,6 +57,16 @@ export interface MongoExplainResponse {
   plan: unknown;
 }
 
+/** One replayable Mongo editor operation from the unified log. */
+export interface MongoHistoryEntry {
+  id: number;
+  ts: string;
+  duration_ms: number | null;
+  status: import("./engine.js").RecordStatus;
+  /** `{ mode, db, collection, ...editorBody }` as written by the executor. */
+  detail: Record<string, unknown>;
+}
+
 export interface DescribeCollection {
   namespace: string;
   count: number | null;

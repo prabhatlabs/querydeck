@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SSL_MODES } from "./ssl.js";
 import {
   DEFAULT_AUDIT,
   DEFAULT_CONTROLS,
@@ -29,7 +30,14 @@ export const IdentifierSchema = z.string().min(1).max(128);
 export const SqlTextSchema = z.string().min(1).max(100_000);
 
 export const EngineSchema = z.enum(["postgres", "mongodb"]);
-export const SslModeSchema = z.enum(["disable", "prefer", "require"]);
+export const SslModeSchema = z.enum(SSL_MODES);
+const PemSchema = z.string().trim().max(32_000).nullable().optional();
+/** TLS material: omitted keeps a stored value, null clears it, a PEM string replaces it. */
+export const TlsInputSchema = z.object({
+  caCert: PemSchema,
+  clientCert: PemSchema,
+  clientKey: PemSchema,
+});
 export const SortDirSchema = z.enum(["asc", "desc"]);
 export const PolicyDecisionSchema = z.enum(["allowed", "blocked", "n/a"]);
 export const RecordStatusSchema = z.enum(["success", "failure", "blocked"]);
@@ -48,6 +56,9 @@ export const TableFilterSchema = z.object({
   value: z.string().max(1000).optional(),
 });
 export const ExportFormatSchema = z.enum(["csv", "json"]);
+export const ConflictModeSchema = z.enum(["error", "skip", "upsert"]);
+export const SqlImportFormatSchema = z.enum(["csv", "json"]);
+export const MongoImportFormatSchema = z.enum(["csv", "json", "ndjson"]);
 export const MongoWriteOpSchema = z.enum(["insert", "update", "delete"]);
 export const SqlWriteOpSchema = z.enum(["insert", "update", "delete"]);
 export const MongoSortDirSchema = z.union([z.literal(1), z.literal(-1)]);
@@ -71,6 +82,7 @@ export const CreateWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   replicaUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
+  tls: TlsInputSchema.optional(),
   persistCredentials: z.boolean().optional(),
   connectTimeoutMs: ConnectTimeoutSchema,
 });
@@ -80,14 +92,19 @@ export const UpdateWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   replicaUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
+  tls: TlsInputSchema.optional(),
   persistCredentials: z.boolean().optional(),
   connectTimeoutMs: ConnectTimeoutSchema,
+});
+export const DuplicateWorkspaceSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
 });
 /** Test a not-yet-saved connection from the workspace dialog. */
 export const TestConnectionSchema = z.object({
   engine: EngineSchema,
   connectionUri: ConnectionUriSchema,
   ssl: SslModeSchema.optional(),
+  tls: TlsInputSchema.optional(),
 });
 export const CreateAgentSchema = z.object({
   name: z.string().min(1).max(64),
@@ -290,9 +307,84 @@ export const SqlDropConstraintSchema = z.object({
   table: z.string().min(1),
   name: SqlColumnNameSchema,
 });
+export const AddConstraintKindSchema = z.enum(["primary_key", "unique", "check"]);
+export const SqlAddConstraintSchema = z
+  .object({
+    workspace: z.string().min(1),
+    schema: z.string().min(1),
+    table: z.string().min(1),
+    name: SqlColumnNameSchema,
+    kind: AddConstraintKindSchema,
+    columns: z.array(SqlColumnNameSchema).min(1).max(32).optional(),
+    expression: z.string().min(1).max(4000).optional(),
+  })
+  .refine((v) => v.kind === "check" || (v.columns?.length ?? 0) > 0, {
+    message: "columns are required for primary key and unique constraints",
+    path: ["columns"],
+  })
+  .refine((v) => v.kind !== "check" || Boolean(v.expression?.trim()), {
+    message: "expression is required for check constraints",
+    path: ["expression"],
+  });
+export const SqlObjectKindSchema = z.enum(["sequence", "function", "enum", "trigger", "extension"]);
+export const SqlObjectDefinitionQuerySchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  kind: SqlObjectKindSchema,
+  name: z.string().min(1),
+  /** Function overload disambiguator (pg_get_function_identity_arguments). */
+  identityArgs: z.string().optional(),
+  /** Table a trigger belongs to. */
+  table: z.string().optional(),
+});
+export const SqlTransactionSchema = z.object({
+  workspace: z.string().min(1),
+  sql: z.string().min(1).max(100_000),
+  /** Client-generated id used to cancel the running transaction. */
+  requestId: z.string().min(1).max(200).optional(),
+});
+/** JSON-encoded string-array query param (column lists for imports). */
+function jsonStringArrayParam(label: string) {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw) return undefined;
+      try {
+        const parsed = z.array(z.string().min(1).max(256)).min(1).max(2000).safeParse(JSON.parse(raw));
+        if (!parsed.success) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `invalid ${label}` });
+          return z.NEVER;
+        }
+        return parsed.data;
+      } catch {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${label} must be valid JSON` });
+        return z.NEVER;
+      }
+    });
+}
+/** Boolean query param ("true"/"false") with a fallback default. */
+function queryBooleanParam(defaultValue: boolean) {
+  return z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .optional()
+    .transform((value) => (value === undefined ? defaultValue : value === true || value === "true"));
+}
+export const SqlImportQuerySchema = z.object({
+  workspace: z.string().min(1),
+  schema: z.string().min(1),
+  table: z.string().min(1),
+  format: SqlImportFormatSchema.default("csv"),
+  conflict: ConflictModeSchema.default("error"),
+  conflictColumns: jsonStringArrayParam("conflictColumns"),
+  columns: jsonStringArrayParam("columns"),
+  header: queryBooleanParam(true),
+  emptyAsNull: queryBooleanParam(true),
+});
 export const TestWorkspaceSchema = z.object({
   connectionUri: ConnectionUriSchema.optional(),
   ssl: SslModeSchema.optional(),
+  tls: TlsInputSchema.optional(),
 });
 export const MongoCreateIndexSchema = z.object({
   workspace: z.string().min(1),
@@ -334,6 +426,21 @@ export const MongoRenameCollectionSchema = z.object({
   collection: MongoCollectionNameSchema,
   newName: MongoCollectionNameSchema,
 });
+export const MongoImportQuerySchema = z.object({
+  workspace: z.string().min(1),
+  db: z
+    .string()
+    .min(1)
+    .max(128)
+    .refine((name) => !name.includes("\0"), { message: "invalid database name" }),
+  collection: MongoCollectionNameSchema,
+  format: MongoImportFormatSchema.default("csv"),
+  conflict: ConflictModeSchema.default("error"),
+  columns: jsonStringArrayParam("columns"),
+  header: queryBooleanParam(true),
+  emptyAsNull: queryBooleanParam(true),
+  inferTypes: queryBooleanParam(false),
+});
 export const MongoExplainSchema = z.object({
   workspace: z.string().min(1),
   db: z.string().min(1),
@@ -374,6 +481,25 @@ export const PurgeLogSchema = z
     message: "days is required when scope is older-than",
     path: ["days"],
   });
+// Sent as a JSON string so a GET request can carry multiple filter rows.
+export const TableFiltersParamSchema = z
+  .string()
+  .optional()
+  .transform((raw, ctx) => {
+    if (!raw) return undefined;
+    try {
+      const parsed = z.array(TableFilterSchema).max(20).safeParse(JSON.parse(raw));
+      if (!parsed.success) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid filters" });
+        return z.NEVER;
+      }
+      return parsed.data;
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "filters must be valid JSON" });
+      return z.NEVER;
+    }
+  });
+
 // Query params arrive as strings — coerce numeric fields.
 export const DataQuerySchema = z.object({
   workspace: z.string().min(1),
@@ -383,38 +509,65 @@ export const DataQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(500).default(100),
   sortBy: z.string().optional(),
   sortDir: SortDirSchema.default("asc"),
-  // Sent as a JSON string so a GET request can carry multiple filter rows.
-  filters: z
+  filters: TableFiltersParamSchema,
+  filterCol: z.string().optional(),
+  filterVal: z.string().optional(),
+});
+
+/** JSON-encoded object query param (Mongo filter/projection/sort on GET exports). */
+export function jsonObjectParam(label: string) {
+  return z
     .string()
     .optional()
     .transform((raw, ctx) => {
       if (!raw) return undefined;
       try {
-        const parsed = z.array(TableFilterSchema).max(20).safeParse(JSON.parse(raw));
+        const parsed = z.record(z.unknown()).safeParse(JSON.parse(raw));
         if (!parsed.success) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid filters" });
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `invalid ${label}` });
           return z.NEVER;
         }
         return parsed.data;
       } catch {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "filters must be valid JSON" });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${label} must be valid JSON` });
         return z.NEVER;
       }
-    }),
-  filterCol: z.string().optional(),
-  filterVal: z.string().optional(),
-});
+    });
+}
+
 export const SqlExportQuerySchema = z.object({
   workspace: z.string().min(1),
   schema: z.string().min(1),
   table: z.string().min(1),
   format: ExportFormatSchema.default("csv"),
+  sortBy: z.string().optional(),
+  sortDir: SortDirSchema.default("asc"),
+  filters: TableFiltersParamSchema,
 });
 export const MongoExportQuerySchema = z.object({
   workspace: z.string().min(1),
   db: z.string().min(1),
   collection: z.string().min(1),
   format: ExportFormatSchema.default("csv"),
+  filter: jsonObjectParam("filter"),
+  projection: jsonObjectParam("projection"),
+  sort: z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw) return undefined;
+      try {
+        const parsed = z.record(MongoSortDirSchema).safeParse(JSON.parse(raw));
+        if (!parsed.success) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "invalid sort" });
+          return z.NEVER;
+        }
+        return parsed.data;
+      } catch {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "sort must be valid JSON" });
+        return z.NEVER;
+      }
+    }),
 });
 export const LogQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
@@ -422,6 +575,18 @@ export const LogQuerySchema = z.object({
   status: RecordStatusSchema.optional(),
   policy: PolicyDecisionSchema.optional(),
   workspace: WorkspaceIdSchema.optional(),
+  // Comma-separated prefixes so one GET can ask for `mongo:find,mongo:aggregate`.
+  operationPrefix: z
+    .string()
+    .optional()
+    .transform((raw) =>
+      raw
+        ? raw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined,
+    ),
 });
 
 // --- Engine endpoint query schemas (shared by controllers; no inline re-declarations) ---
@@ -434,6 +599,9 @@ export const SqlDescribeQuerySchema = WorkspaceQuerySchema.extend({
 export const SqlSchemaGraphQuerySchema = WorkspaceQuerySchema.extend({ schema: z.string().min(1) });
 export const MongoDbQuerySchema = WorkspaceQuerySchema.extend({ db: z.string().min(1) });
 export const MongoCollectionQuerySchema = MongoDbQuerySchema.extend({ collection: z.string().min(1) });
+export const MongoHistoryQuerySchema = WorkspaceQuerySchema.extend({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
 export const MongoSchemaGraphQuerySchema = MongoDbQuerySchema;
 // Schema canvas layout — one stored layout per workspace + engine + scope
 // (Postgres schema name / Mongo database name).
@@ -967,6 +1135,44 @@ export const UpdateSavedViewSchema = z.object({
   sharedAgentIds: z.array(z.string().min(1)).max(200).optional(),
 });
 export const RunSavedViewSchema = z.object({ params: z.record(z.unknown()).optional() });
+
+// --- personal saved queries (human-only editor snippets) ----------------------------
+export const SqlSavedQueryDefinitionSchema = z
+  .object({ sql: z.string().min(1).max(100_000).describe("PostgreSQL: the editor SQL to replay.") })
+  .strict();
+export const MongoSavedQueryDefinitionSchema = z
+  .object({
+    mode: z.enum(["find", "aggregate"]).default("find"),
+    db: z.string().min(1).max(128),
+    collection: z.string().min(1).max(128),
+    filter: z.record(z.unknown()).optional(),
+    projection: z.record(z.unknown()).optional(),
+    sort: z.record(z.unknown()).optional(),
+    limit: z.number().int().min(1).max(100_000).optional(),
+    skip: z.number().int().min(0).optional(),
+    pipeline: z.array(z.record(z.unknown())).max(200).optional(),
+  })
+  .strict()
+  .refine((v) => v.mode !== "aggregate" || (v.pipeline?.length ?? 0) > 0, {
+    message: "pipeline is required for aggregate saved queries",
+    path: ["pipeline"],
+  });
+export const SavedQueryDefinitionSchema = z.union([
+  SqlSavedQueryDefinitionSchema,
+  MongoSavedQueryDefinitionSchema,
+]);
+export const CreateSavedQuerySchema = z.object({
+  workspace: z.string().min(1),
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).nullish(),
+  definition: SavedQueryDefinitionSchema,
+});
+export const UpdateSavedQuerySchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  description: z.string().max(2000).nullish(),
+  definition: SavedQueryDefinitionSchema.optional(),
+});
+export const SavedQueryListQuerySchema = WorkspaceQuerySchema;
 
 // --- v2 simulator / resume ----------------------------------------------------------
 export const SimulationSchema = z.object({

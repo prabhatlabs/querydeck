@@ -23,6 +23,24 @@ describe("SQL completion", () => {
     expect(labels).toContain("table:leads");
   });
 
+  test("suggests keywords and functions at the top level", () => {
+    const labels = sqlCompletions(meta, null).map((c) => `${c.kind}:${c.label}`);
+    expect(labels).toContain("keyword:SELECT");
+    expect(labels).toContain("keyword:ORDER BY");
+    expect(labels).toContain("function:count");
+    expect(labels).toContain("function:coalesce");
+  });
+
+  test("a table named like a keyword is suggested once, as the table", () => {
+    const shadow = [{ schema: "public", table: "count", column: "id", dataType: "int" }];
+    const matches = sqlCompletions(shadow, null).filter((c) => c.label === "count");
+    expect(matches).toEqual([{ label: "count", kind: "table" }]);
+  });
+
+  test("no keywords or functions when completing after a qualifier", () => {
+    expect(sqlCompletions(meta, "users").every((c) => c.kind === "column")).toBe(true);
+  });
+
   test("suggests columns for a table qualifier with their types", () => {
     expect(sqlCompletions(meta, "users")).toEqual([
       { label: "id", kind: "column", detail: "uuid" },

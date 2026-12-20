@@ -9,6 +9,7 @@ import type {
   CreateWorkspaceInput,
   UpdateWorkspaceInput,
   SslMode,
+  TlsInput,
 } from "@querydeck/types";
 
 type WorkspacesState = {
@@ -19,8 +20,9 @@ type WorkspacesState = {
   fetch: () => Promise<void>;
   create: (input: CreateWorkspaceInput) => Promise<WorkspacePublic>;
   update: (id: string, patch: UpdateWorkspaceInput) => Promise<WorkspacePublic>;
+  duplicate: (id: string, name?: string) => Promise<WorkspacePublic>;
   remove: (id: string) => Promise<void>;
-  test: (id: string, connectionUri?: string, ssl?: SslMode) => Promise<WorkspaceTestResult>;
+  test: (id: string, connectionUri?: string, ssl?: SslMode, tls?: TlsInput) => Promise<WorkspaceTestResult>;
   loadDetail: (id: string) => Promise<WorkspaceDetail>;
   clear: () => void;
 };
@@ -61,7 +63,13 @@ export const useWorkspacesStore = create<WorkspacesState>((set, get) => ({
     set({ items: get().items.filter((x) => x.id !== id) });
   },
 
-  test: (id, connectionUri, ssl) => api.testWorkspace(id, connectionUri, ssl),
+  duplicate: async (id, name) => {
+    const w = await api.duplicateWorkspace(id, name);
+    set({ items: [w, ...get().items] });
+    return w;
+  },
+
+  test: (id, connectionUri, ssl, tls) => api.testWorkspace(id, connectionUri, ssl, tls),
 
   // Detail is redacted server-side (connection_uri_redacted / has_credentials).
   loadDetail: async (id) => {

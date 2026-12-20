@@ -1,6 +1,6 @@
 // Canonical actions for a workspace. Declared once so the workspace dropdown
 // and the workspace right-click menu cannot drift apart.
-import { FolderOpen, PenLine, PlugZap, ScrollText } from "lucide-react";
+import { Copy, FolderOpen, PenLine, PlugZap, ScrollText } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type { WorkspacePublic } from "@querydeck/types";
 import type { ContextMenuEntry } from "@querydeck/ui";
@@ -13,6 +13,7 @@ import { applyMenuOptions, type MenuOptions } from "./types";
 export const WORKSPACE_MENU = {
   open: "workspace.open",
   edit: "workspace.edit",
+  duplicate: "workspace.duplicate",
   test: "workspace.test",
   roleScript: "workspace.roleScript",
   copyId: "workspace.copyId",
@@ -28,6 +29,7 @@ export type WorkspaceMenuOptions = MenuOptions & {
 export type WorkspaceMenuActions = {
   onOpen: () => void;
   onEdit: () => void;
+  onDuplicate: () => void;
   onTest: () => void;
   onRoleScript: () => void;
   onDelete: () => void;
@@ -42,6 +44,7 @@ export function workspaceMenuItems(
   const entries: ContextMenuEntry[] = [
     { key: WORKSPACE_MENU.open, label: "Open", icon: FolderOpen, onSelect: actions.onOpen },
     { key: WORKSPACE_MENU.edit, label: "Edit…", icon: PenLine, onSelect: actions.onEdit },
+    { key: WORKSPACE_MENU.duplicate, label: "Duplicate", icon: Copy, onSelect: actions.onDuplicate },
     { key: WORKSPACE_MENU.test, label: "Test connection", icon: PlugZap, onSelect: actions.onTest },
     {
       key: WORKSPACE_MENU.roleScript,
@@ -69,11 +72,12 @@ export function workspaceMenuItems(
 export function useWorkspaceMenuItems(workspace: WorkspacePublic, options?: WorkspaceMenuOptions): ContextMenuEntry[] {
   const nav = useNavigate();
   const open = useDialogStore((s) => s.open);
-  const { testWorkspace, deleteWorkspace } = useWorkspaceActions();
+  const { testWorkspace, duplicateWorkspace, deleteWorkspace } = useWorkspaceActions();
 
   const actions: WorkspaceMenuActions = {
     onOpen: () => nav(`/workspaces/${workspace.id}`),
     onEdit: () => open("editWorkspace", { workspaceId: workspace.id }),
+    onDuplicate: () => duplicateWorkspace(workspace.id),
     onTest: () => testWorkspace(workspace.id),
     onRoleScript: () => open("roleScript", { workspaceId: workspace.id }),
     onDelete: () => deleteWorkspace(workspace.id, workspace.name, options?.onDeleted),

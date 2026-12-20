@@ -19,12 +19,15 @@ Open a PostgreSQL workspace and pick a table (or view) in the explorer. Database
 - **Write menu** — **Insert row**, **Update rows** and **Delete rows** open a dialog where you fill in the columns and values. Cells and the row detail panel can also be edited and saved inline. Writes are server-confirmed and logged.
 - **Column** — the **Column** header button opens **Add column** (column name, data type, nullable, default value); clicking a column name in the grid opens the edit-column dialog (rename, type, nullability, default) and runs DDL on the table.
 - **Export** — download the table as CSV or JSON.
+- **Import** — the **Import** button (and the table's context menu) bulk-loads CSV or a JSON array through the server-side policy pipeline. Pick the format, choose what happens on conflicts (`error` rolls back, `skip` ignores existing keys, `upsert` updates them), and map columns when the file has no header. Every import is audited and capped at 25 MB per request.
 
 ## Structure tab
 
 Columns with types, nullability and defaults, primary-key and foreign-key constraints, and indexes. The **Foreign keys** section pairs each column with its referenced `schema.table.column` (composite keys included); clicking a target opens that table.
 
-Structure actions: **Drop** on a column or constraint removes it after confirmation; **Add foreign key** creates a single-column foreign key; **Create index** opens a dialog with column checkboxes and a unique option; **Drop** on a non-primary index removes it. Every DDL action is confirmed, policy-checked server-side and logged.
+Structure actions: **Drop** on a column or constraint removes it after confirmation; **Add foreign key** creates a single-column foreign key; **Add constraint** creates a primary-key, unique or check constraint; **Create index** opens a dialog with column checkboxes and a unique option; **Drop** on a non-primary index removes it. Every DDL action is confirmed, policy-checked server-side and logged.
+
+Sequences, functions, enums, triggers and extensions under a schema are listed in the explorer tree. Click one to open its catalog-generated definition (for example `pg_get_functiondef` for functions) in a read-only panel with copy support.
 
 ## Role script
 

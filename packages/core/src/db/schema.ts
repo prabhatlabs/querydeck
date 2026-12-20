@@ -9,6 +9,7 @@ export const SCHEMA = `
     environment TEXT NOT NULL DEFAULT 'dev' CHECK(environment IN ('dev','staging','prod')),
     connection_uri_enc TEXT,
     replica_uri_enc TEXT,
+    tls_config_enc TEXT,
     ssl_mode TEXT NOT NULL DEFAULT 'prefer',
     connect_timeout_ms INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -34,6 +35,7 @@ export const SCHEMA = `
     query_text_mode TEXT,
     query_id TEXT,
     cost_estimate REAL,
+    detail_json TEXT,
     prev_hash TEXT,
     row_hash TEXT
   );
@@ -117,6 +119,21 @@ export const SCHEMA = `
       (engine = 'mongodb' AND sql IS NULL AND db IS NOT NULL AND collection IS NOT NULL AND pipeline_json IS NOT NULL)
     )
   );
+
+  -- Personal (human-only) saved queries: reusable editor snippets per workspace.
+  -- Agents never see this table; the UI replays a definition into the editor.
+  CREATE TABLE IF NOT EXISTS saved_queries (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    engine TEXT NOT NULL CHECK(engine IN ('postgres','mongodb')),
+    name TEXT NOT NULL,
+    description TEXT,
+    definition_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(workspace_id, name)
+  );
+  CREATE INDEX IF NOT EXISTS idx_saved_queries_workspace ON saved_queries(workspace_id, updated_at DESC);
 
   -- Truncated-result continuation pages. Temporary data, cleaned by expiry.
   CREATE TABLE IF NOT EXISTS result_pages (

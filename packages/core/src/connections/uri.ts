@@ -175,3 +175,61 @@ export function parseConnectionUri(rawUri: string): ParsedConnectionUri {
     href: url.href,
   };
 }
+
+export type ConnectionEngine = "postgres" | "mongodb";
+
+/** Structured connection fields for the workspace form. Values are plain text, not encoded. */
+export interface ConnectionFields {
+  engine: ConnectionEngine;
+  host: string;
+  port: string;
+  database: string;
+  username: string;
+  password: string;
+  /** MongoDB only: use mongodb+srv (no port). */
+  srv: boolean;
+  /** Extra query parameters, e.g. sslmode=require or authSource=admin. */
+  params: Record<string, string>;
+}
+
+function bracketHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+/** Build a URI from structured fields; every user-supplied part is percent-encoded. */
+export function buildConnectionUri(fields: ConnectionFields): string {
+  const scheme = fields.engine === "postgres" ? "postgres" : fields.srv ? "mongodb+srv" : "mongodb";
+  const userinfo = fields.username
+    ? `${encodeURIComponent(fields.username)}${fields.password ? `:${encodeURIComponent(fields.password)}` : ""}@`
+    : "";
+  const host = bracketHost(fields.host.trim());
+  const port = fields.port.trim() && !(fields.engine === "mongodb" && fields.srv) ? `:${fields.port.trim()}` : "";
+  const database = fields.database.trim() ? `/${encodeURIComponent(fields.database.trim())}` : "";
+  const query = new URLSearchParams(
+    Object.entries(fields.params).filter(([key, value]) => key.trim() && value.trim()),
+  ).toString();
+  return `${scheme}://${userinfo}${host}${port}${database}${query ? `?${query}` : ""}`;
+}
+
+/**
+ * Fields from a stored URI, for prefilling the form. Null for multi-host URIs or
+ * URIs the form cannot represent; the caller then falls back to raw URI mode.
+ */
+export function connectionFieldsFromUri(rawUri: string): ConnectionFields | null {
+  const parsed = parseConnectionUri(rawUri);
+  if (parsed.hosts.length > 1) return null;
+  const protocol = parsed.protocol;
+  const engine: ConnectionEngine | null =
+    protocol === "postgres" || protocol === "postgresql" ? "postgres" : protocol.startsWith("mongodb") ? "mongodb" : null;
+  if (!engine) return null;
+  return {
+    engine,
+    host: parsed.hostname,
+    port: parsed.port ?? "",
+    database: parsed.database,
+    username: parsed.username,
+    password: parsed.password,
+    srv: protocol === "mongodb+srv",
+    params: { ...parsed.searchParams },
+  };
+}

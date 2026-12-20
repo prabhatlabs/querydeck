@@ -11,6 +11,7 @@ import type {
   PageResult,
   QueryResult,
   ExplainResult,
+  SqlSchemaObjects,
 } from "@querydeck/types";
 import type { ItemOp, ListOp } from "./asyncState";
 
@@ -18,6 +19,7 @@ type SqlExplorerState = {
   workspaceId: string | null;
   schemas: ListOp<SchemaRow>;
   tablesBySchema: Record<string, ListOp<TableRow>>;
+  objectsBySchema: Record<string, ItemOp<SqlSchemaObjects>>;
   currentSchema: string | null;
   currentTable: string | null;
   describe: ItemOp<DescribeTable>;
@@ -34,12 +36,15 @@ type SqlExplorerState = {
   setWorkspace: (id: string | null) => void;
   fetchSchemas: (w: string) => Promise<void>;
   fetchTablesFor: (w: string, schema: string) => Promise<void>;
+  fetchObjectsFor: (w: string, schema: string) => Promise<void>;
   fetchDescribe: (w: string, schema: string, table: string) => Promise<void>;
   fetchData: (w: string, schema: string, table: string) => Promise<void>;
   setPageParam: (patch: Partial<PageQuery>) => void;
   patchRow: (index: number, patch: Record<string, unknown>) => void;
   abortData: () => void;
   runQuery: (w: string, sql: string, explain?: boolean) => Promise<void>;
+  /** Run the whole script in one server-side transaction (all-or-nothing). */
+  runTransaction: (w: string, sql: string) => Promise<void>;
   /** Best-effort cancel of the running statement. */
   cancelQuery: () => Promise<void>;
   resumeQuery: (w: string, queryId: string, offset: number, limit?: number) => Promise<void>;
@@ -51,6 +56,7 @@ const initialState = () => ({
   workspaceId: null as string | null,
   schemas: { status: "idle", error: null, items: [] } as ListOp<SchemaRow>,
   tablesBySchema: {} as Record<string, ListOp<TableRow>>,
+  objectsBySchema: {} as Record<string, ItemOp<SqlSchemaObjects>>,
   currentSchema: null as string | null,
   currentTable: null as string | null,
   describe: { status: "idle", error: null, item: null } as ItemOp<DescribeTable>,
@@ -72,6 +78,36 @@ const initialState = () => ({
 
 // Only the latest fetchData response may land; switching tables/workspaces aborts the old one.
 const dataRequest = createLatestRequest();
+
+// Shared loading/error transitions for the query result slot.
+async function trackQuery(
+  set: (partial: Partial<SqlExplorerState>) => void,
+  request: (requestId: string) => Promise<QueryResult | ExplainResult>,
+): Promise<void> {
+  // The request id round-trips to the server so Cancel can find the statement.
+  const requestId = crypto.randomUUID();
+  set({
+    query: { status: "loading", error: null, result: null, resuming: false, resumeError: null, requestId },
+  });
+  try {
+    const result = await request(requestId);
+    set({
+      query: { status: "success", error: null, result, resuming: false, resumeError: null, requestId: null },
+    });
+  } catch (err) {
+    const canceled = err instanceof ApiError && err.code === "QUERY_CANCELED";
+    set({
+      query: {
+        status: "error",
+        error: canceled ? "Query canceled." : errorMessage(err, "Query failed"),
+        result: null,
+        resuming: false,
+        resumeError: null,
+        requestId: null,
+      },
+    });
+  }
+}
 
 export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   ...initialState(),
@@ -119,6 +155,32 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
     }
   },
 
+  fetchObjectsFor: async (w, schema) => {
+    if (get().workspaceId !== w) {
+      dataRequest.abort();
+      set({ ...initialState(), workspaceId: w });
+    }
+    set({
+      objectsBySchema: {
+        ...get().objectsBySchema,
+        [schema]: { status: "loading", error: null, item: get().objectsBySchema[schema]?.item ?? null },
+      },
+    });
+    try {
+      const item = await api.sqlObjects(w, schema);
+      if (get().workspaceId !== w) return;
+      set({ objectsBySchema: { ...get().objectsBySchema, [schema]: { status: "success", error: null, item } } });
+    } catch (err) {
+      if (get().workspaceId !== w) return;
+      set({
+        objectsBySchema: {
+          ...get().objectsBySchema,
+          [schema]: { status: "error", error: errorMessage(err, "Failed to fetch objects"), item: null },
+        },
+      });
+    }
+  },
+
   fetchDescribe: async (w, schema, table) => {
     set({ currentSchema: schema, currentTable: table, describe: { status: "loading", error: null, item: null } });
     try {
@@ -158,31 +220,15 @@ export const useSqlExplorerStore = create<SqlExplorerState>((set, get) => ({
   },
 
   runQuery: async (w, sql, explain) => {
-    // The request id round-trips to the server so Cancel can find the statement.
-    const requestId = crypto.randomUUID();
-    set({
-      query: { status: "loading", error: null, result: null, resuming: false, resumeError: null, requestId },
-    });
-    try {
-      const result = explain
-        ? await api.query({ workspace: w, sql, explain: true, requestId })
-        : await api.query({ workspace: w, sql, requestId });
-      set({
-        query: { status: "success", error: null, result, resuming: false, resumeError: null, requestId: null },
-      });
-    } catch (err) {
-      const canceled = err instanceof ApiError && err.code === "QUERY_CANCELED";
-      set({
-        query: {
-          status: "error",
-          error: canceled ? "Query canceled." : errorMessage(err, "Query failed"),
-          result: null,
-          resuming: false,
-          resumeError: null,
-          requestId: null,
-        },
-      });
-    }
+    await trackQuery(set, (requestId) =>
+      explain
+        ? api.query({ workspace: w, sql, explain: true, requestId })
+        : api.query({ workspace: w, sql, requestId }),
+    );
+  },
+
+  runTransaction: async (w, sql) => {
+    await trackQuery(set, (requestId) => api.sqlTransaction({ workspace: w, sql, requestId }));
   },
 
   cancelQuery: async () => {

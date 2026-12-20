@@ -2,10 +2,10 @@ import { ExportMenu, SelectionBadge } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { TabsList, TabsTrigger } from "@querydeck/ui/components/ui/tabs";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { WriteMenu } from "../common/WriteMenu";
 
-export type TableViewerView = "data" | "structure";
+export type TableViewerView = "data" | "structure" | "ddl";
 
 interface TableViewerHeaderProps {
   schema: string;
@@ -15,6 +15,7 @@ interface TableViewerHeaderProps {
   view: TableViewerView;
   openWrite: (op: "insert" | "update" | "delete") => void;
   openAddColumn: () => void;
+  onImport: () => void;
   exportUrl: string;
   exportJson: string;
 }
@@ -27,6 +28,7 @@ export default function TableViewerHeader({
   view,
   openWrite,
   openAddColumn,
+  onImport,
   exportUrl,
   exportJson,
 }: TableViewerHeaderProps) {
@@ -35,6 +37,7 @@ export default function TableViewerHeader({
       <TabsList>
         <TabsTrigger value="data">Data</TabsTrigger>
         <TabsTrigger value="structure">Structure</TabsTrigger>
+        <TabsTrigger value="ddl">DDL</TabsTrigger>
       </TabsList>
       <h2 className="text-lg font-bold">
         {schema}.{table}
@@ -53,6 +56,15 @@ export default function TableViewerHeader({
         )}
         <Button variant="outline" size="sm" className="gap-1" onClick={openAddColumn}>
           <Plus className="size-3.5" /> Column
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1"
+          onClick={onImport}
+          title={`Import CSV or JSON into ${schema}.${table}`}
+        >
+          <Upload className="size-3.5" /> Import
         </Button>
         {view === "data" && <ExportMenu csvUrl={exportUrl} jsonUrl={exportJson} />}
       </div>

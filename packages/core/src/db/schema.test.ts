@@ -34,6 +34,7 @@ describe("canonical schema", () => {
       "policy_versions",
       "query_log",
       "result_pages",
+      "saved_queries",
       "saved_views",
       "schema_layouts",
       "workspaces",
@@ -58,6 +59,10 @@ describe("canonical schema", () => {
        VALUES ('v', 'ws', 'v', 'postgres', 'SELECT 1', 'a')`,
     ).run();
     db.prepare(
+      `INSERT INTO saved_queries (id, workspace_id, engine, name, definition_json)
+       VALUES ('q', 'ws', 'postgres', 'q', '{"sql":"SELECT 1"}')`,
+    ).run();
+    db.prepare(
       `INSERT INTO schema_layouts (workspace_id, engine, scope, positions_json) VALUES ('ws', 'postgres', 'public', '{}')`,
     ).run();
 
@@ -74,6 +79,7 @@ describe("canonical schema", () => {
     // Deleting the workspace removes its remaining child rows.
     db.prepare(`DELETE FROM workspaces WHERE id = 'ws'`).run();
     expect(db.prepare(`SELECT COUNT(*) AS n FROM saved_views`).get()).toEqual({ n: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM saved_queries`).get()).toEqual({ n: 0 });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM schema_layouts`).get()).toEqual({ n: 0 });
     expect(db.prepare(`PRAGMA foreign_key_check`).all()).toEqual([]);
   });

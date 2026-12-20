@@ -70,13 +70,13 @@ export async function executeQuery(
       }
 
       // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl, connectTimeoutMs } = resolveWorkspaceForEngine(
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(
         db,
         workspaceId,
         "postgres",
         bindingTargetFor(db, actor, workspaceId),
       );
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs);
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       if (actor.type === "agent") {
         await enforcePlanPolicy(client, executedSql, policy, limits.timeoutMs, params);
       }

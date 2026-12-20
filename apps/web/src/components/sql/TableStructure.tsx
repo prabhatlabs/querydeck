@@ -1,4 +1,4 @@
-import { StateMessage, StructureStatus } from "@querydeck/ui";
+import { StateMessage, StructureStatus, formatBytes } from "@querydeck/ui";
 import { Badge } from "@querydeck/ui/components/ui/badge";
 import { Button } from "@querydeck/ui/components/ui/button";
 import type { AsyncStatus, DescribeTable } from "@querydeck/types";
@@ -14,6 +14,7 @@ interface TableStructureProps {
   onCreateIndex?: () => void;
   onDropIndex?: (indexName: string) => void;
   onAddForeignKey?: () => void;
+  onAddConstraint?: () => void;
   onDropConstraint?: (constraintName: string) => void;
   /** Open the referenced table in the explorer (foreign-key targets). */
   onOpenTable?: (schema: string, table: string) => void;
@@ -30,6 +31,7 @@ export default function TableStructure({
   onCreateIndex,
   onDropIndex,
   onAddForeignKey,
+  onAddConstraint,
   onDropConstraint,
   onOpenTable,
 }: TableStructureProps) {
@@ -56,7 +58,35 @@ export default function TableStructure({
             <p className="text-xs text-muted-foreground">Schema</p>
             <p className="mt-0.5 text-sm font-medium">{schema}</p>
           </div>
+          {describe.owner && (
+            <div className="min-w-32 border px-3 py-2">
+              <p className="text-xs text-muted-foreground">Owner</p>
+              <p className="mt-0.5 text-sm font-medium">{describe.owner}</p>
+            </div>
+          )}
+          {describe.row_estimate !== null && describe.row_estimate !== undefined && (
+            <div className="min-w-32 border px-3 py-2">
+              <p className="text-xs text-muted-foreground">Estimated rows</p>
+              <p className="mt-0.5 text-sm font-medium">
+                {describe.row_estimate.toLocaleString()}
+                <span className="ml-1 text-xs text-muted-foreground">(planner)</span>
+              </p>
+            </div>
+          )}
+          {describe.size_bytes !== null && describe.size_bytes !== undefined && (
+            <div className="min-w-32 border px-3 py-2">
+              <p className="text-xs text-muted-foreground">Size</p>
+              <p className="mt-0.5 text-sm font-medium">{formatBytes(describe.size_bytes)}</p>
+            </div>
+          )}
         </div>
+
+        {describe.table_comment && (
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Comment</h3>
+            <p className="mt-2 border px-3 py-2 text-sm whitespace-pre-wrap">{describe.table_comment}</p>
+          </section>
+        )}
 
         <section>
           <div className="flex items-center gap-3">
@@ -88,6 +118,9 @@ export default function TableStructure({
                   {c.column_default && (
                     <span className="text-xs text-muted-foreground">DEFAULT {c.column_default}</span>
                   )}
+                  {c.column_comment && (
+                    <span className="w-full text-xs text-muted-foreground italic">{c.column_comment}</span>
+                  )}
                   {onDropColumn && (
                     <Button
                       variant="ghost"
@@ -105,7 +138,14 @@ export default function TableStructure({
         </section>
 
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Constraints</h3>
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Constraints</h3>
+            {onAddConstraint && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={onAddConstraint}>
+                Add constraint
+              </Button>
+            )}
+          </div>
           <div className="mt-2 divide-y border">
             {describe.constraints.length === 0 ? (
               <StateMessage variant="info" title="No constraints." className="px-3 py-2" />
@@ -117,6 +157,9 @@ export default function TableStructure({
                     {c.constraint_type}
                   </Badge>
                   {c.column_name && <span className="font-mono text-xs text-muted-foreground">{c.column_name}</span>}
+                  {c.definition && (
+                    <span className="w-full font-mono text-xs text-muted-foreground">{c.definition}</span>
+                  )}
                   {onDropConstraint && (
                     <Button
                       variant="ghost"
