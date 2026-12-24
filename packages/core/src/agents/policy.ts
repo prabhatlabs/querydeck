@@ -40,18 +40,55 @@ export function getPolicy(db: Db, agentId: string, workspaceId: string): unknown
   }
 }
 
+// Validated-policy cache keyed by the stored JSON text. Because the key includes the
+// exact stored document, policy changes never serve stale entries; it only avoids
+// re-parsing/re-validating the same JSON multiple times within a request (guard,
+// audit mode, concurrency limit, alerts, etc.). Bounded so memory stays small.
+const POLICY_CACHE_MAX = 200;
+const policyCache = new Map<string, SqlPolicy | MongoPolicy>();
+
+function cachedPolicyParse<T extends SqlPolicy | MongoPolicy>(
+  engine: "postgres" | "mongodb",
+  json: string,
+): T | null {
+  const key = `${engine}:${json}`;
+  const hit = policyCache.get(key);
+  if (hit) return hit as T;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const parsed = engine === "postgres" ? SqlPolicySchema.safeParse(raw) : MongoPolicySchema.safeParse(raw);
+  if (!parsed.success) return null;
+  if (policyCache.size >= POLICY_CACHE_MAX) {
+    const first = policyCache.keys().next().value;
+    if (first !== undefined) policyCache.delete(first);
+  }
+  policyCache.set(key, parsed.data);
+  return parsed.data as T;
+}
+
+function getStoredPolicyJson(db: Db, agentId: string, workspaceId: string): string | null {
+  const row = db
+    .prepare(`SELECT policy_json FROM agent_policies WHERE agent_id = ? AND workspace_id = ?`)
+    .get(agentId, workspaceId) as { policy_json: string } | undefined;
+  return row?.policy_json ?? null;
+}
+
 /** Validated SQL policy; corrupt/legacy rows fall back to the read-only default (never fail open). */
 export function getSqlPolicy(db: Db, agentId: string, workspaceId: string): SqlPolicy {
-  const parsed = SqlPolicySchema.safeParse(getPolicy(db, agentId, workspaceId));
-  if (parsed.success) return parsed.data;
-  return DEFAULT_SQL_POLICY;
+  const json = getStoredPolicyJson(db, agentId, workspaceId);
+  if (json === null) return DEFAULT_SQL_POLICY;
+  return cachedPolicyParse<SqlPolicy>("postgres", json) ?? DEFAULT_SQL_POLICY;
 }
 
 /** Validated Mongo policy; corrupt/legacy rows fall back to the read-only default. */
 export function getMongoPolicy(db: Db, agentId: string, workspaceId: string): MongoPolicy {
-  const parsed = MongoPolicySchema.safeParse(getPolicy(db, agentId, workspaceId));
-  if (parsed.success) return parsed.data;
-  return DEFAULT_MONGO_POLICY;
+  const json = getStoredPolicyJson(db, agentId, workspaceId);
+  if (json === null) return DEFAULT_MONGO_POLICY;
+  return cachedPolicyParse<MongoPolicy>("mongodb", json) ?? DEFAULT_MONGO_POLICY;
 }
 
 /** Engine-appropriate validated policy, or null when the workspace is unknown. */

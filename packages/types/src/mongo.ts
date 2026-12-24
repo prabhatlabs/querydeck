@@ -50,6 +50,8 @@ export interface MongoExplainInput {
   projection?: Record<string, unknown>;
   sort?: Record<string, 1 | -1>;
   pipeline?: Record<string, unknown>[];
+  /** Client-generated id used to cancel this operation from the editor. */
+  requestId?: string;
 }
 
 export interface MongoExplainResponse {

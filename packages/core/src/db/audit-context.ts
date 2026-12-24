@@ -30,3 +30,28 @@ export function markElevated(): void {
   const ctx = storage.getStore();
   if (ctx) ctx.elevated = true;
 }
+
+/**
+ * Per-call marker used by MCP wrappers to detect whether a service wrote its own
+ * audit row. Unlike a query_log COUNT probe, an AsyncLocalStorage marker cannot
+ * observe concurrent requests and does not require a table scan on every call.
+ */
+const callAuditStorage = new AsyncLocalStorage<{ logged: boolean }>();
+
+export interface CallAuditMarker {
+  logged: boolean;
+}
+
+export function createCallAuditMarker(): CallAuditMarker {
+  return { logged: false };
+}
+
+export function runWithCallAuditMarker<T>(marker: CallAuditMarker, fn: () => T): T {
+  return callAuditStorage.run(marker, fn);
+}
+
+/** Called by logQuery so the enclosing call knows its audit row was written. */
+export function markCallLogged(): void {
+  const marker = callAuditStorage.getStore();
+  if (marker) marker.logged = true;
+}

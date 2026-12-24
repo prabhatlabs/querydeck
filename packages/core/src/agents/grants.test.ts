@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SQL_POLICY } from "@querydeck/types";
+import { DEFAULT_MONGO_POLICY, DEFAULT_SQL_POLICY } from "@querydeck/types";
 import { QueryDeckError } from "../errors.js";
 import { memoryDb, seedWorkspace } from "../testing/db.js";
 import {
@@ -187,14 +187,170 @@ describe("minting elevation grants", () => {
     const db = memoryDb();
     const ws = seedWorkspace(db);
     const agent = seedAgent(db);
-    const ops = Array.from({ length: 12 }, (_, i) => `op${i}`);
-    setPolicy(db, agent, ws, policyWithEnvelope(ops));
+    const validOps = ["read", "insert", "update", "delete", "ddl", "export", "fullScan", "crossCollection"];
+    const scopes = Array.from({ length: MAX_ACTIVE_GRANTS_PER_AGENT + 2 }, (_, i) => ({
+      schema: "public",
+      table: `t${i}`,
+    }));
+    setPolicy(db, agent, ws, policyWithEnvelope(validOps, scopes));
 
     for (let i = 0; i < MAX_ACTIVE_GRANTS_PER_AGENT; i++) {
-      mintElevationGrant(db, { agentId: agent, workspaceId: ws, engine: "postgres", ops: [ops[i]!] });
+      mintElevationGrant(db, {
+        agentId: agent,
+        workspaceId: ws,
+        engine: "postgres",
+        ops: ["delete"],
+        scopes: [scopes[i]!],
+      });
     }
     expect(
-      codeOf(() => mintElevationGrant(db, { agentId: agent, workspaceId: ws, engine: "postgres", ops: [ops[11]!] })),
+      codeOf(() =>
+        mintElevationGrant(db, {
+          agentId: agent,
+          workspaceId: ws,
+          engine: "postgres",
+          ops: ["delete"],
+          scopes: [scopes[MAX_ACTIVE_GRANTS_PER_AGENT]!],
+        }),
+      ),
     ).toBe("ELEVATION_TOO_MANY");
+  });
+});
+
+describe("elevation scope/ops validation", () => {
+  test("a scoped envelope rejects an unscoped grant request", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const agent = seedAgent(db);
+    setPolicy(db, agent, ws, policyWithEnvelope(["delete"], [{ schema: "public", table: "users" }]));
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, {
+          agentId: agent,
+          workspaceId: ws,
+          engine: "postgres",
+          ops: ["delete"],
+        }),
+      ),
+    ).toBe("ELEVATION_SCOPE_DENIED");
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, {
+          agentId: agent,
+          workspaceId: ws,
+          engine: "postgres",
+          ops: ["delete"],
+          scopes: [{ schema: "public", table: "orders" }],
+        }),
+      ),
+    ).toBe("ELEVATION_SCOPE_DENIED");
+    const grant = mintElevationGrant(db, {
+      agentId: agent,
+      workspaceId: ws,
+      engine: "postgres",
+      ops: ["delete"],
+      scopes: [{ schema: "public", table: "users" }],
+    });
+    expect(grant.id).toBeTruthy();
+  });
+
+  test("requests validate ops and engine-specific scopes", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const agent = seedAgent(db);
+    setPolicy(db, agent, ws, policyWithEnvelope(["delete", "insert", "export"]));
+    const base = { agentId: agent, workspaceId: ws, engine: "postgres" as const };
+    expect(codeOf(() => mintElevationGrant(db, { ...base, ops: [] }))).toBe("ELEVATION_INVALID");
+    expect(codeOf(() => mintElevationGrant(db, { ...base, ops: ["delete", "delete"] }))).toBe("ELEVATION_INVALID");
+    expect(codeOf(() => mintElevationGrant(db, { ...base, ops: ["op0"] }))).toBe("ELEVATION_INVALID");
+    expect(codeOf(() => mintElevationGrant(db, { ...base, ops: ["delete"], scopes: [{}] }))).toBe(
+      "ELEVATION_SCOPE_INVALID",
+    );
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, { ...base, ops: ["delete"], scopes: [{ db: "app", collection: "users" }] }),
+      ),
+    ).toBe("ELEVATION_SCOPE_INVALID");
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, {
+          ...base,
+          ops: ["delete"],
+          scopes: [{ schema: "public", table: "" }],
+        }),
+      ),
+    ).toBe("ELEVATION_SCOPE_INVALID");
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, {
+          ...base,
+          ops: ["delete"],
+          scopes: [{ schema: "public", table: "users", db: "x" }],
+        }),
+      ),
+    ).toBe("ELEVATION_SCOPE_INVALID");
+  });
+
+  test("Mongo scopes validate db/collection and are covered by the envelope", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db, "mws", "mongodb");
+    db.prepare(`INSERT INTO agents (id, name, token_hash) VALUES ('m1', 'm1', 'hm1')`).run();
+    db.prepare(`INSERT INTO agent_workspaces (agent_id, workspace_id) VALUES ('m1', 'mws')`).run();
+    const mongoPolicy = structuredClone(DEFAULT_MONGO_POLICY);
+    mongoPolicy.elevated = {
+      enabled: true,
+      ttlSeconds: 900,
+      ops: ["count"],
+      scopes: [{ db: "app", collection: "users" }],
+    };
+    setPolicy(db, "m1", ws, mongoPolicy);
+    const grant = mintElevationGrant(db, {
+      agentId: "m1",
+      workspaceId: ws,
+      engine: "mongodb",
+      ops: ["count"],
+      scopes: [{ db: "app", collection: "users" }],
+    });
+    expect(grant.id).toBeTruthy();
+    expect(grantCovers(getActiveGrants(db, "m1", ws), "count", { db: "app", collection: "users" })).toBe(true);
+    expect(grantCovers(getActiveGrants(db, "m1", ws), "count", { db: "app", collection: "other" })).toBe(false);
+    expect(
+      codeOf(() =>
+        mintElevationGrant(db, {
+          agentId: "m1",
+          workspaceId: ws,
+          engine: "mongodb",
+          ops: ["count"],
+          scopes: [{ schema: "public", table: "users" }],
+        }),
+      ),
+    ).toBe("ELEVATION_SCOPE_INVALID");
+  });
+
+  test("unscoped grants do not cover scoped dangerous tiers and envelope scope is rechecked", () => {
+    const envelope = {
+      enabled: true,
+      ttlSeconds: 900,
+      ops: ["export", "fullScan"],
+      scopes: [{ schema: "public", table: "users" }],
+    };
+    expect(envelopeAllows(envelope, "export", { schema: "public", table: "users" })).toBe(true);
+    expect(envelopeAllows(envelope, "export", { schema: "public", table: "orders" })).toBe(false);
+    expect(envelopeAllows(envelope, "export")).toBe(false);
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const agent = seedAgent(db);
+    setPolicy(db, agent, ws, policyWithEnvelope(["export"], [{ schema: "public", table: "users" }]));
+    mintElevationGrant(db, {
+      agentId: agent,
+      workspaceId: ws,
+      engine: "postgres",
+      ops: ["export"],
+      scopes: [{ schema: "public", table: "users" }],
+    });
+    const grants = getActiveGrants(db, agent, ws);
+    expect(grantCovers(grants, "export", { schema: "public", table: "users" })).toBe(true);
+    expect(grantCovers(grants, "export", { schema: "public", table: "orders" })).toBe(false);
+    expect(grantCovers(grants, "export")).toBe(false);
   });
 });

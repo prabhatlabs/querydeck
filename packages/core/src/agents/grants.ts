@@ -33,6 +33,25 @@ const inSeconds = (s: number) => new Date(Date.now() + s * 1000).toISOString();
 /** Dangerous-read tiers an elevation may unlock (mirrors assertDangerousAllowed). */
 export const ELEVATABLE_DANGEROUS_KINDS = ["export", "fullScan", "crossCollection"] as const;
 
+const SQL_OPERATIONS = ["read", "insert", "update", "delete", "ddl"] as const;
+const MONGO_OPERATIONS = [
+  "find",
+  "aggregate",
+  "count",
+  "estimatedCount",
+  "distinct",
+  "describe",
+  "insert",
+  "update",
+  "delete",
+] as const;
+
+/** Operations that may appear in an elevation request for the engine. */
+export function validElevationOps(engine: Engine): ReadonlySet<string> {
+  const own = engine === "postgres" ? SQL_OPERATIONS : MONGO_OPERATIONS;
+  return new Set<string>([...own, ...ELEVATABLE_DANGEROUS_KINDS]);
+}
+
 /**
  * Upper bound on active elevation grants per agent and workspace. Grants are
  * self-served, so without a cap a looping agent could grow the table forever.
@@ -73,12 +92,22 @@ export interface GrantScope {
   collection?: string;
 }
 
+function scopeHasConstraints(scope: GrantScope): boolean {
+  return (
+    scope.schema !== undefined ||
+    scope.table !== undefined ||
+    scope.db !== undefined ||
+    scope.collection !== undefined
+  );
+}
+
 /**
- * Every dimension the GRANT names must match the request. A grant that names no
- * dimension applies to the whole workspace.
+ * Every dimension the GRANT/envelope names must match the request. A scope that
+ * names no dimension applies to the whole workspace; a constrained scope never
+ * covers an un-scoped request (fail closed when the target cannot be named).
  */
 function scopeMatches(scope: ElevatedScope, target?: GrantScope): boolean {
-  if (!target) return true;
+  if (!target) return !scopeHasConstraints(scope);
   if (scope.schema !== undefined && scope.schema !== target.schema) return false;
   if (scope.table !== undefined && scope.table !== target.table) return false;
   if (scope.db !== undefined && scope.db !== target.db) return false;
@@ -175,7 +204,43 @@ export function envelopeAllows(envelope: ElevationEnvelope, op: string, scope?: 
 /** True when the envelope's scope list covers the requested object. */
 export function envelopeCoversScope(envelope: ElevationEnvelope, scope?: GrantScope): boolean {
   if (envelope.scopes.length === 0) return true;
+  if (!scope) return false;
+  // The requested scope must be at least as narrow as some envelope scope: a
+  // broad request (e.g. schema-only) cannot ride a table-specific envelope.
   return envelope.scopes.some((s) => scopeMatches(s, scope));
+}
+
+function validateScope(engine: Engine, raw: unknown, index: number): ElevatedScope {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new QueryDeckError(`elevation scope ${index} must be an object`, "ELEVATION_SCOPE_INVALID", 400);
+  }
+  const entries = raw as Record<string, unknown>;
+  const allowed = engine === "postgres" ? ["schema", "table"] : ["db", "collection"];
+  for (const key of Object.keys(entries)) {
+    if (!allowed.includes(key)) {
+      throw new QueryDeckError(
+        `elevation scope ${index} has field "${key}" which is not valid for ${engine}`,
+        "ELEVATION_SCOPE_INVALID",
+        400,
+      );
+    }
+    const value = entries[key];
+    if (value !== undefined && (typeof value !== "string" || value.trim() === "")) {
+      throw new QueryDeckError(
+        `elevation scope ${index} field "${key}" must be a non-empty string`,
+        "ELEVATION_SCOPE_INVALID",
+        400,
+      );
+    }
+  }
+  if (!scopeHasConstraints(entries as GrantScope)) {
+    throw new QueryDeckError(
+      `elevation scope ${index} must name at least one of: ${allowed.join(", ")}`,
+      "ELEVATION_SCOPE_INVALID",
+      400,
+    );
+  }
+  return entries as ElevatedScope;
 }
 
 /**
@@ -199,9 +264,37 @@ export function mintElevationGrant(
   if (!envelope.enabled) {
     throw QueryDeckError.blocked("this agent's policy does not allow elevated access", "ELEVATION_DISABLED", 403);
   }
-  const scopes = input.scopes ?? [];
+  if (!Array.isArray(input.ops) || input.ops.length === 0) {
+    throw new QueryDeckError("elevation requires at least one operation", "ELEVATION_INVALID", 400);
+  }
+  const validOps = validElevationOps(input.engine);
+  const seenOps = new Set<string>();
   for (const op of input.ops) {
-    if (!envelopeAllows(envelope, op)) {
+    if (typeof op !== "string" || !validOps.has(op)) {
+      throw new QueryDeckError(
+        `"${String(op)}" is not a valid ${input.engine} operation`,
+        "ELEVATION_INVALID",
+        400,
+      );
+    }
+    if (seenOps.has(op)) {
+      throw new QueryDeckError(`duplicate elevation operation "${op}"`, "ELEVATION_INVALID", 400);
+    }
+    seenOps.add(op);
+  }
+  if (input.scopes !== undefined && !Array.isArray(input.scopes)) {
+    throw new QueryDeckError("elevation scopes must be an array", "ELEVATION_SCOPE_INVALID", 400);
+  }
+  const scopes = (input.scopes ?? []).map((scope, index) => validateScope(input.engine, scope, index));
+  if (envelope.scopes.length > 0 && scopes.length === 0) {
+    throw QueryDeckError.blocked(
+      "this policy requires a scope for every elevation request",
+      "ELEVATION_SCOPE_DENIED",
+      403,
+    );
+  }
+  for (const op of input.ops) {
+    if (!envelope.enabled || (!envelope.ops.includes(op) && !envelope.ops.includes("*"))) {
       throw QueryDeckError.blocked(
         `the policy envelope does not allow elevating "${op}"`,
         "ELEVATION_NOT_ALLOWED",
@@ -210,7 +303,7 @@ export function mintElevationGrant(
     }
   }
   for (const scope of scopes) {
-    if (!envelopeCoversScope(envelope, { schema: scope.schema, table: scope.table })) {
+    if (!envelopeCoversScope(envelope, scope)) {
       throw QueryDeckError.blocked(
         "the policy envelope does not cover the requested scope",
         "ELEVATION_SCOPE_DENIED",
@@ -222,12 +315,16 @@ export function mintElevationGrant(
 
   // Re-requesting the same elevation reuses the live grant instead of stacking rows.
   const active = getActiveGrants(db, input.agentId, input.workspaceId);
-  const wanted = input.scopes ?? [];
+  const wanted = scopes;
   const sameScopes = (a: ElevatedScope[], b: ElevatedScope[]) =>
     a.length === b.length && a.every((s, i) => JSON.stringify(s) === JSON.stringify(b[i]));
   const existing = active.find((grant) => {
     const { ops, scopes } = parseGrant(grant);
-    return ops.length === input.ops.length && ops.every((op) => input.ops.includes(op)) && sameScopes(scopes, wanted);
+    return (
+      ops.length === input.ops.length &&
+      ops.every((op) => input.ops.includes(op)) &&
+      sameScopes(scopes, wanted)
+    );
   });
   if (existing) return existing;
 

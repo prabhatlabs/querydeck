@@ -76,13 +76,26 @@ export function sanitizeAgentResult(value: unknown, depth = 0): unknown {
   return value;
 }
 
-/** Sanitize a JSON tool result. Non-JSON text (e.g. a plain error) is passed through. */
-export function sanitizeAgentText(text: string): string {
+/**
+ * Sanitize a JSON tool result. Non-JSON text (e.g. a plain error) is passed through.
+ * When `dataPaths` is given, only those top-level result properties (row/document
+ * payloads) are sanitized; structural metadata such as saved-view definitions,
+ * explain plans and command echoes are preserved intact.
+ */
+export function sanitizeAgentText(text: string, dataPaths?: readonly string[]): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return text;
+  }
+  if (dataPaths && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const obj = parsed as Record<string, unknown>;
+    const out = { ...obj };
+    for (const path of dataPaths) {
+      if (path in out && out[path] !== undefined) out[path] = sanitizeAgentResult(out[path]);
+    }
+    return JSON.stringify(out);
   }
   return JSON.stringify(sanitizeAgentResult(parsed));
 }

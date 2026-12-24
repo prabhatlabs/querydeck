@@ -10,7 +10,7 @@ import { sha256Hex } from "../crypto/hash.js";
 import { LIMITS, effectiveConcurrency } from "../limits/service.js";
 import { withActorSlot } from "../limits/concurrency.js";
 import { getSqlPolicy, getMongoPolicy } from "../agents/policy.js";
-import { runWithAuditContext, createAuditContext } from "./audit-context.js";
+import { runWithAuditContext, createAuditContext, markCallLogged } from "./audit-context.js";
 
 export interface LogWriteRow {
   ts?: string;
@@ -33,6 +33,8 @@ export interface LogWriteRow {
   cost_estimate?: number | null;
   /** Structured replay payload, stored only when query text is retained in full. */
   detail_json?: string | null;
+  /** Internal flag (not persisted): triggers the largeScan policy alert when enabled. */
+  large_scan?: boolean;
 }
 
 const chainTip = new WeakMap<object, string>();
@@ -100,6 +102,7 @@ export function logQuery(db: Db, row: LogWriteRow) {
     prev,
     hash,
   );
+  markCallLogged();
   maybeAlert(db, row);
 }
 
@@ -120,6 +123,8 @@ export interface LogEntry {
   costEstimate?: number;
   /** Structured payload for history replay; kept only when query text is retained in full. */
   detail?: Record<string, unknown>;
+  /** Set when this operation is a full/large scan; used for the largeScan policy alert. */
+  largeScan?: boolean;
 }
 
 function breakGlassFlag(entry: LogEntry): boolean {
@@ -206,6 +211,7 @@ export async function withQueryLog<T>(
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
       detail_json: detailFor(mode),
+      large_scan: entry.largeScan,
     });
     return result;
   } catch (err) {
@@ -231,6 +237,7 @@ export async function withQueryLog<T>(
       query_id: entry.queryId ?? null,
       cost_estimate: entry.costEstimate ?? null,
       detail_json: detailFor(mode),
+      large_scan: entry.largeScan,
     });
     // Driver/runtime failures become QueryDeckError so the HTTP layer can return the
     // (user-facing) database message with a stable code — and nothing is logged twice.
@@ -278,6 +285,21 @@ function alert(db: Db, kind: string, actorId: string | null, workspaceId: string
   );
 }
 
+/** Best-effort policy alert insert (used by engine services for large-scan alerts). */
+export function raisePolicyAlert(
+  db: Db,
+  kind: string,
+  actorId: string | null,
+  workspaceId: string | null,
+  detail: unknown,
+): void {
+  try {
+    alert(db, kind, actorId, workspaceId, detail);
+  } catch {
+    // Alerts are best-effort.
+  }
+}
+
 function maybeAlert(db: Db, row: LogWriteRow): void {
   try {
     if (row.break_glass) {
@@ -298,6 +320,12 @@ function maybeAlert(db: Db, row: LogWriteRow): void {
       /:(insert|update|delete|ddl)\b/.test(row.operation)
     ) {
       alert(db, "prod_write", row.actor_id, row.workspace_id, { operation: row.operation });
+    }
+    if (row.status === "success" && alerts.largeScan && row.large_scan) {
+      alert(db, "large_scan", row.actor_id, row.workspace_id, {
+        operation: row.operation,
+        target: row.target ?? null,
+      });
     }
     if (row.status === "blocked" && alerts.denySpike > 0) {
       const since = new Date(Date.now() - 60_000).toISOString();
@@ -398,15 +426,61 @@ export function pruneExpiredData(db: Db): void {
   db.prepare(`DELETE FROM policy_alerts WHERE acknowledged = 1 AND ts < datetime('now', ?)`).run("-30 days");
 }
 
-/** Verify the tamper-evident hash chain; returns the first broken row id, or null. */
-export function verifyLogChain(db: Db, limit = 1000): number | null {
-  const rows = db
-    .prepare(`SELECT ${LOG_COLUMNS} FROM query_log ORDER BY id ASC LIMIT ?`)
-    .all(limit) as unknown as LogRow[];
+/**
+ * Verify the tamper-evident hash chain; returns the first broken row id, or null.
+ * By default streams the ENTIRE chain in bounded pages; pass an explicit limit only
+ * to verify the first N rows.
+ */
+export function verifyLogChain(db: Db, limit?: number): number | null {
+  const pageSize = 1000;
+  const maxRows = limit === undefined ? Infinity : Math.max(0, Math.floor(limit));
+  let checked = 0;
+  let lastId = 0;
   let prev = "genesis";
-  for (const row of rows) {
-    if (row.prev_hash !== prev) return row.id;
-    prev = row.row_hash ?? "";
+  // Legacy databases may have one oldest row whose row_hash was produced by an
+  // older formula while every link/hash after it is current; allow that single
+  // genesis-row mismatch (still checking all links and every later row hash).
+  let legacyFirstRow: number | null = null;
+  while (checked < maxRows) {
+    const take = Number.isFinite(maxRows) ? Math.min(pageSize, maxRows - checked) : pageSize;
+    const rows = db
+      .prepare(`SELECT ${LOG_COLUMNS} FROM query_log WHERE id > ? ORDER BY id ASC LIMIT ?`)
+      .all(lastId, take) as unknown as LogRow[];
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      if (row.prev_hash !== prev) return row.id;
+      const expected = sha256Hex(
+        [
+          prev,
+          row.ts,
+          row.actor_type,
+          row.actor_id,
+          row.workspace_id ?? "",
+          row.operation,
+          row.policy_decision,
+          row.status,
+          row.summary ?? "",
+          row.detail_json ?? "",
+          row.break_glass ? "1" : "0",
+        ].join("|"),
+      );
+      if (row.row_hash !== expected) {
+        if (
+          lastId === 0 &&
+          row.prev_hash === "genesis" &&
+          legacyFirstRow === null &&
+          row.operation.startsWith("purge_log")
+        ) {
+          legacyFirstRow = row.id;
+        } else {
+          return row.id;
+        }
+      }
+      prev = row.row_hash ?? "";
+      lastId = row.id;
+      checked += 1;
+    }
+    if (rows.length < take) break;
   }
   return null;
 }

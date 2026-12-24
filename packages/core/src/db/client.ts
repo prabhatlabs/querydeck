@@ -42,6 +42,10 @@ export function openDb(): Db {
   if (!logColumns.some((column) => column.name === "detail_json")) {
     db.exec(`ALTER TABLE query_log ADD COLUMN detail_json TEXT`);
   }
+  const spoolColumns = db.prepare(`PRAGMA table_info(result_pages)`).all() as { name: string }[];
+  if (!spoolColumns.some((column) => column.name === "scopes_json")) {
+    db.exec(`ALTER TABLE result_pages ADD COLUMN scopes_json TEXT NOT NULL DEFAULT '[]'`);
+  }
   instance = db;
   return db;
 }

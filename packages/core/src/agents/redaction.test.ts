@@ -56,4 +56,17 @@ describe("sanitizeAgentText", () => {
     sanitizeAgentResult(source);
     expect(source.password).toBe("secret");
   });
+
+  test("dataPaths sanitizes row payloads without corrupting metadata definitions", () => {
+    const raw = JSON.stringify({
+      rows: [{ id: 1, password: "hash" }],
+      definition: { pipeline: [{ $project: { secret: 1, name: 1 } }] },
+    });
+    const out = JSON.parse(sanitizeAgentText(raw, ["rows"])) as {
+      rows: Array<Record<string, unknown>>;
+      definition: { pipeline: Array<Record<string, unknown>> };
+    };
+    expect(out.rows[0]!.password).toBe("[REDACTED]");
+    expect(out.definition.pipeline[0]!.$project).toEqual({ secret: 1, name: 1 });
+  });
 });

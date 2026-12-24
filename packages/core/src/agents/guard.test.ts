@@ -3,10 +3,18 @@ import { DEFAULT_SQL_POLICY } from "@querydeck/types";
 import { QueryDeckError } from "../errors.js";
 import { LIMITS } from "../limits/service.js";
 import { memoryDb, seedWorkspace } from "../testing/db.js";
-import { HUMAN_ACTOR, guardSql } from "./guard.js";
+import {
+  HUMAN_ACTOR,
+  assertDangerousAllowed,
+  canBypassAgeWindow,
+  dangerousAllowed,
+  guardSql,
+  resolveSqlGuard,
+} from "./guard.js";
 import { createAgent, revokeAgent } from "./identity.js";
 import { setPolicy } from "./policy.js";
 import { mintElevationGrant } from "./grants.js";
+import { createAuditContext, runWithAuditContext } from "../db/audit-context.js";
 
 const allowAll = { read: true, insert: true, update: true, delete: true, ddl: true };
 
@@ -176,5 +184,96 @@ describe("the policy is the only gate", () => {
     expect(codeOf(() => guardSql(db, actor, ws, [{ op: "delete", schema: "public", table: "secrets" }]))).toBe(
       "OBJECT_DENIED",
     );
+  });
+});
+
+describe("dangerous tiers and age-window elevation", () => {
+  test("dangerous tiers deny agents by default, exempt humans, and can be elevated with scope", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "danger-agent", [ws]);
+    const actor = { type: "agent" as const, id: agent.id };
+    expect(() => assertDangerousAllowed(db, HUMAN_ACTOR, ws, "postgres", "fullScan")).not.toThrow();
+    expect(codeOf(() => assertDangerousAllowed(db, actor, ws, "postgres", "fullScan"))).toBe(
+      "DANGEROUS_READ_DENIED",
+    );
+    expect(dangerousAllowed(db, actor, ws, "postgres", "fullScan")).toBe(false);
+
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.elevated = {
+      enabled: true,
+      ttlSeconds: 900,
+      ops: ["fullScan"],
+      scopes: [{ schema: "public", table: "users" }],
+    };
+    setPolicy(db, agent.id, ws, policy);
+    // No grant yet.
+    expect(codeOf(() => assertDangerousAllowed(db, actor, ws, "postgres", "fullScan", { schema: "public", table: "users" }))).toBe(
+      "DANGEROUS_READ_DENIED",
+    );
+    mintElevationGrant(db, {
+      agentId: agent.id,
+      workspaceId: ws,
+      engine: "postgres",
+      ops: ["fullScan"],
+      scopes: [{ schema: "public", table: "users" }],
+    });
+    expect(
+      dangerousAllowed(db, actor, ws, "postgres", "fullScan", { schema: "public", table: "users" }),
+    ).toBe(true);
+    expect(
+      codeOf(() => assertDangerousAllowed(db, actor, ws, "postgres", "fullScan", { schema: "public", table: "orders" })),
+    ).toBe("DANGEROUS_READ_DENIED");
+    expect(() =>
+      assertDangerousAllowed(db, actor, ws, "postgres", "fullScan", { schema: "public", table: "users" }),
+    ).not.toThrow();
+  });
+
+  test("age window bypass requires an elevation grant covering op+scope", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "age-agent", [ws]);
+    const actor = { type: "agent" as const, id: agent.id };
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.controls.rows.maxAgeDays = 30;
+    setPolicy(db, agent.id, ws, policy);
+    const guard = resolveSqlGuard(db, actor, ws, [{ op: "read", schema: "public", table: "users" }]);
+    expect(canBypassAgeWindow(guard, "read", { schema: "public", table: "users" })).toBe(false);
+
+    const elevatedPolicy = structuredClone(policy);
+    elevatedPolicy.elevated = { enabled: true, ttlSeconds: 900, ops: ["read"], scopes: [] };
+    setPolicy(db, agent.id, ws, elevatedPolicy);
+    mintElevationGrant(db, { agentId: agent.id, workspaceId: ws, engine: "postgres", ops: ["read"] });
+    const guard2 = resolveSqlGuard(db, actor, ws, [{ op: "read", schema: "public", table: "users" }]);
+    expect(canBypassAgeWindow(guard2, "read", { schema: "public", table: "users" })).toBe(true);
+  });
+
+  test("does not flag break-glass when an object rule blocks an elevated operation", () => {
+    const db = memoryDb();
+    const ws = seedWorkspace(db);
+    const { agent } = createAgent(db, "bg-agent", [ws]);
+    const actor = { type: "agent" as const, id: agent.id };
+    const policy = structuredClone(DEFAULT_SQL_POLICY);
+    policy.operations.insert = false;
+    policy.controls.objects.tablesDeny = ["users"];
+    policy.elevated = { enabled: true, ttlSeconds: 900, ops: ["insert"], scopes: [] };
+    setPolicy(db, agent.id, ws, policy);
+    mintElevationGrant(db, { agentId: agent.id, workspaceId: ws, engine: "postgres", ops: ["insert"] });
+
+    const blockedCtx = createAuditContext();
+    expect(() =>
+      runWithAuditContext(blockedCtx, () =>
+        resolveSqlGuard(db, actor, ws, [{ op: "insert", schema: "public", table: "users" }]),
+      ),
+    ).toThrow();
+    expect(blockedCtx.elevated).toBe(false);
+
+    const allowedCtx = createAuditContext();
+    expect(() =>
+      runWithAuditContext(allowedCtx, () =>
+        resolveSqlGuard(db, actor, ws, [{ op: "insert", schema: "public", table: "orders" }]),
+      ),
+    ).not.toThrow();
+    expect(allowedCtx.elevated).toBe(true);
   });
 });

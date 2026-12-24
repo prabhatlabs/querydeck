@@ -63,6 +63,28 @@ function keyMatches(path: string, rules: string[]): boolean {
   return rules.some((r) => r === path || path.endsWith(`.${r}`) || r === "*");
 }
 
+/**
+ * Decide the masking mode for a single concrete field path/object, or null when the
+ * value is allowed through. Shared by key-based document masking and SQL/Mongo
+ * source-lineage masking so both engines enforce the same field rules.
+ */
+export function fieldPathMaskMode(
+  fields: FieldControls,
+  objectName: string | undefined,
+  operation: string,
+  path: string,
+  pii?: string[],
+): MaskingMode | null {
+  const policy = resolveFieldPolicy(fields, objectName, operation);
+  const leaf = path.includes(".") ? path.slice(path.lastIndexOf(".") + 1) : path;
+  const secret = isSecretField(leaf, policy.secretPatterns);
+  const piiField = pii ? keyMatches(path, pii) : false;
+  const denied = policy.deny ? keyMatches(path, policy.deny) : false;
+  const notAllowed = policy.forbidUnknown && policy.allow ? !keyMatches(path, policy.allow) : false;
+  if (!(secret || piiField || denied || notAllowed)) return null;
+  return policy.mode === "off" ? "redact" : policy.mode;
+}
+
 /** Mask one value tree in place-safe style (returns a new object). */
 export function maskDocument(
   value: unknown,
@@ -95,6 +117,19 @@ export function maskDocument(
     }
   }
   return out;
+}
+
+/** Mask a single top-level field value if the field rules protect it. */
+export function maskFieldValue(
+  value: unknown,
+  fields: FieldControls,
+  objectName: string | undefined,
+  operation: string,
+  path: string,
+  pii?: string[],
+): unknown {
+  const mode = fieldPathMaskMode(fields, objectName, operation, path, pii);
+  return mode ? maskValue(value, mode) : value;
 }
 
 /** Mask a list of rows/documents. `pii` comes from controls.rows.piiClasses[object]. */

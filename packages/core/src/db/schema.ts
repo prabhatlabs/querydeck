@@ -145,6 +145,7 @@ export const SCHEMA = `
     row_count INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT NOT NULL,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (query_id, seq)
   );
   CREATE INDEX IF NOT EXISTS idx_result_pages_expiry ON result_pages(expires_at);

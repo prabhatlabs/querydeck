@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { memoryDb } from "../testing/db.js";
 import type { Db } from "./client.js";
-import { listLog, logQuery, pruneExpiredData, pruneLogRows, purgeLog, withQueryLog } from "./log.js";
-import { markElevated } from "./audit-context.js";
+import { listLog, logQuery, pruneExpiredData, pruneLogRows, purgeLog, verifyLogChain, withQueryLog } from "./log.js";
+import { createCallAuditMarker, markElevated, runWithCallAuditMarker } from "./audit-context.js";
 
 function seedLogs(db: Db) {
   logQuery(db, {
@@ -243,5 +243,70 @@ describe("retention pruning and purge", () => {
     const alerts = db.prepare(`SELECT acknowledged FROM policy_alerts`).all() as { acknowledged: number }[];
     expect(pages.map((p) => p.query_id)).toEqual(["q-live"]);
     expect(alerts).toHaveLength(1);
+  });
+});
+
+describe("verifyLogChain", () => {
+  test("verifies the full chain beyond 1000 rows and reports the first broken row", () => {
+    const db = memoryDb();
+    for (let i = 0; i < 1050; i++) {
+      logQuery(db, {
+        actor_type: "human",
+        actor_id: "local",
+        operation: `op-${i}`,
+        policy_decision: "n/a",
+        status: "success",
+      });
+    }
+    expect(verifyLogChain(db)).toBeNull();
+    expect(verifyLogChain(db, 500)).toBeNull();
+    // Tamper with row 1030's content without updating its hash.
+    const rows = db.prepare(`SELECT id FROM query_log ORDER BY id ASC LIMIT 1 OFFSET 1029`).all() as { id: number }[];
+    const target = rows[0]!.id;
+    db.prepare(`UPDATE query_log SET summary = 'tampered' WHERE id = ?`).run(target);
+    expect(verifyLogChain(db)).toBe(target);
+    expect(verifyLogChain(db, 1000)).toBeNull(); // first 1000 rows still valid
+    expect(verifyLogChain(db, 1030)).toBe(target);
+  });
+
+  test("detects a broken prev_hash link", () => {
+    const db = memoryDb();
+    for (let i = 0; i < 5; i++) {
+      logQuery(db, {
+        actor_type: "human",
+        actor_id: "local",
+        operation: `row-${i}`,
+        policy_decision: "n/a",
+        status: "success",
+      });
+    }
+    const row = db.prepare(`SELECT id FROM query_log ORDER BY id ASC LIMIT 1 OFFSET 2`).get() as { id: number };
+    db.prepare(`UPDATE query_log SET prev_hash = 'broken' WHERE id = ?`).run(row.id);
+    expect(verifyLogChain(db)).toBe(row.id);
+  });
+});
+
+describe("call audit marker", () => {
+  test("marks only the call chain that wrote a log row", async () => {
+    const db = memoryDb();
+    const markerA = createCallAuditMarker();
+    const markerB = createCallAuditMarker();
+    await Promise.all([
+      runWithCallAuditMarker(markerA, async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        logQuery(db, {
+          actor_type: "agent",
+          actor_id: "a",
+          operation: "mcp:sql_query",
+          policy_decision: "blocked",
+          status: "blocked",
+        });
+      }),
+      runWithCallAuditMarker(markerB, async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      }),
+    ]);
+    expect(markerA.logged).toBe(true);
+    expect(markerB.logged).toBe(false);
   });
 });

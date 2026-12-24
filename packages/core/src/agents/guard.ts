@@ -29,7 +29,7 @@ import {
   sqlObjectAllowed,
   mongoObjectAllowed,
 } from "./policy.js";
-import { envelopeAllows, getActiveGrants, grantCovers, type ElevationGrant } from "./grants.js";
+import { envelopeAllows, getActiveGrants, grantCovers, type ElevationGrant, type GrantScope } from "./grants.js";
 import { markElevated } from "../db/audit-context.js";
 
 /** The single local human user (session-authenticated). Never derived from client input. */
@@ -173,16 +173,15 @@ export function resolveSqlGuard(
     if (!ev.allowed) {
       // Elevated access: an active grant covers the op AND the policy envelope still
       // allows it (re-checked here, so tightening the policy revokes live grants).
-      if (grantCovers(grants, check.op, scope) && envelopeAllows(policy.elevated, check.op, scope)) {
-        elevated = true;
-        markElevated();
-      } else {
+      if (!grantCovers(grants, check.op, scope) || !envelopeAllows(policy.elevated, check.op, scope)) {
         throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
       }
+      elevated = true;
     }
     // Object allow/deny rules always apply — elevation relaxes the operation matrix only.
     assertSqlObject(policy, scope);
   }
+  if (elevated) markElevated();
   return {
     limits: effectiveLimits(policy.limits),
     policy,
@@ -222,15 +221,14 @@ export function resolveMongoGuard(
     const scope = { db: check.db, collection: check.collection };
     const ev = evalMongoOperation(policy, check.op, scope);
     if (!ev.allowed) {
-      if (grantCovers(grants, check.op, scope) && envelopeAllows(policy.elevated, check.op, scope)) {
-        elevated = true;
-        markElevated();
-      } else {
+      if (!grantCovers(grants, check.op, scope) || !envelopeAllows(policy.elevated, check.op, scope)) {
         throw QueryDeckError.blocked(`${check.op} denied by agent policy (${ev.rule})`, "POLICY_DENIED", 403);
       }
+      elevated = true;
     }
     assertMongoObject(policy, scope);
   }
+  if (elevated) markElevated();
   return {
     limits: effectiveLimits(policy.limits),
     policy,
@@ -249,20 +247,73 @@ export function guardMongo(db: Db, actor: Actor, workspaceId: string, checks: Mo
   return resolveMongoGuard(db, actor, workspaceId, checks).limits;
 }
 
-/** Dangerous-read tier gate (export / full scan / cross-collection). Humans are exempt. */
+/**
+ * Dangerous-read tier gate (export / full scan / cross-collection). Humans are
+ * exempt. Enforcement is scope-aware: an elevated dangerous tier must be covered
+ * by both a live grant and the policy envelope for the target object.
+ */
 export function assertDangerousAllowed(
   db: Db,
   actor: Actor,
   workspaceId: string,
   engine: "postgres" | "mongodb",
   kind: "export" | "fullScan" | "crossCollection",
+  scope?: GrantScope,
 ): void {
   if (actor.type !== "agent") return;
   const policy =
     engine === "postgres" ? getSqlPolicy(db, actor.id, workspaceId) : getMongoPolicy(db, actor.id, workspaceId);
-  const granted = getActiveGrants(db, actor.id, workspaceId);
   if (policy.controls.dangerous[kind]) return;
+  const granted = getActiveGrants(db, actor.id, workspaceId);
   // The envelope is the gate: a grant only counts if the policy still allows this tier.
-  if (grantCovers(granted, kind) && envelopeAllows(policy.elevated, kind)) return;
+  if (grantCovers(granted, kind, scope) && envelopeAllows(policy.elevated, kind, scope)) {
+    markElevated();
+    return;
+  }
   deny(`${kind} is disabled for this agent (dangerous-read tier)`, "DANGEROUS_READ_DENIED");
+}
+
+/** True when an active grant + the current policy envelope cover this op+scope. */
+export function elevationCovers(
+  policy: AgentPolicy,
+  grants: ElevationGrant[],
+  op: string,
+  scope?: GrantScope,
+): boolean {
+  return grantCovers(grants, op, scope) && envelopeAllows(policy.elevated, op, scope);
+}
+
+/**
+ * rows.maxAgeDays applies unless the operation is performed under a valid
+ * elevation grant covering it (or the caller already used a grant).
+ */
+export function canBypassAgeWindow(
+  guard: ResolvedGuard<AgentPolicy>,
+  op: string,
+  scope?: GrantScope,
+): boolean {
+  if (guard.policy.controls.rows.maxAgeDays == null) return true;
+  if (guard.elevated) return true;
+  if (elevationCovers(guard.policy, guard.grants, op, scope)) {
+    markElevated();
+    return true;
+  }
+  return false;
+}
+
+/** True when the agent's policy/active grants allow the given dangerous tier (for soft checks). */
+export function dangerousAllowed(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  engine: "postgres" | "mongodb",
+  kind: "export" | "fullScan" | "crossCollection",
+  scope?: GrantScope,
+): boolean {
+  if (actor.type !== "agent") return true;
+  const policy =
+    engine === "postgres" ? getSqlPolicy(db, actor.id, workspaceId) : getMongoPolicy(db, actor.id, workspaceId);
+  if (policy.controls.dangerous[kind]) return true;
+  const granted = getActiveGrants(db, actor.id, workspaceId);
+  return grantCovers(granted, kind, scope) && envelopeAllows(policy.elevated, kind, scope);
 }

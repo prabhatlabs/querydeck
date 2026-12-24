@@ -139,6 +139,7 @@ export const MongoCountSchema = z.object({
   db: z.string().min(1),
   collection: z.string().min(1),
   filter: z.record(z.unknown()).default({}),
+  estimated: z.boolean().optional(),
   requestId: z.string().min(1).max(200).optional(),
 });
 export const MongoAggregateSchema = z.object({
@@ -450,6 +451,7 @@ export const MongoExplainSchema = z.object({
   projection: z.record(z.unknown()).optional(),
   sort: z.record(MongoSortDirSchema).optional(),
   pipeline: z.array(z.record(z.unknown())).optional(),
+  requestId: z.string().min(1).max(200).optional(),
 });
 export const RotateEncryptionSchema = z.object({ passphrase: z.string().min(8).max(256) });
 export const ThemePaletteSchema = z.enum([
@@ -830,7 +832,9 @@ const SqlPerformanceSchema = z
 
 const SqlWritesSchema = z
   .object({
-    structuredOnly: z.boolean(),
+    structuredOnly: z
+      .boolean()
+      .refine((value) => value === true, { message: "structuredOnly is always enforced and cannot be disabled" }),
     maxAffectedRows: z.number().int().min(1).max(100_000),
     returning: z.enum(["none", "filtered", "all"]),
     upsert: z.boolean(),
@@ -1200,6 +1204,7 @@ export const MongoDistinctSchema = z.object({
   collection: z.string().min(1),
   field: z.string().min(1).max(256),
   filter: z.record(z.unknown()).optional(),
+  requestId: z.string().min(1).max(200).optional(),
 });
 export const PolicyVersionQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
 
