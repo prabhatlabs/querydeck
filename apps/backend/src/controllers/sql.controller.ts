@@ -395,7 +395,7 @@ export async function transactionHandler(c: Context) {
 
 export async function resumeQueryHandler(c: Context) {
   const body = await parseBody(c, SqlResumeSchema);
-  return c.json(resumeSqlResult(db, HUMAN_ACTOR, body.workspace, body.queryId, body.offset, body.limit));
+  return c.json(await resumeSqlResult(db, HUMAN_ACTOR, body.workspace, body.queryId, body.offset, body.limit));
 }
 
 // Database-native enforcement helper (spec §10): generates a restricted-role script

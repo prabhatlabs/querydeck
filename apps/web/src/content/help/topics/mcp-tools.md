@@ -1,10 +1,10 @@
-An agent sees only the tools for the engines it is bound to. Tool visibility is not authorization — binding, policy, limits and object rules are re-checked server-side on every call.
+An agent sees only the tools for the engines it is bound to. The client fetches this list when it connects: after binding a new workspace, reload or reconnect the MCP client before the new engine's tools appear (see Troubleshooting). Tool visibility is not authorization — binding, policy, limits and object rules are re-checked server-side on every call.
 
 ## The workspace argument
 
 Every `sql_*` and `mongo_*` tool takes a `workspace` argument:
 
-- Pass the **`id`** from `list_workspaces` (a UUID), **not** the display name. A name is accepted only when it matches exactly one bound workspace of that engine.
+- Pass the **`id`** from `list_workspaces` (a UUID); this is the canonical reference. A display name is accepted only when it matches exactly one bound workspace of that engine.
 - Omit `workspace` entirely when the agent has exactly one bound workspace of that engine.
 - Ambiguous or unknown values fail with a message listing the available bound ids.
 
@@ -80,6 +80,8 @@ Saved views (`create_saved_view` / `update_saved_view`): PostgreSQL definitions 
 
 - **Redaction** — credential-like fields (passwords, recoverable passwords, tokens, secrets, Google subject ids) are removed from all tool results. The human UI and REST API still return full data to the local user.
 - **Limits** — row/doc caps, byte caps, query timeout and per-minute rate limits are applied server-side; the agent cannot override them.
-- **Rate limits** — the meta tools (`querydeck_ping`, `list_workspaces`, `get_permissions`, `request_elevation`, `list_my_grants`, `list_saved_views`, `create_saved_view`, `update_saved_view`, `delete_saved_view`, `querydeck_help`, `list_help_topics`, `search_help` and `read_help_topic`) share a per-agent per-minute meta bucket; exceeded calls are logged as blocked. `run_saved_view` is not gated by that meta bucket — it runs through the saved-view pipeline like an engine operation. Engine operations are rate-limited by the shared policy guard.
+- **Rate limits** — the meta tools (`querydeck_ping`, `list_workspaces`, `get_permissions`, `request_elevation`, `list_my_grants`, `list_saved_views`, `run_saved_view`, `create_saved_view`, `update_saved_view`, `delete_saved_view`, `querydeck_help`, `list_help_topics`, `search_help` and `read_help_topic`) share a per-agent per-minute meta bucket; exceeded calls are logged as blocked. `run_saved_view` also runs through the saved-view/engine pipeline and its normal policy guard. Engine operations are rate-limited by the shared policy guard.
+- **Audit** — every authenticated tool call (allowed, blocked or failed, including argument-validation and pre-engine workspace errors) is written exactly once to the Query Log. Unknown tools/methods remain protocol errors.
+- **Structured errors** — failed tool calls return `{ error: "<stable code>", message: "..." }` JSON (for example `POLICY_DENIED`, `RATE_LIMITED`, `INVALID_ARGUMENTS`) instead of unstructured prose.
 - **Help tools for the user** — `list_help_topics`, `search_help` and `read_help_topic` serve the same Markdown help documentation as the in-app Help page, for when the user wants details on how to do anything in the QueryDeck web app. They are documentation only, not database data.
-- **Audit** — every tool call (allowed, blocked or failed) is written to the Query Log.
+

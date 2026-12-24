@@ -52,6 +52,10 @@ The shim also accepts `QUERYDECK_TOKEN` as a fallback. A global install (`npm i 
 2. Open **Query Log** in the UI — the entry shows the agent id, the policy decision and a summary.
 3. `get_permissions` returns the agent's effective policy and limits; `querydeck_help` returns the workflow and enabled tool names.
 
+## After changing an agent's workspaces
+
+The MCP client fetches the tool list when it connects. If you bind a new workspace later (especially a new engine, e.g. adding a MongoDB workspace to a SQL-only agent), reload or reconnect the client before the new `sql_*` / `mongo_*` tools appear. `querydeck_ping` shows the server's current bound workspaces and enabled tool groups.
+
 ## Revoke
 
 **Agents → (agent) → Revoke.** Takes effect immediately; further calls return `401` and are logged as blocked. **Reactivate** restores the same token.

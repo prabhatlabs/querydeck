@@ -1,7 +1,7 @@
 import { AsideMain, AsideSplit, Page, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
 import { Input } from "@querydeck/ui/components/ui/input";
-import { Network } from "lucide-react";
+import { Network, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -25,6 +25,8 @@ export default function WorkspacePage() {
     useShallow((s) => ({ asideWidth: s.asideWidth, setAsideWidth: s.setAsideWidth })),
   );
   const [explorerSearch, setExplorerSearch] = useState("");
+  // Bumped by the header refresh button; the explorers react and refetch their trees.
+  const [explorerRefreshToken, setExplorerRefreshToken] = useState(0);
 
   const isEditor = currLocation.pathname.split("/").includes("editor");
   const isSchema = currLocation.pathname.split("/").includes("schema");
@@ -139,13 +141,25 @@ export default function WorkspacePage() {
                 {isPg ? "SQL Editor" : "JSON Editor"}
               </Button>
             </div>
-            <Input
-              type="search"
-              value={explorerSearch}
-              onChange={(event) => setExplorerSearch(event.target.value)}
-              placeholder={isPg ? "Search schemas and tables" : "Search databases and collections"}
-              aria-label={isPg ? "Search schemas and tables" : "Search databases and collections"}
-            />
+            <div className="flex items-center gap-1">
+              <Input
+                type="search"
+                className="min-w-0 flex-1 size-7"
+                value={explorerSearch}
+                onChange={(event) => setExplorerSearch(event.target.value)}
+                placeholder={isPg ? "Search schemas and tables" : "Search databases and collections"}
+                aria-label={isPg ? "Search schemas and tables" : "Search databases and collections"}
+              />
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Refresh explorer"
+                title="Refresh explorer"
+                onClick={() => setExplorerRefreshToken((token) => token + 1)}
+              >
+                <RefreshCw />
+              </Button>
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-hidden">
@@ -153,6 +167,7 @@ export default function WorkspacePage() {
               <SqlExplorer
                 workspaceId={ws.id}
                 searchQuery={explorerSearch}
+                refreshToken={explorerRefreshToken}
                 selectedSchema={selectedSchema}
                 selectedTable={selectedTable}
                 onSelect={(s, t) => nav(`/workspaces/${ws.id}/table/${encodeURIComponent(s)}/${encodeURIComponent(t)}`)}
@@ -162,6 +177,7 @@ export default function WorkspacePage() {
               <MongoExplorer
                 workspaceId={ws.id}
                 searchQuery={explorerSearch}
+                refreshToken={explorerRefreshToken}
                 selectedDb={selectedDb}
                 selectedCollection={selectedCollection}
                 onSelect={(d, c) => nav(`/workspaces/${ws.id}/docs/${encodeURIComponent(d)}/${encodeURIComponent(c)}`)}

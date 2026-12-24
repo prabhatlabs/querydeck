@@ -49,4 +49,4 @@ Selecting an agent shows:
 ## Binding rules
 
 - An agent sees only its bound workspaces; `list_workspaces` returns `{ id, name, engine }` for them and never credentials.
-- Tool visibility is engine-scoped: bound to PostgreSQL shows `sql_*` tools, bound to MongoDB shows `mongo_*` tools, both shows both. Visibility is not authorization — binding and policy are re-checked on every call.
+- Tool visibility is engine-scoped: bound to PostgreSQL shows `sql_*` tools, bound to MongoDB shows `mongo_*` tools, both shows both. The MCP client fetches the tool list when it connects, so reload or reconnect it after changing bindings. Visibility is not authorization — binding and policy are re-checked on every call.

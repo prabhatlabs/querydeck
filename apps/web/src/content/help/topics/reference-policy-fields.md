@@ -29,13 +29,13 @@ Anything not enabled is denied. `ddl` on SQL enables DDL statements filtered by 
 
 | Group | Keys |
 | --- | --- |
-| `dangerous` | `export`, `fullScan`, `crossCollection` |
-| `objects` | `databasesAllow`, `schemasAllow`, `tablesAllow`, `tablesDeny`, `systemDeny`, `viewOnly`, `systemCollectionsDeny`, `cappedCollectionsDeny` |
+| `dangerous` | `export`, `fullScan`, `crossCollection` — full scans (unbounded SQL reads without WHERE/LIMIT, empty Mongo find/count/distinct or pipelines without `$match`/`$limit`) and Mongo cross-collection stages (`$lookup`/`$graphLookup`/`$unionWith`) and SQL cross-schema joins require the tier to be enabled or elevated |
+| `objects` | `databasesAllow`, `schemasAllow`, `tablesAllow`, `tablesDeny`, `systemDeny`, `viewOnly` (agents may only read/write views; direct base-table/collection access is denied), `systemCollectionsDeny`, `cappedCollectionsDeny` (enforced on all Mongo reads/describes/writes) |
 | `fields` | `secretPatterns`, `mode` (`off\|redact\|hash\|partial`), `allow`, `deny`, `perOperation` (`{ [op]: { mode?, allow?, deny? } }`), `forbidSelectStar`, `forbidEmptyProjection` |
-| `rows` | `mandatoryFilters`, `defaultFilters`, `maxAgeDays` (number \| null), `piiClasses` |
-| `results` | `requirePagination`, `autoInjectLimit`, `truncation` (`marker\|resume\|deny`), `maxEstimatedCost` (number \| null), `maxJsonDepth`, `maxBsonBytes` |
+| `rows` | `mandatoryFilters`, `defaultFilters`, `maxAgeDays` (number \| null), `piiClasses`. `maxAgeDays` applies a recency window using timestamp/date columns (`created_at`/`updated_at`/`timestamp`/`ts` or the first date column; Mongo `created_at`/`createdAt`/...); it fails closed with `MAX_AGE_UNENFORCEABLE` when no usable date field exists unless elevated |
+| `results` | `requirePagination` (denies unbounded reads unless a LIMIT/$limit is present or `autoInjectLimit` is enabled), `autoInjectLimit`, `truncation` (`marker\|resume\|deny`), `maxEstimatedCost` (number \| null), `maxJsonDepth`, `maxBsonBytes` |
 | `rate` | `perMinute`, `perOperation` (`{ [op]: number }`), `concurrent` |
-| `audit` | `queryText` (`full\|hash\|redact`), `alerts`: `{ denySpike, prodWrite, largeScan }` |
+| `audit` | `queryText` (`full\|hash\|redact`), `alerts`: `{ denySpike, prodWrite, largeScan }` — `largeScan` raises a `large_scan` policy alert on full/large scans |
 | `views` | `manage` (boolean, default `false`): agent may create/edit/delete its own saved views in this workspace, validated against this policy |
 
 ## `sql`
@@ -45,14 +45,14 @@ Anything not enabled is denied. `ddl` on SQL enables DDL statements filtered by 
 | `statements` | `multi`, `maxJoins`, `joinTypes` (`inner\|left\|right\|full\|cross`[]), `maxSubqueries`, `maxCteDepth`, `recursiveCte`, `forUpdate`, `selectInto`, `explainAnalyze` |
 | `ddlAllow` | string[] of allowed DDL statement prefixes |
 | `performance` | `idleInTransactionMs`, `maxCost` (number \| null), `seqScanGuard`, `largeTableRows`, `workMemMb`, `parallelWorkers`, `searchPath` (string[]), `killLongQueries` |
-| `writes` | `structuredOnly`, `maxAffectedRows`, `returning` (`none\|filtered\|all`), `upsert`, `softDeleteField` (string \| null), `truncate` |
+| `writes` | `structuredOnly` (must be `true` — raw SQL writes are always blocked for agents), `maxAffectedRows`, `returning` (`none\|filtered\|all`), `upsert` (`ON CONFLICT` on the primary key), `softDeleteField` (string \| null), `truncate` |
 
 ## `mongo`
 
 | Group | Keys |
 | --- | --- |
 | `find` | `emptyFilter` (`allow\|deny`), `maxDepth`, `maxFilterKeys`, `operatorAllow`, `sortAllow`, `requireIndexedEquality`, `indexRequiredAbove`, `requireHint`, `allowDiskUse`, `readPreference` (`primary\|secondary\|secondaryPreferred\|nearest`) |
-| `aggregate` | `mode` (`allowlist\|denylist`), `stagesAllow`, `stagesDeny`, `maxStages`, `forceTerminalLimit`, `lookup` (`enabled`, `maxDepth`, `collectionsAllow`), `facet` (`enabled`, `maxBranches`) |
+| `aggregate` | `mode` (`allowlist\|denylist`), `stagesAllow`, `stagesDeny`, `maxStages`, `forceTerminalLimit` (server enforces a terminal `$limit` cap; when false the cursor still bounds the transfer defensively), `lookup` (`enabled`, `maxDepth`, `collectionsAllow`), `facet` (`enabled`, `maxBranches`). `$unionWith` string and `{ coll }` forms are both validated as cross-collection targets |
 | `count` | `estimated`, `distinct` |
 | `describe` | `sampleSize`, `profile` (masking mode), `indexMetadata`, `stats` |
 | `writes` | `maxMatched`, `maxModified`, `updateOpsAllow`, `replacement`, `upsert`, `multi`, `softDeleteField` (string \| null), `collectionPatterns`, `requiredFields` (`{ [collection]: string[] }`) |

@@ -1,6 +1,6 @@
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
 import { Button } from "@querydeck/ui/components/ui/button";
-import { Eye, Plus, RefreshCw, Table } from "lucide-react";
+import { Eye, Plus, Table } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSqlSchemaMenuItems, useSqlTableMenuBuilder } from "../../menus/explorerMenu";
@@ -16,6 +16,7 @@ export default function SqlExplorer({
   selectedTable = null,
   onSelect,
   onDeselect,
+  refreshToken = 0,
 }: {
   workspaceId: string;
   searchQuery: string;
@@ -23,6 +24,8 @@ export default function SqlExplorer({
   selectedTable?: string | null;
   onSelect: (schema: string, table: string) => void;
   onDeselect?: () => void;
+  /** Bump to refetch the tree and the selected table (driven by the sidebar header refresh button). */
+  refreshToken?: number;
 }) {
   const { schemas, tablesBySchema, fetchSchemas, fetchTablesFor } = useSqlExplorerStore(
     useShallow((s) => ({
@@ -36,6 +39,7 @@ export default function SqlExplorer({
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
   const prevWorkspaceRef = useRef(workspaceId);
+  const refreshTokenRef = useRef(refreshToken);
 
   useEffect(() => {
     if (prevWorkspaceRef.current !== workspaceId) {
@@ -82,6 +86,14 @@ export default function SqlExplorer({
     }
   }
 
+  // The sidebar header owns the refresh button; react only when its token changes.
+  useEffect(() => {
+    if (refreshToken === refreshTokenRef.current) return;
+    refreshTokenRef.current = refreshToken;
+    refreshExplorer();
+    // refreshExplorer reads the latest render state; the token is the only trigger.
+  }, [refreshToken]);
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
@@ -100,15 +112,6 @@ export default function SqlExplorer({
           }
         >
           <Plus className="size-3.5" /> Schema
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Refresh explorer"
-          title="Refresh explorer"
-          onClick={refreshExplorer}
-        >
-          <RefreshCw className="size-3.5" />
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -202,6 +205,8 @@ function SchemaNode({
         }
         selectedKey={isSelected ? (selectedTable ?? null) : null}
         searchQuery={searchQuery}
+        itemsGroupLabel="Tables"
+        itemsGroupIcon={<Table className="size-3.5" />}
         onSelect={(key) => {
           if (isSelected && selectedTable === key) onDeselect?.();
           else onSelect(schema, key);

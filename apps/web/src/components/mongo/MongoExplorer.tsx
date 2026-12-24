@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { RefreshCw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { Button } from "@querydeck/ui/components/ui/button";
 import { useMongoCollectionMenuBuilder, useMongoDatabaseMenuItems } from "../../menus/explorerMenu";
 import { useMongoBrowserStore } from "../../store/mongoBrowser";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
@@ -14,6 +12,7 @@ export default function MongoExplorer({
   selectedCollection = null,
   onSelect,
   onDeselect,
+  refreshToken = 0,
 }: {
   workspaceId: string;
   searchQuery: string;
@@ -21,6 +20,8 @@ export default function MongoExplorer({
   selectedCollection?: string | null;
   onSelect: (db: string, collection: string) => void;
   onDeselect?: () => void;
+  /** Bump to refetch the tree and the selected collection (driven by the sidebar header refresh button). */
+  refreshToken?: number;
 }) {
   const { databases, collectionsByDb, fetchDatabases, fetchCollections } = useMongoBrowserStore(
     useShallow((s) => ({
@@ -33,6 +34,7 @@ export default function MongoExplorer({
   const [openDb, setOpenDb] = useState<string | null>(null);
   const defaultAppliedRef = useRef(false);
   const prevWorkspaceRef = useRef(workspaceId);
+  const refreshTokenRef = useRef(refreshToken);
 
   useEffect(() => {
     if (prevWorkspaceRef.current !== workspaceId) {
@@ -76,19 +78,16 @@ export default function MongoExplorer({
     }
   }
 
+  // The sidebar header owns the refresh button; react only when its token changes.
+  useEffect(() => {
+    if (refreshToken === refreshTokenRef.current) return;
+    refreshTokenRef.current = refreshToken;
+    refreshExplorer();
+    // refreshExplorer reads the latest render state; the token is the only trigger.
+  }, [refreshToken]);
+
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Refresh explorer"
-          title="Refresh explorer"
-          onClick={refreshExplorer}
-        >
-          <RefreshCw className="size-3.5" />
-        </Button>
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {databases.status === "loading" && !databases.items.length ? (
           <SkeletonTree rows={6} className="p-3" />

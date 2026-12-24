@@ -60,7 +60,7 @@ Tool visibility is engine-scoped: an agent bound only to Postgres workspaces see
 
 ## Recommended agent workflow
 
-1. Call `list_workspaces` and take the **`id`** field. The `name` is only a label.
+1. Call `list_workspaces` and take the **`id`** field (canonical). The `name` is a label; an unambiguous bound name is also accepted.
 2. Pass that id as `workspace` to every `sql_*` / `mongo_*` tool. A display name is accepted only when it matches exactly one of the agent's bound workspaces; ambiguous or unknown names fail with a message listing the available bound ids. If the agent is bound to exactly one workspace of the tool's engine, `workspace` can be omitted entirely.
 3. Explore with `list_*` → `describe_*` → `find`/`query`. Use `filter`, `projection` and small `limit` values — only request fields the task needs.
 4. `querydeck_help` returns the workflow and the enabled tool list; `querydeck_ping` returns the bound workspaces and engine groups.

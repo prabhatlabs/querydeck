@@ -26,4 +26,4 @@ Grants expire on their own; the base policy is never modified. Operations perfor
 
 **Elevated** in the top bar lists active grants with the remaining time. The **Elevated access** page (`/elevation`) lists them all with operations, scopes, agent and workspace, and lets you **Revoke** a grant immediately. Revocation is logged.
 
-The Query Log table has no dedicated break-glass column. The break-glass marker is stored on the audit row (as the `break_glass` flag) and raises a policy alert, not a visible log column.
+The break-glass marker is stored on the audit row's `break_glass` column (`1` when elevated) and raises a `break_glass` policy alert. The Query Log UI surfaces it through the audit row/alert data.

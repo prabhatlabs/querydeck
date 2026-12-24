@@ -2,13 +2,12 @@
 // triggers and installed extensions. Clicking a row opens its read-only
 // catalog definition with copy support.
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ListOrdered, Puzzle, SquareFunction, Tags, Zap, type LucideIcon } from "lucide-react";
 import type { SqlObjectKind, SqlSchemaObjects } from "@querydeck/types";
 import { SkeletonTree, StateMessage } from "@querydeck/ui";
-import { Button } from "@querydeck/ui/components/ui/button";
 import { useDialogStore } from "../../store/dialog";
 import { useSqlExplorerStore } from "../../store/sqlExplorer";
-import { matchesExplorerQuery } from "../common/ExplorerSection";
+import { ExplorerGroup, ExplorerRow, matchesExplorerQuery } from "../common/ExplorerSection";
 
 type GroupKey = "sequences" | "functions" | "enums" | "triggers" | "extensions";
 
@@ -23,6 +22,7 @@ interface GroupRow {
 interface Group {
   key: GroupKey;
   label: string;
+  icon: LucideIcon;
   rows: GroupRow[];
 }
 
@@ -32,6 +32,7 @@ export function objectGroups(objects: SqlSchemaObjects): Group[] {
     {
       key: "sequences",
       label: "Sequences",
+      icon: ListOrdered,
       rows: (objects.sequences ?? []).map((s) => ({
         key: s.sequence_name,
         label: s.sequence_name,
@@ -42,6 +43,7 @@ export function objectGroups(objects: SqlSchemaObjects): Group[] {
     {
       key: "functions",
       label: "Functions",
+      icon: SquareFunction,
       rows: (objects.functions ?? []).map((f) => ({
         key: `${f.function_name}(${f.identity_args})`,
         label: `${f.function_name}(${f.identity_args})`,
@@ -52,6 +54,7 @@ export function objectGroups(objects: SqlSchemaObjects): Group[] {
     {
       key: "enums",
       label: "Enums",
+      icon: Tags,
       rows: (objects.enums ?? []).map((e) => ({
         key: e.enum_name,
         label: e.enum_name,
@@ -62,6 +65,7 @@ export function objectGroups(objects: SqlSchemaObjects): Group[] {
     {
       key: "triggers",
       label: "Triggers",
+      icon: Zap,
       rows: (objects.triggers ?? []).map((t) => ({
         key: `${t.table_name}.${t.trigger_name}`,
         label: `${t.table_name}.${t.trigger_name}`,
@@ -72,6 +76,7 @@ export function objectGroups(objects: SqlSchemaObjects): Group[] {
     {
       key: "extensions",
       label: "Extensions",
+      icon: Puzzle,
       rows: (objects.extensions ?? []).map((x) => ({
         key: x.extension_name,
         label: x.extension_name,
@@ -120,40 +125,32 @@ export default function SchemaObjects({
       {groups.map((group) => {
         const openGroup = searching || !closed.has(group.key);
         return (
-          <div key={group.key}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start gap-1 px-2 text-xs text-muted-foreground"
-              onClick={() =>
-                setClosed((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(group.key)) next.delete(group.key);
-                  else next.add(group.key);
-                  return next;
-                })
-              }
-            >
-              {openGroup ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-              {group.label}
-              <span className="opacity-60">({group.rows.length})</span>
-            </Button>
-            {openGroup &&
-              group.rows.map((row) => (
-                <button
-                  key={row.key}
-                  type="button"
-                  title={`${row.detail ?? row.label} — click to view definition`}
-                  onClick={() =>
-                    open("sqlObjectDefinition", { workspaceId, schema, ...row.definition })
-                  }
-                  className="flex w-full items-baseline gap-2 px-6 py-0.5 text-left text-xs hover:bg-muted"
-                >
-                  <span className="truncate font-mono">{row.label}</span>
-                  {row.detail && <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.detail}</span>}
-                </button>
-              ))}
-          </div>
+          <ExplorerGroup
+            key={group.key}
+            label={group.label}
+            icon={<group.icon className="size-3.5" />}
+            count={group.rows.length}
+            open={openGroup}
+            onToggle={() =>
+              setClosed((prev) => {
+                const next = new Set(prev);
+                if (next.has(group.key)) next.delete(group.key);
+                else next.add(group.key);
+                return next;
+              })
+            }
+          >
+            {group.rows.map((row) => (
+              <ExplorerRow
+                key={row.key}
+                icon={<group.icon className="size-3.5" />}
+                label={row.label}
+                detail={row.detail}
+                title={`${row.detail ?? row.label} — click to view definition`}
+                onClick={() => open("sqlObjectDefinition", { workspaceId, schema, ...row.definition })}
+              />
+            ))}
+          </ExplorerGroup>
         );
       })}
     </div>

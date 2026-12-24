@@ -92,7 +92,7 @@ export async function cancelQueryHandler(c: Context) {
 
 export async function distinctHandler(c: Context) {
   const body = await parseBody(c, MongoDistinctSchema);
-  return c.json(await distinctDocs(db, HUMAN_ACTOR, body.workspace, body));
+  return c.json(await distinctDocs(db, HUMAN_ACTOR, body.workspace, body, body.requestId));
 }
 
 export async function writeDocsHandler(c: Context) {
@@ -161,7 +161,8 @@ export async function explainDocsHandler(c: Context) {
       projection: body.projection,
       sort: body.sort,
       pipeline: body.pipeline,
-    }),
+      requestId: body.requestId,
+    }, body.requestId),
   );
 }
 

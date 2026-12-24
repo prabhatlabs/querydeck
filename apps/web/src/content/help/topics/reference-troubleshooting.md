@@ -4,7 +4,9 @@ It is not bound to it. Open **Agents → (agent) → Workspaces**, tick the work
 
 ## The agent sees SQL tools but not Mongo tools (or vice versa)
 
-Tool visibility is engine-scoped. Bind the agent to a workspace of the other engine.
+Tool visibility is engine-scoped: `sql_*` tools are registered only when the agent is bound to at least one PostgreSQL workspace, and `mongo_*` tools only when it is bound to at least one MongoDB workspace. Bind the agent to a workspace of the other engine under **Agents → (agent) → Workspaces**.
+
+If the workspace is already bound, the MCP client is showing a stale tool list. Clients fetch the tool list once when they connect, so a binding added later is not pushed into an open session. Reload or reconnect the client (for OpenCode: `/reload`, or `opencode service restart`), then retry. `querydeck_ping` reports the server's current bound workspaces and enabled tool groups, which tells you whether the binding is missing (server agrees) or the client is stale (server lists the group but the client has no tools).
 
 ## An agent call is refused with "blocked"
 

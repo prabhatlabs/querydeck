@@ -21,8 +21,9 @@ Narrow the list by **status**, **policy decision**, **actor** (the local human o
 - One append-only row per operation, written through the shared query-log wrapper — both the human API and the MCP tools go through it.
 - Blocked attempts are recorded with the deny reason and the rule that decided.
 - Row fields also include a **filter hash**, cost estimate, query id (for truncated results that can be resumed), query-text mode, and a **hash chain**: each row stores the previous row's hash and its own, so tampering with history is detectable.
-- Operations performed under an elevation grant carry a `break_glass` flag on the audit row and raise a `break_glass` policy alert. The log table has no dedicated break-glass column.
-- Policy alerts are also raised for production writes (`prodWrite`) and denied-call spikes (`denySpike`) when the policy enables them.
+- Operations performed under an elevation grant carry a `break_glass` flag/column on the audit row and raise a `break_glass` policy alert.
+- Policy alerts are also raised for production writes (`prodWrite`), full/large scans (`largeScan`), and denied-call spikes (`denySpike`) when the policy enables them.
+- Every authenticated MCP tool call is audited once — including pre-engine workspace/argument validation errors, saved-view resolution errors and `sql_resume` — while unknown tools/methods remain protocol errors.
 
 ## Retention
 

@@ -27,7 +27,7 @@ Sections:
   - `results` — pagination requirement, auto-`LIMIT`, truncation mode (`marker|resume|deny`), cost budget, JSON depth/BSON byte caps.
   - `rate` — per-minute (global + per-op) and per-agent concurrency.
   - `audit` — query-text retention (`full|hash|redact`) and alert thresholds.
-  - `dangerous` — export / full-scan / cross-collection tiers.
+  - `dangerous` — export / full-scan / cross-collection tiers (SQL unbounded reads and cross-schema joins, Mongo empty-filter/unbounded reads and cross-collection stages; elevation scopes are checked at mint and use time).
 - **`sql`** — statement limits (multi-statement, joins/join types, subqueries, CTE depth, locking clauses, `EXPLAIN ANALYZE`), DDL allowlist, session performance settings (`statement_timeout`, `idle_in_transaction_session_timeout`, `work_mem`, parallel workers, `search_path`), and structured-write controls (`maxAffectedRows`, `RETURNING` mode, upsert, soft-delete, truncate).
 - **`mongo`** — find controls (empty filter, depth/keys, operator/sort allowlists, index/hint requirements, `allowDiskUse`, read preference), aggregate stage allowlist/denylist with gated `$lookup`/`$facet` and caps, count/distinct/describe toggles, write caps (`maxMatched`/`maxModified`), update-op allowlist, upsert/multi, soft-delete, collection patterns and required fields, admin toggles.
 - **`elevated`** — the self-service elevation envelope: whether it is allowed, which operations may be elevated, which objects it covers, and the maximum lifetime of a grant.
@@ -76,7 +76,7 @@ Every MCP tool result passes through `sanitizeAgentResult` (`packages/core/src/a
 
 On top of that, policy-driven field masking (`packages/core/src/policy/fields.ts`) runs inside the engine services for agents only: secret patterns, per-object allow/deny lists, per-operation profiles and PII classes, with `redact|hash|partial` modes. The human UI/REST path keeps full fidelity.
 
-Masking is key/path-based: a query that aliases a secret to an innocuous field name is not caught — use restricted DB roles and explicit projections for those cases.
+Masking is applied by source lineage: SQL aliases, expressions, subqueries, CTEs, joins, wildcards and UNIONs and Mongo aggregation projection/group aliases are traced back to source fields so alias spoofing cannot bypass field/PII/allow-list masking. Ambiguous/opaque shapes fail closed; restricted DB roles remain recommended defense in depth.
 
 ## Saved approved views
 
@@ -90,11 +90,11 @@ Agents may create, update and delete their own views only when the workspace pol
 
 ## Audit
 
-- One append-only `query_log` entry per operation (success, failure or blocked) via `withQueryLog`.
+- One append-only `query_log` entry per operation (success, failure or blocked) via `withQueryLog`; MCP pre-engine/validation failures are logged once as `mcp:<tool>` rows, and `get_permissions` returns effective limits + a concise policy summary (no duplicated raw stored policy).
 - Fields: actor, workspace, target, operation, policy decision, status, duration, row count, deny reason/rule, filter hash, query text retention mode, `query_id`, cost estimate, break-glass flag.
 - Query text is retained per policy (`full`, `hash` or `redact`).
 - A SHA-256 hash chain (`prev_hash`/`row_hash`) makes tampering detectable (`verifyLogChain`). There is no edit API. Entries are deleted only by scheduled retention (configurable 7/14/30 days, or Never with a 20,000-row cap) and the human-session-only `POST /api/log/purge` endpoint used by the Query Log page; agents and MCP have no delete path, and each manual purge is itself recorded as a new log row.
-- Alerts (`policy_alerts`) fire on break-glass, prod writes (when enabled) and deny spikes.
+- Alerts (`policy_alerts`) fire on break-glass, prod writes (when enabled), large/full scans (`largeScan`) and deny spikes. `break_glass` is persisted as a column on the audit row.
 - Agents cannot modify or delete log entries or change their own profiles.
 - The UI states plainly that the log covers only activity routed through QueryDeck.
 
@@ -127,6 +127,6 @@ db.getSiblingDB("app").createUser({
 - The unified log records **only QueryDeck-routed activity**. If an agent can read the real connection string elsewhere (`.env`, env vars, shell history), it can bypass QueryDeck entirely. Keep credentials out of the agent's reach.
 - SQL parsing is a real parser (`pgsql-ast-parser`), not keyword checks — but it is not a replacement for the read-only role.
 - `EXPLAIN ANALYZE` executes the query; agents are blocked from it. Blocked aggregation stages (`$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages) are denied before execution.
-- `objects.viewOnly` filters explorer listings and schema graphs; it is not a hard SQL boundary by itself. Pair it with views exposed to a restricted role.
+- `objects.viewOnly` filters explorer listings/schema graphs and denies direct agent access to base tables/collections (only views/materialized views/views are allowed); pair it with views exposed to a restricted role.
 - The cost/seq-scan gate adds an `EXPLAIN` round-trip when enabled; it is off by default. `killLongQueries` is a policy field reserved for an ops-only follow-up; server-side `statement_timeout` is the enforced timeout.
 - Rate limiting and concurrency are in-memory per process; persistent limits are a follow-up.
