@@ -42,7 +42,9 @@ export const sqlTools = {
     return JSON.stringify(await executeQuery(db, actorOf(ctx), args.workspace, args.sql, args.params));
   },
   async resume(ctx: AgentCtx, args: { workspace: string; queryId: string; offset?: number; limit?: number }) {
-    return JSON.stringify(resumeSqlResult(db, actorOf(ctx), args.workspace, args.queryId, args.offset, args.limit));
+    return JSON.stringify(
+      await resumeSqlResult(db, actorOf(ctx), args.workspace, args.queryId, args.offset, args.limit),
+    );
   },
   async insert_record(
     ctx: AgentCtx,

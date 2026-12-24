@@ -3,6 +3,7 @@
 // to a Postgres workspace, Mongo tools only for MongoDB-bound agents. Visibility is not
 // authorization — every call re-checks binding+policy inside the services (§4.3).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   checkRateLimit,
@@ -11,6 +12,8 @@ import {
   logQuery,
   resolveAgentWorkspaceRef,
   sanitizeAgentText,
+  createCallAuditMarker,
+  runWithCallAuditMarker,
   VERSION,
   QueryDeckError,
   errorMessage,
@@ -61,12 +64,14 @@ import {
   MONGO_TOOL_NAMES,
   SQL_TOOL_NAMES,
   WORKSPACE_ARG_DESCRIPTION,
+  WORKSPACE_ARG_TOOL_HINT,
 } from "./instructions.js";
 import { extractToken, toolGroups, type HeaderSource } from "./selection.js";
+import { isStructuredToolText, sdkErrorResult, toolErrorResult } from "./errors.js";
 
 export { extractToken, toolGroups } from "./selection.js";
 
-const wsHint = (description: string) => `${description} ${WORKSPACE_ARG_DESCRIPTION}`;
+const wsHint = (description: string) => `${description} ${WORKSPACE_ARG_TOOL_HINT}`;
 
 export function getAgentFromRequest(req: { headers?: HeaderSource }): AgentPublic | null {
   const token = extractToken(req);
@@ -90,9 +95,32 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
   const ctx = { agent };
   const groups = toolGroups(workspaces);
 
+  // Wrap every registered tool handler so service/tool errors become structured
+  // { error, message } results with a stable code instead of SDK plain text.
+  const registerTool = server.registerTool.bind(server) as unknown as (
+    name: string,
+    config: unknown,
+    cb?: (...args: unknown[]) => unknown,
+  ) => unknown;
+  (server as unknown as { registerTool: typeof registerTool }).registerTool = (name, config, cb) => {
+    if (typeof cb !== "function") return registerTool(name, config, cb);
+    return registerTool(name, config, async (...args: unknown[]) => {
+      try {
+        return await cb(...args);
+      } catch (err) {
+        return toolErrorResult(err);
+      }
+    });
+  };
+
   // One shaping point for EVERY tool result: credential-like fields never reach an
   // agent's context, while the engine services keep returning full data to humans.
-  const respond = (raw: string) => ({ content: [{ type: "text" as const, text: sanitizeAgentText(raw) }] });
+  // Only row/document payloads are key-sanitized here; structural metadata (saved
+  // view definitions, explain plans, query echoes) is left intact.
+  const DATA_PATHS = ["rows", "documents", "sample", "values", "result"] as const;
+  const respond = (raw: string) => ({
+    content: [{ type: "text" as const, text: sanitizeAgentText(raw, DATA_PATHS) }],
+  });
 
   // Ergonomics only. The resolved id still goes through guard* in every service.
   const resolveWorkspace = (args: { workspace?: string }, engine: Engine): string =>
@@ -175,6 +203,83 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     };
   };
 
+  const logRowCount = (): number => {
+    const row = db.prepare(`SELECT COUNT(*) AS n FROM query_log`).get() as { n: number } | undefined;
+    return row?.n ?? 0;
+  };
+
+  const workspaceRefOf = (args: unknown): string | undefined => {
+    if (!args || typeof args !== "object") return undefined;
+    const value = (args as { workspace?: unknown }).workspace;
+    return typeof value === "string" ? value : undefined;
+  };
+
+  /**
+   * Pre-engine failures (workspace resolution, saved-view resolution/param errors)
+   * happen before any engine service withQueryLog entry. An AsyncLocalStorage marker
+   * is set by logQuery anywhere in this call's async chain: if the call throws
+   * without writing a row, write exactly one mcp:<tool> row. Concurrent requests
+   * have independent markers, so neither races nor table scans are needed.
+   */
+  const withCallAudit = async <T>(
+    tool: string,
+    workspaceRef: string | undefined,
+    fn: () => Promise<T>,
+  ): Promise<T> => {
+    const started = Date.now();
+    const marker = createCallAuditMarker();
+    const workspaceId = workspaceRef ? boundWorkspaceId(workspaceRef) : null;
+    try {
+      return await runWithCallAuditMarker(marker, fn);
+    } catch (err) {
+      if (!marker.logged) {
+        const blocked = err instanceof QueryDeckError && err.blocked;
+        const message = errorMessage(err);
+        logQuery(db, {
+          duration_ms: Date.now() - started,
+          actor_type: "agent",
+          actor_id: agent.id,
+          workspace_id: workspaceId,
+          operation: `mcp:${tool}`,
+          policy_decision: blocked ? "blocked" : "allowed",
+          status: blocked ? "blocked" : "failure",
+          summary: message.slice(0, 200),
+          deny_reason: blocked ? message.slice(0, 500) : null,
+          rule: err instanceof QueryDeckError ? err.code : null,
+        });
+      }
+      throw err;
+    }
+  };
+
+  // SDK input validation errors happen before the tool callback; log them as one
+  // blocked row for the authenticated agent as well.
+  const serverWithValidation = server as unknown as {
+    validateToolInput: (tool: unknown, args: unknown, toolName: string) => Promise<unknown>;
+  };
+  const originalValidateToolInput = serverWithValidation.validateToolInput.bind(server);
+  serverWithValidation.validateToolInput = async (tool, args, toolName) => {
+    try {
+      return await originalValidateToolInput(tool, args, toolName);
+    } catch (err) {
+      const message = errorMessage(err);
+      const ref = workspaceRefOf(args);
+      logQuery(db, {
+        duration_ms: 0,
+        actor_type: "agent",
+        actor_id: agent.id,
+        workspace_id: ref ? boundWorkspaceId(ref) : null,
+        operation: `mcp:${toolName}`,
+        policy_decision: "blocked",
+        status: "blocked",
+        summary: `invalid arguments: ${message}`.slice(0, 200),
+        deny_reason: `invalid arguments: ${message}`.slice(0, 500),
+        rule: "INVALID_ARGUMENTS",
+      });
+      throw err;
+    }
+  };
+
   server.registerTool(
     "querydeck_ping",
     {
@@ -226,16 +331,17 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
     "get_permissions",
     {
       title: "Get effective permissions",
-      description: "Returns this agent's bound workspaces, per-workspace policy, and server-side limits.",
-      inputSchema: z.object({}),
+      description:
+        "Returns this agent's bound workspaces, per-workspace policy, visible tool counts and server-side limits. Optional `workspace` filters to one bound workspace.",
+      inputSchema: z.object({ workspace: WorkspaceRefSchema }),
     },
-    async () => {
+    async (args) => {
       const limited = metaRateLimited();
       if (limited) {
         logMetaBlocked("get_permissions", `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`);
         return limited;
       }
-      return logMeta("get_permissions", async () => respond(getPermissions(ctx)));
+      return logMeta("get_permissions", async () => respond(getPermissions(ctx, args)), boundWorkspaceId(args.workspace ?? ""));
     },
   );
 
@@ -333,7 +439,21 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         params: z.record(z.unknown()).optional(),
       }),
     },
-    async (args) => respond(await viewTools.run_saved_view(ctx, args)),
+    async (args) => {
+      const limited = metaRateLimited();
+      if (limited) {
+        const ref = workspaceRefOf(args);
+        logMetaBlocked(
+          "run_saved_view",
+          `rate limit exceeded (${LIMITS.RATE_LIMIT_PER_MIN}/minute) — retry shortly`,
+          ref ? boundWorkspaceId(ref) : null,
+        );
+        return limited;
+      }
+      return withCallAudit("run_saved_view", workspaceRefOf(args), async () =>
+        respond(await viewTools.run_saved_view(ctx, args)),
+      );
+    },
   );
 
   server.registerTool(
@@ -538,7 +658,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: z.object({ workspace: WorkspaceRefSchema }),
       },
       async (args) =>
-        respond(await sqlTools.list_schemas(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_list_schemas", workspaceRefOf(args), async () => respond(await sqlTools.list_schemas(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_list_tables",
@@ -548,7 +668,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: z.object({ workspace: WorkspaceRefSchema, schema: IdentifierSchema.optional() }),
       },
       async (args) =>
-        respond(await sqlTools.list_tables(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_list_tables", workspaceRefOf(args), async () => respond(await sqlTools.list_tables(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_describe_table",
@@ -562,7 +682,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) =>
-        respond(await sqlTools.describe_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_describe_table", workspaceRefOf(args), async () => respond(await sqlTools.describe_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_query",
@@ -577,7 +697,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           params: z.array(z.unknown()).max(500).optional(),
         }),
       },
-      async (args) => respond(await sqlTools.query(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+      async (args) => withCallAudit("sql_query", workspaceRefOf(args), async () => respond(await sqlTools.query(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_resume",
@@ -591,7 +711,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           limit: z.number().int().min(1).max(10_000).optional(),
         }),
       },
-      async (args) => respond(await sqlTools.resume(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+      async (args) => withCallAudit("sql_resume", workspaceRefOf(args), async () => respond(await sqlTools.resume(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_insert_record",
@@ -606,7 +726,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) =>
-        respond(await sqlTools.insert_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_insert_record", workspaceRefOf(args), async () => respond(await sqlTools.insert_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_update_record",
@@ -622,7 +742,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) =>
-        respond(await sqlTools.update_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_update_record", workspaceRefOf(args), async () => respond(await sqlTools.update_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_delete_record",
@@ -637,7 +757,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) =>
-        respond(await sqlTools.delete_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_delete_record", workspaceRefOf(args), async () => respond(await sqlTools.delete_record(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     const sqlDdlInput = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
       schema.extend({ workspace: WorkspaceRefSchema });
@@ -670,7 +790,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlCreateTableInput,
       },
       async (args) =>
-        respond(await sqlTools.create_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_create_table", workspaceRefOf(args), async () => respond(await sqlTools.create_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_drop_table",
@@ -680,7 +800,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlDropTableSchema),
       },
       async (args) =>
-        respond(await sqlTools.drop_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_drop_table", workspaceRefOf(args), async () => respond(await sqlTools.drop_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_add_column",
@@ -690,7 +810,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlAddColumnSchema),
       },
       async (args) =>
-        respond(await sqlTools.add_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_add_column", workspaceRefOf(args), async () => respond(await sqlTools.add_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_edit_column",
@@ -700,7 +820,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlEditColumnInput,
       },
       async (args) =>
-        respond(await sqlTools.edit_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_edit_column", workspaceRefOf(args), async () => respond(await sqlTools.edit_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_drop_column",
@@ -710,7 +830,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlDropColumnSchema),
       },
       async (args) =>
-        respond(await sqlTools.drop_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_drop_column", workspaceRefOf(args), async () => respond(await sqlTools.drop_column(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_create_index",
@@ -720,7 +840,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlCreateIndexSchema),
       },
       async (args) =>
-        respond(await sqlTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_create_index", workspaceRefOf(args), async () => respond(await sqlTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_drop_index",
@@ -730,7 +850,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlDropIndexSchema),
       },
       async (args) =>
-        respond(await sqlTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_drop_index", workspaceRefOf(args), async () => respond(await sqlTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_truncate_table",
@@ -740,7 +860,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlTruncateSchema),
       },
       async (args) =>
-        respond(await sqlTools.truncate_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_truncate_table", workspaceRefOf(args), async () => respond(await sqlTools.truncate_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_rename_table",
@@ -750,7 +870,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlRenameTableSchema),
       },
       async (args) =>
-        respond(await sqlTools.rename_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_rename_table", workspaceRefOf(args), async () => respond(await sqlTools.rename_table(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_create_schema",
@@ -760,7 +880,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlCreateSchemaSchema),
       },
       async (args) =>
-        respond(await sqlTools.create_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_create_schema", workspaceRefOf(args), async () => respond(await sqlTools.create_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_drop_schema",
@@ -770,7 +890,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlDropSchemaSchema),
       },
       async (args) =>
-        respond(await sqlTools.drop_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_drop_schema", workspaceRefOf(args), async () => respond(await sqlTools.drop_schema(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_create_view",
@@ -780,7 +900,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlCreateViewSchema),
       },
       async (args) =>
-        respond(await sqlTools.create_view(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_create_view", workspaceRefOf(args), async () => respond(await sqlTools.create_view(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_add_foreign_key",
@@ -790,7 +910,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlAddForeignKeySchema),
       },
       async (args) =>
-        respond(await sqlTools.add_foreign_key(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_add_foreign_key", workspaceRefOf(args), async () => respond(await sqlTools.add_foreign_key(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
     server.registerTool(
       "sql_drop_constraint",
@@ -800,7 +920,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: sqlDdlInput(SqlDropConstraintSchema),
       },
       async (args) =>
-        respond(await sqlTools.drop_constraint(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") })),
+        withCallAudit("sql_drop_constraint", workspaceRefOf(args), async () => respond(await sqlTools.drop_constraint(ctx, { ...args, workspace: resolveWorkspace(args, "postgres") }))),
     );
   }
 
@@ -814,7 +934,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: z.object({ workspace: WorkspaceRefSchema }),
       },
       async (args) =>
-        respond(await mongoTools.list_databases(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_list_databases", workspaceRefOf(args), async () => respond(await mongoTools.list_databases(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_list_collections",
@@ -824,7 +944,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: z.object({ workspace: WorkspaceRefSchema, db: IdentifierSchema }),
       },
       async (args) =>
-        respond(await mongoTools.list_collections(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_list_collections", workspaceRefOf(args), async () => respond(await mongoTools.list_collections(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_describe_collection",
@@ -838,7 +958,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         }),
       },
       async (args) =>
-        respond(await mongoTools.describe_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_describe_collection", workspaceRefOf(args), async () => respond(await mongoTools.describe_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_find",
@@ -857,9 +977,10 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           hint: z.record(z.union([z.literal(1), z.literal(-1)])).optional(),
           limit: z.number().int().min(1).max(1000).optional(),
           skip: z.number().int().min(0).optional(),
+          requestId: z.string().min(1).max(200).optional(),
         }),
       },
-      async (args) => respond(await mongoTools.find(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+      async (args) => withCallAudit("mongo_find", workspaceRefOf(args), async () => respond(await mongoTools.find(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_count",
@@ -872,9 +993,10 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           collection: IdentifierSchema,
           filter: z.record(z.unknown()).optional(),
           estimated: z.boolean().optional(),
+          requestId: z.string().min(1).max(200).optional(),
         }),
       },
-      async (args) => respond(await mongoTools.count(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+      async (args) => withCallAudit("mongo_count", workspaceRefOf(args), async () => respond(await mongoTools.count(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_distinct",
@@ -887,10 +1009,11 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           collection: IdentifierSchema,
           field: z.string().min(1).max(256),
           filter: z.record(z.unknown()).optional(),
+          requestId: z.string().min(1).max(200).optional(),
         }),
       },
       async (args) =>
-        respond(await mongoTools.distinct(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_distinct", workspaceRefOf(args), async () => respond(await mongoTools.distinct(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_aggregate",
@@ -902,10 +1025,11 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           db: IdentifierSchema,
           collection: IdentifierSchema,
           pipeline: z.array(z.record(z.unknown())).min(1),
+          requestId: z.string().min(1).max(200).optional(),
         }),
       },
       async (args) =>
-        respond(await mongoTools.aggregate(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_aggregate", workspaceRefOf(args), async () => respond(await mongoTools.aggregate(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_write",
@@ -922,7 +1046,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
           update: z.unknown().optional(),
         }),
       },
-      async (args) => respond(await mongoTools.write(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+      async (args) => withCallAudit("mongo_write", workspaceRefOf(args), async () => respond(await mongoTools.write(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     const mongoInput = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
       schema.extend({ workspace: WorkspaceRefSchema });
@@ -933,7 +1057,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         description: wsHint("Explain a find or aggregate with the same policy validation as the read."),
         inputSchema: mongoInput(MongoExplainSchema),
       },
-      async (args) => respond(await mongoTools.explain(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+      async (args) => withCallAudit("mongo_explain", workspaceRefOf(args), async () => respond(await mongoTools.explain(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_create_collection",
@@ -943,7 +1067,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoCreateCollectionSchema),
       },
       async (args) =>
-        respond(await mongoTools.create_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_create_collection", workspaceRefOf(args), async () => respond(await mongoTools.create_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_drop_collection",
@@ -953,7 +1077,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoDropCollectionSchema),
       },
       async (args) =>
-        respond(await mongoTools.drop_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_drop_collection", workspaceRefOf(args), async () => respond(await mongoTools.drop_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_create_index",
@@ -963,7 +1087,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoCreateIndexSchema),
       },
       async (args) =>
-        respond(await mongoTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_create_index", workspaceRefOf(args), async () => respond(await mongoTools.create_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_drop_index",
@@ -973,7 +1097,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoDropIndexSchema),
       },
       async (args) =>
-        respond(await mongoTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_drop_index", workspaceRefOf(args), async () => respond(await mongoTools.drop_index(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_drop_database",
@@ -983,7 +1107,7 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoDropDatabaseSchema),
       },
       async (args) =>
-        respond(await mongoTools.drop_database(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_drop_database", workspaceRefOf(args), async () => respond(await mongoTools.drop_database(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
     server.registerTool(
       "mongo_rename_collection",
@@ -993,8 +1117,68 @@ export function makeMcpServer(agent: AgentPublic, workspaces: AgentWorkspace[]):
         inputSchema: mongoInput(MongoRenameCollectionSchema),
       },
       async (args) =>
-        respond(await mongoTools.rename_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") })),
+        withCallAudit("mongo_rename_collection", workspaceRefOf(args), async () => respond(await mongoTools.rename_collection(ctx, { ...args, workspace: resolveWorkspace(args, "mongodb") }))),
     );
+  }
+
+  // Unknown-tool calls fail inside the SDK handler before validateToolInput. Wrap
+  // the registered tools/call handler so authenticated unknown-tool attempts are
+  // logged once as blocked, while valid/meta/engine calls (already logged) are
+  // left untouched.
+  const rawServer = server.server as unknown as {
+    _requestHandlers?: Map<
+      string,
+      (req: { params?: { name?: string } }, extra: unknown) => Promise<{ isError?: boolean; content?: unknown }>
+    >;
+    fallbackRequestHandler?: (req: { method?: string }, extra: unknown) => Promise<unknown>;
+  };
+  rawServer.fallbackRequestHandler = async (req) => {
+    const method = req?.method ?? "unknown";
+    logQuery(db, {
+      duration_ms: 0,
+      actor_type: "agent",
+      actor_id: agent.id,
+      workspace_id: null,
+      operation: `mcp:${method}`,
+      policy_decision: "blocked",
+      status: "blocked",
+      summary: "method not found",
+      deny_reason: "method not found",
+      rule: "METHOD_NOT_FOUND",
+    });
+    throw new McpError(ErrorCode.MethodNotFound, "Method not found");
+  };
+  const callToolHandler = rawServer._requestHandlers?.get("tools/call");
+  if (rawServer._requestHandlers && callToolHandler) {
+    rawServer._requestHandlers.set("tools/call", async (req, extra) => {
+      const beforeRows = logRowCount();
+      const result = await callToolHandler(req, extra);
+      if (result?.isError) {
+        const firstText = Array.isArray(result.content)
+          ? (result.content[0] as { text?: string } | undefined)?.text ?? "tool call failed"
+          : "tool call failed";
+        if (logRowCount() === beforeRows) {
+          const name = req.params?.name ?? "unknown";
+          logQuery(db, {
+            duration_ms: 0,
+            actor_type: "agent",
+            actor_id: agent.id,
+            workspace_id: null,
+            operation: `mcp:${name}`,
+            policy_decision: "blocked",
+            status: "blocked",
+            summary: firstText.slice(0, 200),
+            deny_reason: firstText.slice(0, 500),
+            rule: "UNKNOWN_TOOL",
+          });
+        }
+        if (!isStructuredToolText(firstText)) {
+          const structured = sdkErrorResult(firstText);
+          return { ...result, isError: true, content: structured.content };
+        }
+      }
+      return result;
+    });
   }
 
   return server;

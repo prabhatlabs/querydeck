@@ -2,6 +2,10 @@
 export const WORKSPACE_ARG_DESCRIPTION =
   "Bound workspace id from list_workspaces (UUID, NOT the display name). A name is accepted only when unambiguous. Omit when exactly one bound workspace of this tool's engine exists.";
 
+/** Compact version appended to engine tool descriptions (keeps tools/list small). */
+export const WORKSPACE_ARG_TOOL_HINT =
+  "Workspace UUID from list_workspaces (name only if unambiguous); omit when one workspace of this engine is bound.";
+
 export const SQL_TOOL_NAMES = [
   "sql_list_schemas",
   "sql_list_tables",

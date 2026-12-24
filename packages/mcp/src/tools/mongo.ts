@@ -43,27 +43,48 @@ export const mongoTools = {
       hint?: Record<string, 1 | -1>;
       limit?: number;
       skip?: number;
+      requestId?: string;
     },
   ) {
-    return JSON.stringify(await findDocs(db, actorOf(ctx), args.workspace, args));
+    return JSON.stringify(await findDocs(db, actorOf(ctx), args.workspace, args, args.requestId));
   },
   async count(
     ctx: AgentCtx,
-    args: { workspace: string; db: string; collection: string; filter?: Record<string, unknown>; estimated?: boolean },
+    args: {
+      workspace: string;
+      db: string;
+      collection: string;
+      filter?: Record<string, unknown>;
+      estimated?: boolean;
+      requestId?: string;
+    },
   ) {
-    return JSON.stringify(await countDocs(db, actorOf(ctx), args.workspace, args));
+    return JSON.stringify(await countDocs(db, actorOf(ctx), args.workspace, args, args.requestId));
   },
   async distinct(
     ctx: AgentCtx,
-    args: { workspace: string; db: string; collection: string; field: string; filter?: Record<string, unknown> },
+    args: {
+      workspace: string;
+      db: string;
+      collection: string;
+      field: string;
+      filter?: Record<string, unknown>;
+      requestId?: string;
+    },
   ) {
-    return JSON.stringify(await distinctDocs(db, actorOf(ctx), args.workspace, args));
+    return JSON.stringify(await distinctDocs(db, actorOf(ctx), args.workspace, args, args.requestId));
   },
   async aggregate(
     ctx: AgentCtx,
-    args: { workspace: string; db: string; collection: string; pipeline: Record<string, unknown>[] },
+    args: {
+      workspace: string;
+      db: string;
+      collection: string;
+      pipeline: Record<string, unknown>[];
+      requestId?: string;
+    },
   ) {
-    return JSON.stringify(await aggregateDocs(db, actorOf(ctx), args.workspace, args));
+    return JSON.stringify(await aggregateDocs(db, actorOf(ctx), args.workspace, args, args.requestId));
   },
   async write(
     ctx: AgentCtx,
@@ -90,9 +111,10 @@ export const mongoTools = {
       projection?: Record<string, unknown>;
       sort?: Record<string, 1 | -1>;
       pipeline?: Record<string, unknown>[];
+      requestId?: string;
     },
   ) {
-    return JSON.stringify(await explainDocs(db, actorOf(ctx), args.workspace, args));
+    return JSON.stringify(await explainDocs(db, actorOf(ctx), args.workspace, args, args.requestId));
   },
   async create_collection(ctx: AgentCtx, args: { workspace: string; db: string; collection: string }) {
     return JSON.stringify(
