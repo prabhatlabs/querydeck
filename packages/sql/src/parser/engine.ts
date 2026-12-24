@@ -4,6 +4,7 @@
 // "alter table", "do", "set", "create function"), letting agents run TRUNCATE /
 // ALTER / DO $$…DELETE…$$ / SET role through the read path. Unknown forms are
 // writes; unparseable SQL throws (callers reject).
+import { QueryDeckError } from "@querydeck/core";
 import { parse } from "pgsql-ast-parser";
 import { isSystemCatalogTable, type SqlOperation } from "@querydeck/types";
 
@@ -16,16 +17,40 @@ function normType(t: string): string {
   return t.toLowerCase().trim();
 }
 
+function isWithType(t: string | undefined): boolean {
+  return t === "with" || t === "with recursive";
+}
+
+/** CTE bodies: regular WITH has a bind array; WITH RECURSIVE has a single bind statement. */
+function withBindStatements(node: Node): unknown[] {
+  if (Array.isArray(node.bind)) return node.bind.map((b) => (b as Node)?.statement);
+  return node.bind ? [node.bind] : [];
+}
+
 function isReadOnlyStatement(stmt: unknown): boolean {
   const s = stmt as Node | null;
   if (!s || typeof s !== "object" || typeof s.type !== "string") return false;
   const t = normType(s.type);
-  if (t === "with") {
+  if (isWithType(t)) {
     // CTEs: every bound statement AND the main statement must be read-only.
-    const bind = Array.isArray(s.bind) ? s.bind : [];
-    return bind.every((b) => isReadOnlyStatement((b as Node)?.statement)) && isReadOnlyStatement(s.in);
+    return withBindStatements(s).every((b) => isReadOnlyStatement(b)) && isReadOnlyStatement(s.in);
+  }
+  if (t === "union" || t === "union all") {
+    return isReadOnlyStatement(s.left) && isReadOnlyStatement(s.right);
   }
   return READ_ONLY.has(t);
+}
+
+function parseSqlOrBlock(sql: string): AST[] {
+  try {
+    return parse(sql) as AST[];
+  } catch (err) {
+    throw QueryDeckError.blocked(
+      `SQL could not be parsed: ${err instanceof Error ? err.message : String(err)}`,
+      "PARSE_ERROR",
+      400,
+    );
+  }
 }
 
 /** True when ANY statement is not provably read-only (allowlist inversion). */
@@ -45,10 +70,14 @@ function typesOf(ast: AST[]): string[] {
       seen.add(n);
       out.push(n);
     }
-    if (n === "with") {
-      const bind = Array.isArray(s.bind) ? s.bind : [];
-      bind.forEach((b) => visit((b as Node)?.statement));
+    if (isWithType(n)) {
+      withBindStatements(s).forEach((b) => visit(b));
       visit(s.in);
+      return;
+    }
+    if (n === "union" || n === "union all") {
+      visit(s.left);
+      visit(s.right);
     }
   };
   ast.forEach(visit);
@@ -102,6 +131,10 @@ function tablesOf(ast: AST[]): QualifiedTable[] {
         const alias = (b as Node)?.alias as Node | undefined;
         if (typeof alias?.name === "string") cte.add(alias.name);
       }
+    }
+    if (n.type === "with recursive") {
+      const alias = n.alias as Node | undefined;
+      if (typeof alias?.name === "string") cte.add(alias.name);
     }
     Object.values(n).forEach(walkCte);
   };
@@ -159,6 +192,7 @@ export interface SqlInspection {
   joinTypes: string[];
   subqueries: number;
   cteDepth: number;
+  recursiveCte: boolean;
   forUpdate: boolean;
   selectStar: boolean;
   hasSelect: boolean;
@@ -179,6 +213,7 @@ function inspectAst(ast: AST[]): SqlInspection {
   let selects = 0;
   let joins = 0;
   let cteDepth = 0;
+  let recursiveCte = false;
   let forUpdate = false;
   let selectStar = false;
   const joinTypes = new Set<string>();
@@ -210,10 +245,10 @@ function inspectAst(ast: AST[]): SqlInspection {
         }
       }
     }
-    if (n.type === "with") {
+    if (isWithType(n.type)) {
+      if (n.type === "with recursive") recursiveCte = true;
       cteDepth = Math.max(cteDepth, depth + 1);
-      const bind = Array.isArray(n.bind) ? n.bind : [];
-      bind.forEach((b) => walk((b as Node)?.statement, depth + 1));
+      withBindStatements(n).forEach((b) => walk(b, depth + 1));
       walk(n.in, depth + 1);
       return;
     }
@@ -228,6 +263,7 @@ function inspectAst(ast: AST[]): SqlInspection {
     joinTypes: [...joinTypes],
     subqueries: Math.max(0, selects - Math.min(selects, ast.length)),
     cteDepth,
+    recursiveCte,
     forUpdate,
     selectStar,
     hasSelect: selects > 0,
@@ -238,7 +274,7 @@ export function inspectSql(rawSql: string): SqlInspection {
   let sql = rawSql.trim();
   const m = sql.match(/^explain\s+(analyze\s+)?/i);
   if (m) sql = sql.slice(m[0].length);
-  return inspectAst(parse(sql) as AST[]);
+  return inspectAst(parseSqlOrBlock(sql));
 }
 
 export function classifySql(rawSql: string) {
@@ -253,7 +289,7 @@ export function classifySql(rawSql: string) {
     explainAnalyze = !!m[1];
     sql = sql.slice(m[0].length);
   }
-  const ast = parse(sql) as AST[];
+  const ast = parseSqlOrBlock(sql);
   const types = typesOf(ast);
   if (isExplain && !types.includes("explain")) types.unshift("explain");
   const scopes = tablesOf(ast);

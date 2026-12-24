@@ -5,7 +5,7 @@
 import {
   QueryDeckError,
   assertResultBytes,
-  maskRows,
+  canBypassAgeWindow,
   resolveSqlGuard,
   resolveWorkspaceForEngine,
   resultBytes,
@@ -36,9 +36,15 @@ import type {
 import { quoteIdentifier } from "../ident.js";
 import { classifySql } from "../parser/engine.js";
 import { isDdlAllowed } from "../parser/guard.js";
+import { resolveSqlLineage, type SqlLineage } from "../parser/lineage.js";
 import { getClientForWorkspace } from "../connection/pool.js";
-import { runSql, runSqlBatch } from "../query/run.js";
+import type { PgClient } from "../connection/client.js";
+import { inspectSqlImportTarget } from "../import/service.js";
+import { runGuardedSql, runSql, runSqlBatch } from "../query/run.js";
 import { sessionFromPolicy } from "../query/session.js";
+import { ageFilterFor, resolveSqlAgeFilters } from "../query/age.js";
+import { assertSqlCreateViewAllowed, assertSqlViewsOnly } from "../query/access.js";
+import { maskSqlRows } from "../query/mask.js";
 
 interface WriteTarget {
   schema: string;
@@ -52,6 +58,8 @@ interface TableTarget {
 interface BuiltWrite {
   sql: string;
   params: unknown[];
+  /** Optional preflight count executed atomically before the mutation. */
+  preflight?: { sql: string; params: unknown[] };
 }
 
 function columnsOf(record: Record<string, unknown>, what: string): string[] {
@@ -61,7 +69,9 @@ function columnsOf(record: Record<string, unknown>, what: string): string[] {
 }
 
 function returningClause(columns: string[], mode: "none" | "filtered" | "all", alias?: string): string {
-  if (mode === "none") return "";
+  // `RETURNING 1` yields a row per affected record without exposing any column
+  // values, so the summary can report the true affected-row count.
+  if (mode === "none") return " RETURNING 1";
   // With a join/CTE target (update/delete via _qd_target), bare `RETURNING *`
   // also expands the CTE's columns — leaking the internal `ctid`. Qualify with
   // the target alias so only real table columns are returned.
@@ -80,13 +90,37 @@ function rowFilters(policy: SqlPolicy): string[] {
   return [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
 }
 
+function fallbackWriteLineage(target: WriteTarget): SqlLineage {
+  const table = target.table ?? target.schema;
+  return {
+    relations: [{ schema: target.schema, table }],
+    columns: new Map(),
+    wildcardRelations: [{ schema: target.schema, table }],
+    opaqueSources: [],
+    ordered: [],
+    opaque: false,
+  };
+}
+
+function writeLineage(sql: string, target: WriteTarget): SqlLineage {
+  try {
+    return resolveSqlLineage(classifySql(sql).ast);
+  } catch {
+    return fallbackWriteLineage(target);
+  }
+}
+
 async function runWrite(
   db: Db,
   actor: Actor,
   workspaceId: string,
   op: SqlOperation,
   target: WriteTarget,
-  build: (guard: ResolvedGuard<SqlPolicy>) => BuiltWrite | BuiltWrite[],
+  build: (
+    guard: ResolvedGuard<SqlPolicy>,
+    extraFilters: string[],
+    client: PgClient,
+  ) => BuiltWrite | BuiltWrite[] | Promise<BuiltWrite | BuiltWrite[]>,
   verb: string,
   precondition?: (guard: ResolvedGuard<SqlPolicy>) => void,
 ): Promise<WriteResult> {
@@ -98,7 +132,36 @@ async function runWrite(
     async () => {
       const guard = resolveSqlGuard(db, actor, workspaceId, [{ op, schema: target.schema, table: target.table }]);
       precondition?.(guard);
-      const built = build(guard);
+
+      // Resolve (and decrypt) only AFTER binding+policy pass.
+      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
+      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+
+      const extraFilters: string[] = [];
+      const scope = target.table ? { schema: target.schema, table: target.table } : null;
+      if (actor.type === "agent" && scope && guard.policy.controls.objects.viewOnly) {
+        await assertSqlViewsOnly(client, [scope], guard.policy, guard.limits.timeoutMs);
+      }
+      if (
+        actor.type === "agent" &&
+        scope &&
+        (op === "update" || op === "delete") &&
+        guard.policy.controls.rows.maxAgeDays != null &&
+        !canBypassAgeWindow(guard, op, scope)
+      ) {
+        const ageMap = await resolveSqlAgeFilters(client, [scope], guard.policy, guard.limits.timeoutMs);
+        const age = ageFilterFor(ageMap, scope);
+        if (!age) {
+          throw QueryDeckError.blocked(
+            `this policy enforces rows.maxAgeDays=${guard.policy.controls.rows.maxAgeDays} but no age predicate could be resolved`,
+            "MAX_AGE_UNENFORCEABLE",
+            403,
+          );
+        }
+        extraFilters.push(age);
+      }
+
+      const built = await build(guard, extraFilters, client);
       const statements = Array.isArray(built) ? built : [built];
       if (statements.length === 0) throw new QueryDeckError("No SQL statements to execute", "INVALID_WRITE", 400);
       if (actor.type === "agent" && op === "ddl") {
@@ -108,29 +171,78 @@ async function runWrite(
           }
         }
       }
-      // Resolve (and decrypt) only AFTER binding+policy pass.
-      const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
-      const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const started = Date.now();
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
-      const rows =
-        statements.length === 1
-          ? await runSql(client, guard.limits.timeoutMs, statements[0].sql, statements[0].params, session)
-          : await runSqlBatch(client, guard.limits.timeoutMs, statements, session);
+      let rows: Awaited<ReturnType<typeof runSql>>;
+      if (statements.length === 1 && statements[0]!.preflight) {
+        rows = await runGuardedSql(
+          client,
+          guard.limits.timeoutMs,
+          statements[0]!.preflight,
+          guard.policy.sql.writes.maxAffectedRows,
+          { sql: statements[0]!.sql, params: statements[0]!.params },
+          session,
+        );
+      } else {
+        rows =
+          statements.length === 1
+            ? await runSql(client, guard.limits.timeoutMs, statements[0]!.sql, statements[0]!.params, session)
+            : await runSqlBatch(client, guard.limits.timeoutMs, statements, session);
+      }
       const duration_ms = Date.now() - started;
       const capped = rows.slice(0, guard.limits.maxRows);
       // Defense in depth: never surface the internal row-version pointer.
       for (const r of capped) delete (r as Record<string, unknown>).ctid;
-      const targetTable = target.table ?? target.schema;
-      const pii = target.table ? guard.policy.controls.rows.piiClasses[target.table] : undefined;
       const visible =
-        actor.type === "agent" ? maskRows(capped, guard.policy.controls.fields, targetTable, "write", pii) : capped;
+        actor.type === "agent" && guard.policy.sql.writes.returning === "none"
+          ? []
+          : actor.type === "agent"
+            ? maskSqlRows(
+                capped,
+                guard.policy.controls.fields,
+                "write",
+                writeLineage(statements[statements.length - 1]!.sql, target),
+                guard.policy.controls.rows.piiClasses,
+              )
+            : capped;
       assertResultBytes(resultBytes(visible), guard.limits.maxBytes);
       const summary = `${verb} ${rows.length} row(s)`;
       return { duration_ms, summary, result: visible };
     },
     (res) => res.summary,
   );
+}
+
+export function buildInsertRecordStatement(
+  req: TableTarget & { record: Record<string, unknown> },
+  returningMode: "none" | "filtered" | "all",
+  primaryKey?: string[],
+): BuiltWrite {
+  const cols = columnsOf(req.record, "record");
+  const q = quoteIdentifier;
+  const colList = cols.map(q).join(", ");
+  const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
+  const returning = returningClause(cols, returningMode);
+  let conflictClause = "";
+  if (primaryKey) {
+    if (primaryKey.length === 0) {
+      throw new QueryDeckError(
+        `upsert requires a primary key on ${req.schema}.${req.table}`,
+        "INVALID_WRITE",
+        400,
+      );
+    }
+    const nonKey = cols.filter((column) => !primaryKey.includes(column));
+    const assignments =
+      nonKey.length > 0
+        ? nonKey.map((column) => `${q(column)} = EXCLUDED.${q(column)}`).join(", ")
+        : `${q(primaryKey[0]!)} = EXCLUDED.${q(primaryKey[0]!)}`;
+    conflictClause = ` ON CONFLICT (${primaryKey.map(q).join(", ")}) DO UPDATE SET ${assignments}`;
+  }
+  return {
+    sql: `INSERT INTO ${q(req.schema)}.${q(req.table)} (${colList}) VALUES (${placeholders})${conflictClause}${returning}`,
+    params: cols.map((c) => req.record[c]),
+  };
 }
 
 export async function insertRecord(
@@ -145,18 +257,45 @@ export async function insertRecord(
     workspaceId,
     "insert",
     req,
-    (guard) => {
-      const cols = columnsOf(req.record, "record");
-      const colList = cols.map(quoteIdentifier).join(", ");
-      const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
-      const returning = returningClause(cols, guard.policy.sql.writes.returning);
-      return {
-        sql: `INSERT INTO ${quoteIdentifier(req.schema)}.${quoteIdentifier(req.table)} (${colList}) VALUES (${placeholders})${returning}`,
-        params: cols.map((c) => req.record[c]),
-      };
+    async (guard, _extraFilters, client) => {
+      const primaryKey = guard.policy.sql.writes.upsert
+        ? (await inspectSqlImportTarget(client, req.schema, req.table)).primaryKey
+        : undefined;
+      return buildInsertRecordStatement(req, guard.policy.sql.writes.returning, primaryKey);
     },
     "insert",
   );
+}
+
+export function buildUpdateStatements(
+  req: TableTarget & { set: Record<string, unknown>; where: Record<string, unknown> },
+  policy: SqlPolicy,
+  extraFilters: string[] = [],
+): BuiltWrite {
+  const setCols = columnsOf(req.set, "set");
+  const whereCols = columnsOf(req.where, "where (refusing update without WHERE — would touch every row)");
+  const q = quoteIdentifier;
+  const qualified = `${q(req.schema)}.${q(req.table)}`;
+  const setSql = setCols.map((c, i) => `${q(c)} = $${i + 1}`).join(", ");
+  const whereSql = whereCols.map((c, i) => `${q(c)} = $${setCols.length + i + 1}`).join(" AND ");
+  // The preflight has no SET clause, so its WHERE placeholders start at $1 and
+  // it must receive only the WHERE values (unused SET params have no type).
+  const preflightWhereSql = whereCols.map((c, i) => `${q(c)} = $${i + 1}`).join(" AND ");
+  const setParams = setCols.map((c) => req.set[c]);
+  const whereParams = whereCols.map((c) => req.where[c]);
+  const params = [...setParams, ...whereParams];
+  const filters = extraPredicates([...rowFilters(policy), ...extraFilters]);
+  const returning = returningClause([...setCols, ...whereCols], policy.sql.writes.returning, "t");
+  const preflight = {
+    sql: `SELECT COUNT(*)::int AS c FROM ${qualified} WHERE ${preflightWhereSql}${filters}`,
+    params: whereParams,
+  };
+  // Preflight count inside the write transaction; runGuardedSql refuses atomically
+  // when more rows match than maxAffectedRows (no partial mutation).
+  const sql =
+    `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${filters}) ` +
+    `UPDATE ${qualified} AS t SET ${setSql} FROM _qd_target WHERE t.ctid = _qd_target.ctid${returning}`;
+  return { sql, params, preflight };
 }
 
 export async function updateRecord(
@@ -171,23 +310,7 @@ export async function updateRecord(
     workspaceId,
     "update",
     req,
-    (guard) => {
-      const setCols = columnsOf(req.set, "set");
-      const whereCols = columnsOf(req.where, "where (refusing update without WHERE — would touch every row)");
-      const q = quoteIdentifier;
-      const qualified = `${q(req.schema)}.${q(req.table)}`;
-      const setSql = setCols.map((c, i) => `${q(c)} = $${i + 1}`).join(", ");
-      const whereSql = whereCols.map((c, i) => `${q(c)} = $${setCols.length + i + 1}`).join(" AND ");
-      const params = [...setCols.map((c) => req.set[c]), ...whereCols.map((c) => req.where[c])];
-      const limit = guard.policy.sql.writes.maxAffectedRows;
-      const returning = returningClause([...setCols, ...whereCols], guard.policy.sql.writes.returning, "t");
-      // Cap the affected rows by selecting target ctids first. This keeps a policy
-      // mistake from rewriting an unbounded number of rows.
-      const sql =
-        `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${extraPredicates(rowFilters(guard.policy))} LIMIT ${limit}) ` +
-        `UPDATE ${qualified} AS t SET ${setSql} FROM _qd_target WHERE t.ctid = _qd_target.ctid${returning}`;
-      return { sql, params };
-    },
+    (guard, extraFilters) => buildUpdateStatements(req, guard.policy, extraFilters),
     "update",
   );
 }
@@ -204,27 +327,30 @@ export async function deleteRecord(
     workspaceId,
     "delete",
     req,
-    (guard) => {
+    (guard, extraFilters) => {
       const whereCols = columnsOf(req.where, "where (refusing delete without WHERE — would remove every row)");
       const q = quoteIdentifier;
       const qualified = `${q(req.schema)}.${q(req.table)}`;
       const whereSql = whereCols.map((c, i) => `${q(c)} = $${i + 1}`).join(" AND ");
       const params = whereCols.map((c) => req.where[c]);
-      const limit = guard.policy.sql.writes.maxAffectedRows;
       const returning = returningClause(whereCols, guard.policy.sql.writes.returning, "t");
       const soft = guard.policy.sql.writes.softDeleteField;
-      const filters = extraPredicates(rowFilters(guard.policy));
+      const filters = extraPredicates([...rowFilters(guard.policy), ...extraFilters]);
+      const preflight = {
+        sql: `SELECT COUNT(*)::int AS c FROM ${qualified} WHERE ${whereSql}${filters}`,
+        params,
+      };
       if (soft) {
         // Soft-delete mode: never issue DELETE; mark the configured field instead.
         const sql =
-          `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${filters} LIMIT ${limit}) ` +
+          `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${filters}) ` +
           `UPDATE ${qualified} AS t SET ${q(soft)} = TRUE FROM _qd_target WHERE t.ctid = _qd_target.ctid${returning}`;
-        return { sql, params };
+        return { sql, params, preflight };
       }
       const sql =
-        `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${filters} LIMIT ${limit}) ` +
+        `WITH _qd_target AS (SELECT ctid FROM ${qualified} WHERE ${whereSql}${filters}) ` +
         `DELETE FROM ${qualified} AS t USING _qd_target WHERE t.ctid = _qd_target.ctid${returning}`;
-      return { sql, params };
+      return { sql, params, preflight };
     },
     "delete",
   );
@@ -604,7 +730,12 @@ export async function createView(
     workspaceId,
     "ddl",
     { schema: req.schema, table: req.name },
-    () => buildCreateViewStatements(req),
+    async (guard, _extraFilters, client) => {
+      if (actor.type === "agent") {
+        await assertSqlCreateViewAllowed(client, req.sql, guard.policy, guard.limits.timeoutMs);
+      }
+      return buildCreateViewStatements(req);
+    },
     "create_view",
   );
 }

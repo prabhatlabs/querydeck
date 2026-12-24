@@ -4,6 +4,7 @@
 import {
   assertResultBytes,
   bindingTargetFor,
+  canBypassAgeWindow,
   clampPageSize,
   maskRows,
   resolveSqlGuard,
@@ -17,6 +18,8 @@ import { quoteIdentifier } from "../ident.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { runSql } from "../query/run.js";
 import { sessionFromPolicy } from "../query/session.js";
+import { ageFilterFor, resolveSqlAgeFilters } from "../query/age.js";
+import { assertSqlViewsOnly } from "../query/access.js";
 
 function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, "\\$&");
@@ -113,9 +116,21 @@ export async function readTablePage(
       actor.type === "agent"
         ? [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters]
         : [];
+    const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+    if (actor.type === "agent" && policy.controls.objects.viewOnly) {
+      await assertSqlViewsOnly(client, [{ schema, table }], policy, limits.timeoutMs);
+    }
+    if (
+      actor.type === "agent" &&
+      policy.controls.rows.maxAgeDays != null &&
+      !canBypassAgeWindow(guard, "read", { schema, table })
+    ) {
+      const ageMap = await resolveSqlAgeFilters(client, [{ schema, table }], policy, limits.timeoutMs);
+      const age = ageFilterFor(ageMap, { schema, table });
+      if (age) extra.push(age);
+    }
     const { where, order, params } = tableQueryClauses({ ...opts, extraFilters: extra });
     const qualified = `${quoteIdentifier(schema)}.${quoteIdentifier(table)}`;
-    const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
     const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
     const countRows = await runSql(client, limits.timeoutMs, `SELECT COUNT(*) AS c FROM ${qualified} ${where}`, params, session);
     const total = Number(countRows[0]?.c ?? 0);

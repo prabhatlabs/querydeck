@@ -5,9 +5,13 @@
 import { randomUUID } from "node:crypto";
 import {
   QueryDeckError,
+  LIMITS,
+  assertDangerousAllowed,
   assertResultBytes,
   bindingTargetFor,
-  maskRows,
+  canBypassAgeWindow,
+  dangerousAllowed,
+  markElevated,
   resolveSqlGuard,
   resolveWorkspaceForEngine,
   resultBytes,
@@ -17,7 +21,12 @@ import {
 } from "@querydeck/core";
 import type { Actor, QueryResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
-import { enforceSqlPolicy, injectLimit, injectRowFilters } from "../parser/guard.js";
+import { applySqlFetchCap, enforceSqlPolicy, hasExplicitSqlLimit } from "../parser/guard.js";
+import { applySqlRowFilters, resolveSqlLineage } from "../parser/lineage.js";
+import { ageFilterFor, resolveSqlAgeFilters } from "./age.js";
+import { maskSqlRows } from "./mask.js";
+import { assertSqlViewsOnly } from "./access.js";
+import { isSqlFullScan, isSqlIntrospection, sqlCrossesSchemas } from "./policy-checks.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { consumeCanceled } from "./cancel.js";
 import { enforcePlanPolicy } from "./plan.js";
@@ -46,9 +55,10 @@ export async function executeTransaction(
   sqlText: string,
   requestId?: string,
 ): Promise<QueryResult> {
+  const entry = { actor, workspaceId, operation: `sql:transaction ${sqlText.slice(0, 500)}`, largeScan: false };
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `sql:transaction ${sqlText.slice(0, 500)}` },
+    entry,
     async () => {
       const slices = splitSqlStatements(sqlText);
       if (slices.length === 0) {
@@ -79,25 +89,77 @@ export async function executeTransaction(
       );
       const guard = resolveSqlGuard(db, actor, workspaceId, checks);
       const { limits, policy } = guard;
+      const rowFilters = [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
+      const ageNeeded = classified.map(({ c }) => {
+        if (actor.type !== "agent") return false;
+        if (policy.controls.rows.maxAgeDays == null || c.scopes.length === 0) return false;
+        return !canBypassAgeWindow(guard, opOf(c.types), c.scopes[0]);
+      });
 
-      const executed = classified.map(({ sql, c }) => {
-        if (actor.type !== "agent") return sql;
-        enforceSqlPolicy(policy, c, sql);
-        const rowFilters = [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
-        const canWrap = c.inspection.hasSelect && !c.writes && !c.isExplain;
-        if (rowFilters.length > 0) {
-          if (!canWrap) {
+      if (actor.type === "agent") {
+        classified.forEach(({ sql, c }, index) => {
+          enforceSqlPolicy(policy, c, sql);
+          const isReadSelect = c.inspection.hasSelect && !c.writes && !c.isExplain;
+          const fullScan =
+            isSqlFullScan(c) &&
+            rowFilters.length === 0 &&
+            !ageNeeded[index] &&
+            !policy.controls.results.autoInjectLimit;
+          if (rowFilters.length > 0 && !isReadSelect) {
             throw QueryDeckError.blocked(
               "this policy requires row filters — use a structured read or a single SELECT without locking/DML",
               "ROW_FILTER_REQUIRED",
               403,
             );
           }
-          return injectRowFilters(sql, rowFilters, limits.maxRows + 1);
-        }
-        if (policy.controls.results.autoInjectLimit && canWrap) return injectLimit(sql, limits.maxRows + 1);
-        return sql;
-      });
+          if (ageNeeded[index] && !isReadSelect) {
+            throw QueryDeckError.blocked(
+              `this policy enforces rows.maxAgeDays=${policy.controls.rows.maxAgeDays} — use a structured read or a single SELECT without locking/DML`,
+              "MAX_AGE_UNENFORCEABLE",
+              403,
+            );
+          }
+          if (
+            isReadSelect &&
+            c.scopes.length > 0 &&
+            policy.controls.results.requirePagination &&
+            !hasExplicitSqlLimit(c) &&
+            !policy.controls.results.autoInjectLimit
+          ) {
+            throw QueryDeckError.blocked(
+              "this policy requires pagination — add a LIMIT clause to each query",
+              "PAGINATION_REQUIRED",
+              403,
+            );
+          }
+          if (fullScan) {
+            entry.largeScan = true;
+            if (c.scopes.length === 0) {
+              assertDangerousAllowed(db, actor, workspaceId, "postgres", "fullScan");
+            } else {
+              for (const scope of c.scopes) {
+                assertDangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope);
+              }
+            }
+          }
+          if (sqlCrossesSchemas(c)) {
+            for (const scope of c.scopes) {
+              assertDangerousAllowed(db, actor, workspaceId, "postgres", "crossCollection", scope);
+            }
+          }
+          if (isSqlIntrospection(c) && policy.controls.objects.systemDeny) {
+            const scope = c.scopes[0];
+            if (!dangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope)) {
+              throw QueryDeckError.blocked(
+                "server introspection (SHOW / current_user / version / current_setting / file functions) is not allowed for agents",
+                "INTROSPECTION_DENIED",
+                403,
+              );
+            }
+            if (!policy.controls.dangerous.fullScan) markElevated();
+          }
+        });
+      }
 
       // Resolve (and decrypt) only AFTER binding+policy pass.
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(
@@ -107,6 +169,35 @@ export async function executeTransaction(
         bindingTargetFor(db, actor, workspaceId),
       );
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      const allScopes = classified.flatMap(({ c }) => c.scopes);
+      if (actor.type === "agent" && policy.controls.objects.viewOnly && allScopes.length > 0) {
+        await assertSqlViewsOnly(client, allScopes, policy, limits.timeoutMs);
+      }
+      const ageFilters = actor.type === "agent" && ageNeeded.some(Boolean)
+        ? await resolveSqlAgeFilters(client, allScopes, policy, limits.timeoutMs)
+        : new Map();
+      const fetchCap = limits.maxRows + LIMITS.RESULT_PAGE_MAX_ROWS + 1;
+      const executed = classified.map(({ sql, c }, index) => {
+        if (actor.type !== "agent") return sql;
+        const isReadSelect = c.inspection.hasSelect && !c.writes && !c.isExplain;
+        let out = sql;
+        if (isReadSelect && (rowFilters.length > 0 || ageNeeded[index])) {
+          out = applySqlRowFilters(
+            c,
+            (scope) => {
+              const list = [...rowFilters];
+              if (ageNeeded[index]) {
+                const age = ageFilterFor(ageFilters, scope);
+                if (age) list.push(age);
+              }
+              return list;
+            },
+            sql,
+          );
+        }
+        if (!c.isExplain) out = applySqlFetchCap(out, c, fetchCap);
+        return out;
+      });
       if (actor.type === "agent") {
         for (const statement of executed) {
           await enforcePlanPolicy(client, statement, policy, limits.timeoutMs);
@@ -136,13 +227,19 @@ export async function executeTransaction(
       let totalRows = 0;
       const visiblePer = perStatement.map((rows, index) => {
         totalRows += rows.length;
-        const capped = rows.slice(0, limits.maxRows);
-        if (actor.type !== "agent") return capped;
+        if (actor.type !== "agent") return rows.slice(0, limits.maxRows);
         const c = classified[index]!.c;
-        const objectName = c.scopes[0]?.table;
-        const pii = objectName ? policy.controls.rows.piiClasses[objectName] : undefined;
-        return maskRows(capped, policy.controls.fields, objectName, "query", pii);
+        const lineage = resolveSqlLineage(c.ast);
+        const masked = maskSqlRows(
+          rows,
+          policy.controls.fields,
+          "query",
+          lineage,
+          policy.controls.rows.piiClasses,
+        );
+        return masked.slice(0, limits.maxRows);
       });
+      if (totalRows > limits.maxRows) entry.largeScan = true;
       // Show the last statement that produced rows; the summary covers the rest.
       let shown: SqlRow[] = visiblePer[visiblePer.length - 1] ?? [];
       for (let i = visiblePer.length - 1; i >= 0; i--) {

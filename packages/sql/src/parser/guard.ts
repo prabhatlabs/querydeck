@@ -40,6 +40,9 @@ export function enforceSqlPolicy(policy: SqlPolicy, c: Classified, rawSql: strin
   if (i.cteDepth > s.maxCteDepth) {
     deny(`CTE nesting depth ${i.cteDepth} exceeds policy limit ${s.maxCteDepth}`, "CTE_DEPTH_EXCEEDED");
   }
+  if (i.recursiveCte && !s.recursiveCte) {
+    deny("recursive CTEs are not allowed by this policy", "RECURSIVE_CTE_DENIED");
+  }
   if (i.forUpdate && !s.forUpdate) {
     deny("locking clauses (FOR UPDATE/SHARE) are not allowed by this policy", "LOCK_CLAUSE_DENIED");
   }
@@ -61,6 +64,55 @@ export function enforceSqlPolicy(policy: SqlPolicy, c: Classified, rawSql: strin
       deny("this DDL statement is not in the policy allowlist", "DDL_DENIED");
     }
   }
+}
+
+/** True when the parsed top-level read query already carries an explicit LIMIT. */
+export function hasExplicitSqlLimit(c: Classified): boolean {
+  const outer = (c.ast as unknown[])[c.ast.length - 1];
+  const hasLimit = (node: unknown): boolean => {
+    if (!node || typeof node !== "object") return false;
+    const n = node as {
+      type?: string;
+      limit?: { limit?: unknown };
+      in?: unknown;
+      left?: unknown;
+      right?: unknown;
+    };
+    if (n.limit && n.limit.limit != null) return true;
+    if (n.type === "with") return hasLimit(n.in);
+    if (n.type === "union" || n.type === "union all") return hasLimit(n.left) || hasLimit(n.right);
+    return false;
+  };
+  return hasLimit(outer);
+}
+
+/** Numeric literal LIMIT value of the outer read query (null when absent/expression). */
+export function explicitSqlLimitValue(c: Classified): number | null {
+  const outer = (c.ast as unknown[])[c.ast.length - 1] as
+    | { limit?: { limit?: { type?: string; value?: unknown } }; in?: unknown; type?: string }
+    | undefined;
+  let node: unknown = outer;
+  if (node && typeof node === "object" && (node as { type?: string }).type === "with") {
+    node = (node as { in?: unknown }).in;
+  }
+  if (!node || typeof node !== "object") return null;
+  const lim = (node as { limit?: { limit?: { type?: string; value?: unknown } } }).limit?.limit;
+  if (lim && lim.type === "integer" && typeof lim.value === "number") return lim.value;
+  return null;
+}
+
+/**
+ * Bound the rows transferred for a read query. Leaves a smaller explicit numeric
+ * LIMIT untouched; otherwise wraps the query in an outer cap (defense against
+ * unbounded transfer while spooling the bounded remainder).
+ */
+export function applySqlFetchCap(sql: string, c: Classified, cap: number): string {
+  const trimmed = sql.trim().replace(/;+\s*$/, "");
+  const bounded = Math.max(1, Math.floor(cap));
+  if (c.ast.length > 1) return trimmed;
+  const explicit = explicitSqlLimitValue(c);
+  if (explicit !== null && explicit <= bounded) return trimmed;
+  return `SELECT * FROM (${trimmed}) AS _qd_capped LIMIT ${bounded}`;
 }
 
 /** Wrap a read-only statement in a hard row cap (safe only for a single SELECT/VALUES). */

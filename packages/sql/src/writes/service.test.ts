@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { QueryDeckError } from "@querydeck/core";
+import { DEFAULT_SQL_POLICY } from "@querydeck/types";
 import {
   SqlCreateSchemaSchema,
   SqlCreateTableSchema,
@@ -20,11 +21,40 @@ import {
   buildDropSchemaStatements,
   buildDropTableStatements,
   buildEditColumnStatements,
+  buildInsertRecordStatement,
   buildRenameTableStatements,
   buildTruncateTableStatements,
+  buildUpdateStatements,
 } from "./service.js";
 
 const target = { workspace: "workspace-id", schema: "public", table: "users", from: "age" };
+
+describe("structured insert/update builders", () => {
+  test("update preflight uses only WHERE params and starts at $1", () => {
+    const built = buildUpdateStatements(
+      { schema: "public", table: "users", set: { name: "x" }, where: { id: 7 } },
+      structuredClone(DEFAULT_SQL_POLICY),
+    );
+    expect(built.sql).toContain('"id" = $2');
+    expect(built.params).toEqual(["x", 7]);
+    expect(built.preflight?.sql).toContain('"id" = $1');
+    expect(built.preflight?.sql).not.toContain("$2");
+    expect(built.preflight?.params).toEqual([7]);
+  });
+
+  test("insert builds ON CONFLICT upsert only when a primary key is supplied", () => {
+    const req = { schema: "public", table: "users", record: { id: 1, name: "a" } };
+    const plain = buildInsertRecordStatement(req, "all");
+    expect(plain.sql).not.toContain("ON CONFLICT");
+    const upsert = buildInsertRecordStatement(req, "filtered", ["id"]);
+    expect(upsert.sql).toContain('ON CONFLICT ("id") DO UPDATE SET "name" = EXCLUDED."name"');
+    expect(upsert.sql).toContain('RETURNING "id", "name"');
+    expect(upsert.params).toEqual([1, "a"]);
+    expect(() =>
+      buildInsertRecordStatement({ schema: "public", table: "nopk", record: { a: 1 } }, "all", []),
+    ).toThrow(/primary key/);
+  });
+});
 
 describe("table creation", () => {
   test("builds CREATE TABLE with quoted identifiers, defaults, and a composite primary key", () => {

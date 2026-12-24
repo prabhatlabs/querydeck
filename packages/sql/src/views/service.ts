@@ -21,6 +21,7 @@ import { classifySql, opOf } from "../parser/engine.js";
 import { enforceSqlPolicy } from "../parser/guard.js";
 import { executeQuery } from "../query/executor.js";
 import { compileSqlPlaceholders } from "./placeholders.js";
+import { isSqlIntrospection } from "../query/policy-checks.js";
 
 type ClassifiedSql = ReturnType<typeof classifySql>;
 
@@ -150,4 +151,11 @@ export function validateSqlSavedViewForAgent(
     }
   }
   enforceSqlPolicy(policy, classified, sql);
+  if (isSqlIntrospection(classified) && policy.controls.objects.systemDeny) {
+    throw QueryDeckError.blocked(
+      "server introspection (SHOW / current_user / version / current_setting / file functions) is not allowed in agent saved views",
+      "INTROSPECTION_DENIED",
+      403,
+    );
+  }
 }

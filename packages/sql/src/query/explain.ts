@@ -5,7 +5,8 @@ import {
   QueryDeckError,
   assertResultBytes,
   bindingTargetFor,
-  maskRows,
+  dangerousAllowed,
+  markElevated,
   resolveSqlGuard,
   resolveWorkspaceForEngine,
   resultBytes,
@@ -15,6 +16,9 @@ import {
 import type { Actor, ExplainResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
 import { enforceSqlPolicy } from "../parser/guard.js";
+import { resolveSqlLineage } from "../parser/lineage.js";
+import { maskSqlRows } from "./mask.js";
+import { isSqlIntrospection } from "./policy-checks.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { consumeCanceled } from "./cancel.js";
 import { runSql } from "./run.js";
@@ -42,7 +46,20 @@ export async function explainQuery(
       const op = opOf(c.types);
       const checks = c.scopes.length > 0 ? c.scopes.map((s) => ({ op, schema: s.schema, table: s.table })) : [{ op }];
       const guard = resolveSqlGuard(db, actor, workspaceId, checks);
-      if (actor.type === "agent") enforceSqlPolicy(guard.policy, c, sql);
+      if (actor.type === "agent") {
+        enforceSqlPolicy(guard.policy, c, sql);
+        if (isSqlIntrospection(c) && guard.policy.controls.objects.systemDeny) {
+          const scope = c.scopes[0];
+          if (!dangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope)) {
+            throw QueryDeckError.blocked(
+              "server introspection (SHOW / current_user / version / current_setting / file functions) is not allowed for agents",
+              "INTROSPECTION_DENIED",
+              403,
+            );
+          }
+          if (!guard.policy.controls.dangerous.fullScan) markElevated();
+        }
+      }
       // Resolve (and decrypt) only AFTER binding+policy pass.
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(
         db,
@@ -57,7 +74,15 @@ export async function explainQuery(
       const session = actor.type === "agent" ? sessionFromPolicy(guard.policy) : undefined;
       let rows: Awaited<ReturnType<typeof runSql>>;
       try {
-        rows = await runSql(client, guard.limits.timeoutMs, explainSql, undefined, session, requestId);
+        rows = await runSql(
+          client,
+          guard.limits.timeoutMs,
+          explainSql,
+          undefined,
+          session,
+          requestId,
+          actor.type === "agent",
+        );
       } catch (err) {
         if (requestId && consumeCanceled(requestId)) {
           throw new QueryDeckError("query canceled by user", "QUERY_CANCELED", 499);
@@ -68,7 +93,13 @@ export async function explainQuery(
       const capped = rows.slice(0, guard.limits.maxRows);
       const visible =
         actor.type === "agent"
-          ? maskRows(capped as Record<string, unknown>[], guard.policy.controls.fields, c.scopes[0]?.table, "explain")
+          ? maskSqlRows(
+              capped as Record<string, unknown>[],
+              guard.policy.controls.fields,
+              "explain",
+              resolveSqlLineage(c.ast),
+              guard.policy.controls.rows.piiClasses,
+            )
           : capped;
       assertResultBytes(resultBytes(visible), guard.limits.maxBytes);
       return {

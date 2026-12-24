@@ -21,6 +21,7 @@ import type {
   SqlCompletionResponse,
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
+import { assertSqlViewsOnly } from "../query/access.js";
 
 export async function listSchemas(db: Db, actor: Actor, workspaceId: string): Promise<SchemaRow[]> {
   return withQueryLog(
@@ -49,11 +50,8 @@ export async function listTables(db: Db, actor: Actor, workspaceId: string, sche
     db,
     { actor, workspaceId, operation: `sql:list_tables${schema ? ` ${schema}` : ""}` },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
-      const viewOnly =
-        actor.type === "agent" &&
-        resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, listing: true }]).policy.controls.objects
-          .viewOnly;
+      const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
+      const viewOnly = actor.type === "agent" && guard.policy.controls.objects.viewOnly;
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       // pg_class includes materialized views (information_schema.tables does not).
@@ -105,9 +103,12 @@ export async function describeTable(
     db,
     { actor, workspaceId, operation: `sql:describe ${schema}.${table}` },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read", schema, table }]);
+      const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, table }]);
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent" && guard.policy.controls.objects.viewOnly) {
+        await assertSqlViewsOnly(sql, [{ schema, table }], guard.policy, guard.limits.timeoutMs);
+      }
       // information_schema.columns omits materialized views; fall back to pg_attribute
       // when the relation has no information_schema rows.
       let columns = await sql`
@@ -203,10 +204,22 @@ export async function describeTable(
       const withComments = (
         columns as unknown as { column_name: string }[]
       ).map((col) => ({ ...col, column_comment: commentByColumn.get(col.column_name) ?? null }));
+      // PostgreSQL 18 emits synthetic `<oid>_<oid>_<n>_not_null` CHECK rows with
+      // no definition; column nullability is already reported in `columns`.
+      const usefulConstraints = (
+        constraints as unknown as {
+          constraint_type: string;
+          column_name: string | null;
+          definition: string | null;
+        }[]
+      ).filter(
+        (c) =>
+          !(c.constraint_type === "CHECK" && c.column_name === null && c.definition === null),
+      );
       return {
         columns: withComments,
         indexes,
-        constraints,
+        constraints: usefulConstraints,
         foreignKeys,
         table_comment: relation?.table_comment ?? null,
         owner: relation?.owner ?? null,
@@ -228,12 +241,13 @@ export async function describeSchemaGraph(
     db,
     { actor, workspaceId, operation: `sql:schema_graph ${schema}` },
     async () => {
-      guardSql(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
+      const guard = resolveSqlGuard(db, actor, workspaceId, [{ op: "read", schema, listing: true }]);
+      const viewOnly = actor.type === "agent" && guard.policy.controls.objects.viewOnly;
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "postgres");
       const sql = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
 
       const colRows = await sql`
-      SELECT c.relname AS table_name, a.attname AS column_name,
+      SELECT c.relname AS table_name, c.relkind::text AS relkind, a.attname AS column_name,
              format_type(a.atttypid, a.atttypmod) AS data_type, t.typname AS udt_name,
              CASE WHEN a.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable,
              pg_get_expr(d.adbin, d.adrelid) AS column_default
@@ -267,6 +281,7 @@ export async function describeSchemaGraph(
 
       const tablesMap = new Map<string, SqlSchemaTable>();
       for (const r of colRows as any[]) {
+        if (viewOnly && r.relkind !== "v" && r.relkind !== "m") continue;
         if (!tablesMap.has(r.table_name)) {
           tablesMap.set(r.table_name, { schema, table: r.table_name, columns: [], foreignKeys: [] });
         }

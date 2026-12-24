@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { QueryDeckError } from "@querydeck/core";
 import { classifySql, opOf, qualifiedName } from "./engine.js";
 
 describe("classifySql", () => {
@@ -87,7 +88,32 @@ describe("classifySql", () => {
     expect(qualifiedName({ schema: "public", table: "users" })).toBe("public.users");
   });
 
-  test("unparseable SQL throws (callers reject / fail closed)", () => {
-    expect(() => classifySql("SELECT FROM WHERE (")).toThrow();
+  test("read-only UNION / UNION ALL are reads; write branches still fail closed", () => {
+    const union = classifySql("SELECT id FROM users WHERE id = 1 UNION SELECT id FROM users WHERE id = 2");
+    expect(union.writes).toBe(false);
+    expect(union.scopes).toContainEqual({ table: "users" });
+    const unionAll = classifySql("SELECT 1 UNION ALL SELECT 2");
+    expect(unionAll.writes).toBe(false);
+    const writeUnion = classifySql("SELECT id FROM users UNION SELECT id FROM users; DELETE FROM users");
+    expect(writeUnion.writes).toBe(true);
+  });
+
+  test("WITH RECURSIVE is classified as a read and records recursiveCte", () => {
+    const r = classifySql(
+      "WITH RECURSIVE c(n) AS (SELECT 1 AS n UNION ALL SELECT n+1 FROM c WHERE n < 3) SELECT n FROM c",
+    );
+    expect(r.writes).toBe(false);
+    expect(r.inspection.recursiveCte).toBe(true);
+  });
+
+  test("unparseable SQL throws a blocked PARSE_ERROR (callers reject / fail closed)", () => {
+    try {
+      classifySql("SELECT FROM WHERE (");
+      expect.unreachable("expected parse failure");
+    } catch (err) {
+      expect(err).toBeInstanceOf(QueryDeckError);
+      expect((err as QueryDeckError).code).toBe("PARSE_ERROR");
+      expect((err as QueryDeckError).blocked).toBe(true);
+    }
   });
 });

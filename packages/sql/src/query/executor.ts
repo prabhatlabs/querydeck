@@ -6,9 +6,13 @@
 import { randomUUID } from "node:crypto";
 import {
   QueryDeckError,
+  LIMITS,
+  assertDangerousAllowed,
   assertResultBytes,
   bindingTargetFor,
-  maskRows,
+  canBypassAgeWindow,
+  dangerousAllowed,
+  markElevated,
   resolveSqlGuard,
   resolveWorkspaceForEngine,
   resultBytes,
@@ -18,12 +22,17 @@ import {
 } from "@querydeck/core";
 import type { Actor, QueryResult } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
-import { enforceSqlPolicy, injectLimit, injectRowFilters } from "../parser/guard.js";
+import { applySqlFetchCap, enforceSqlPolicy, hasExplicitSqlLimit } from "../parser/guard.js";
+import { applySqlRowFilters, resolveSqlLineage } from "../parser/lineage.js";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { consumeCanceled } from "./cancel.js";
 import { runSql } from "./run.js";
 import { sessionFromPolicy } from "./session.js";
 import { enforcePlanPolicy } from "./plan.js";
+import { maskSqlRows } from "./mask.js";
+import { assertSqlFunctionsAllowed, assertSqlViewBasesAllowed, assertSqlViewsOnly } from "./access.js";
+import { isSqlFullScan, isSqlIntrospection, sqlCrossesSchemas } from "./policy-checks.js";
+import { ageFilterFor, resolveSqlAgeFilters } from "./age.js";
 
 export async function executeQuery(
   db: Db,
@@ -33,9 +42,10 @@ export async function executeQuery(
   params?: unknown[],
   requestId?: string,
 ): Promise<QueryResult> {
+  const entry = { actor, workspaceId, operation: `sql:query ${sql.slice(0, 500)}`, largeScan: false };
   return withQueryLog(
     db,
-    { actor, workspaceId, operation: `sql:query ${sql.slice(0, 500)}` },
+    entry,
     async () => {
       const c = classifySql(sql);
       if (actor.type === "agent" && c.writes) {
@@ -50,22 +60,78 @@ export async function executeQuery(
       const guard = resolveSqlGuard(db, actor, workspaceId, checks);
       const { limits, policy } = guard;
 
-      let executedSql = sql;
+      const isReadSelect = c.inspection.hasSelect && !c.writes && !c.isExplain;
+      const rowFilters = [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
+      const hasRowFilters = rowFilters.length > 0;
+      const needsAgeCheck =
+        actor.type === "agent" && policy.controls.rows.maxAgeDays != null && c.scopes.length > 0;
+      let ageBypassed = !needsAgeCheck;
+      if (needsAgeCheck) {
+        ageBypassed = c.scopes.every((scope) => canBypassAgeWindow(guard, op, scope));
+      }
+      const hasAgeWindow = needsAgeCheck && !ageBypassed;
+      const fullScan =
+        isSqlFullScan(c) &&
+        !hasRowFilters &&
+        !hasAgeWindow &&
+        !policy.controls.results.autoInjectLimit;
+      const introspection = isSqlIntrospection(c);
+      const crossesSchemas = sqlCrossesSchemas(c);
+      entry.largeScan = fullScan;
+
       if (actor.type === "agent") {
         enforceSqlPolicy(policy, c, sql);
-        const rowFilters = [...policy.controls.rows.mandatoryFilters, ...policy.controls.rows.defaultFilters];
-        const canWrap = c.inspection.hasSelect && !c.writes && !c.isExplain;
-        if (rowFilters.length > 0) {
-          if (!canWrap) {
+        if (hasRowFilters && !isReadSelect) {
+          throw QueryDeckError.blocked(
+            "this policy requires row filters — use a structured read or a single SELECT without locking/DML",
+            "ROW_FILTER_REQUIRED",
+            403,
+          );
+        }
+        if (hasAgeWindow && !isReadSelect) {
+          throw QueryDeckError.blocked(
+            `this policy enforces rows.maxAgeDays=${policy.controls.rows.maxAgeDays} — use a structured read or a single SELECT without locking/DML`,
+            "MAX_AGE_UNENFORCEABLE",
+            403,
+          );
+        }
+        if (
+          isReadSelect &&
+          c.scopes.length > 0 &&
+          policy.controls.results.requirePagination &&
+          !hasExplicitSqlLimit(c) &&
+          !policy.controls.results.autoInjectLimit
+        ) {
+          throw QueryDeckError.blocked(
+            "this policy requires pagination — add a LIMIT clause to the query",
+            "PAGINATION_REQUIRED",
+            403,
+          );
+        }
+        if (fullScan && !policy.controls.objects.viewOnly) {
+          if (c.scopes.length === 0) {
+            assertDangerousAllowed(db, actor, workspaceId, "postgres", "fullScan");
+          } else {
+            for (const scope of c.scopes) {
+              assertDangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope);
+            }
+          }
+        }
+        if (crossesSchemas) {
+          for (const scope of c.scopes) {
+            assertDangerousAllowed(db, actor, workspaceId, "postgres", "crossCollection", scope);
+          }
+        }
+        if (introspection && policy.controls.objects.systemDeny) {
+          const scope = c.scopes[0];
+          if (!dangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope)) {
             throw QueryDeckError.blocked(
-              "this policy requires row filters — use a structured read or a single SELECT without locking/DML",
-              "ROW_FILTER_REQUIRED",
+              "server introspection (SHOW / current_user / version / current_setting / file functions) is not allowed for agents",
+              "INTROSPECTION_DENIED",
               403,
             );
           }
-          executedSql = injectRowFilters(sql, rowFilters, limits.maxRows + 1);
-        } else if (policy.controls.results.autoInjectLimit && canWrap) {
-          executedSql = injectLimit(sql, limits.maxRows + 1);
+          if (!policy.controls.dangerous.fullScan) markElevated();
         }
       }
 
@@ -77,6 +143,44 @@ export async function executeQuery(
         bindingTargetFor(db, actor, workspaceId),
       );
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+
+      if (actor.type === "agent") {
+        await assertSqlFunctionsAllowed(client, c.ast, limits.timeoutMs);
+        if (policy.controls.objects.viewOnly && c.scopes.length > 0) {
+          await assertSqlViewsOnly(client, c.scopes, policy, limits.timeoutMs);
+          if (fullScan) {
+            for (const scope of c.scopes) {
+              assertDangerousAllowed(db, actor, workspaceId, "postgres", "fullScan", scope);
+            }
+          }
+        }
+        if (c.scopes.length > 0) {
+          await assertSqlViewBasesAllowed(client, c.scopes, policy, limits.timeoutMs);
+        }
+      }
+      let executedSql = sql;
+      const ageFilters = hasAgeWindow
+        ? await resolveSqlAgeFilters(client, c.scopes, policy, limits.timeoutMs)
+        : new Map();
+      if (isReadSelect && (hasRowFilters || hasAgeWindow)) {
+        executedSql = applySqlRowFilters(
+          c,
+          (scope) => {
+            const filters = [...rowFilters];
+            const age = ageFilterFor(ageFilters, scope);
+            if (age) filters.push(age);
+            return filters;
+          },
+          sql,
+        );
+      }
+      if (!c.isExplain) {
+        // Bound server transfer to visible page + spool capacity (+1 row to detect
+        // a remaining tail) without silently dropping the resumable remainder.
+        const fetchCap = limits.maxRows + LIMITS.RESULT_PAGE_MAX_ROWS + 1;
+        executedSql = applySqlFetchCap(executedSql, c, fetchCap);
+      }
+
       if (actor.type === "agent") {
         await enforcePlanPolicy(client, executedSql, policy, limits.timeoutMs, params);
       }
@@ -84,7 +188,7 @@ export async function executeQuery(
       const session = actor.type === "agent" ? sessionFromPolicy(policy) : undefined;
       let rows: Awaited<ReturnType<typeof runSql>>;
       try {
-        rows = await runSql(client, limits.timeoutMs, executedSql, params, session, requestId);
+        rows = await runSql(client, limits.timeoutMs, executedSql, params, session, requestId, actor.type === "agent");
       } catch (err) {
         // The user canceled: report that instead of the driver's 57014 wording.
         if (requestId && consumeCanceled(requestId)) {
@@ -96,34 +200,46 @@ export async function executeQuery(
       if (requestId) void consumeCanceled(requestId);
       const duration_ms = Date.now() - started;
 
-      const objectName = c.scopes[0]?.table;
-      const pii = objectName ? policy.controls.rows.piiClasses[objectName] : undefined;
-      const wouldTruncate = rows.length > limits.maxRows;
+      const lineage = resolveSqlLineage(c.ast);
+      const allRows =
+        actor.type === "agent"
+          ? maskSqlRows(rows, policy.controls.fields, "query", lineage, policy.controls.rows.piiClasses)
+          : rows;
+      const wouldTruncate = allRows.length > limits.maxRows;
+      if (wouldTruncate) entry.largeScan = true;
       if (wouldTruncate && actor.type === "agent" && policy.controls.results.truncation === "deny") {
         throw QueryDeckError.blocked(
-          `result has ${rows.length} rows; this policy refuses truncation — narrow the query or add LIMIT`,
+          `result has ${allRows.length} rows; this policy refuses truncation — narrow the query or add LIMIT`,
           "RESULT_TRUNCATION_DENIED",
           413,
         );
       }
-      const visible =
-        actor.type === "agent"
-          ? maskRows(rows.slice(0, limits.maxRows), policy.controls.fields, objectName, "query", pii)
-          : rows.slice(0, limits.maxRows);
+      const visible = allRows.slice(0, limits.maxRows);
       const truncated = wouldTruncate;
-      const remaining = truncated ? rows.slice(limits.maxRows) : [];
-      const spool = truncated ? spoolRows(db, { actorId: actor.id, workspaceId, rows: remaining }) : null;
+      // Only masked rows are ever spooled (raw protected values never hit storage).
+      const remaining = truncated
+        ? allRows.slice(limits.maxRows, limits.maxRows + LIMITS.RESULT_PAGE_MAX_ROWS)
+        : [];
+      const spool = truncated
+        ? spoolRows(db, {
+            actorId: actor.id,
+            workspaceId,
+            rows: remaining,
+            maxBytes: limits.maxBytes,
+            scopes: actor.type === "agent" ? c.scopes : [],
+          })
+        : null;
       const query_id = spool?.queryId ?? randomUUID();
 
       assertResultBytes(resultBytes(visible), limits.maxBytes);
       const columns = visible.length > 0 ? Object.keys(visible[0]!) : [];
       const summary = c.writes
         ? `write executed (${rows.length} affected/returned)`
-        : `${rows.length} rows${truncated ? ` (truncated to ${limits.maxRows}, resume with ${query_id})` : ""}`;
+        : `${allRows.length} rows${truncated ? ` (truncated to ${limits.maxRows}, resume with ${query_id})` : ""}`;
       return {
         query_id,
         duration_ms,
-        row_count: rows.length,
+        row_count: allRows.length,
         columns,
         rows: visible,
         types: c.types,

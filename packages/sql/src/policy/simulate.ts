@@ -2,16 +2,19 @@
 // execution, but never connects to the database or returns rows.
 import {
   QueryDeckError,
+  elevationCovers,
   evalSqlOperation,
   getActiveGrants,
   getAgentBinding,
   getSqlPolicy,
   grantCovers,
   envelopeAllows,
+  sqlObjectAllowed,
 } from "@querydeck/core";
 import type { SimulationResult, SimulatedDecision, SqlPolicy } from "@querydeck/types";
 import { classifySql, opOf } from "../parser/engine.js";
-import { enforceSqlPolicy } from "../parser/guard.js";
+import { enforceSqlPolicy, hasExplicitSqlLimit } from "../parser/guard.js";
+import { isSqlFullScan, isSqlIntrospection, sqlCrossesSchemas } from "../query/policy-checks.js";
 
 type Grants = ReturnType<typeof getActiveGrants>;
 
@@ -20,9 +23,10 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
   try {
     classified = classifySql(sql);
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     return {
       allowed: false,
-      reason: `SQL could not be parsed: ${err instanceof Error ? err.message : String(err)}`,
+      reason: message.startsWith("SQL could not be parsed:") ? message : `SQL could not be parsed: ${message}`,
       rule: "PARSE_ERROR",
       warnings: ["Unparseable SQL is always rejected (fail closed)."],
       decisions: [],
@@ -43,11 +47,13 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
         `${op} at ${scope.schema ? `${scope.schema}.${scope.table}` : (scope.table ?? "workspace")} is outside the base policy but inside the elevated envelope — the agent can request it (request_elevation).`,
       );
     }
+    const opAllowed = ev.allowed || covered;
+    const objectAllowed = !scope.schema && !scope.table ? true : sqlObjectAllowed(policy, scopeArg);
     decisions.push({
       operation: op,
       scope: scope.schema ? `${scope.schema}.${scope.table}` : (scope.table ?? "workspace"),
-      allowed: ev.allowed || covered,
-      rule: covered ? "grant" : ev.rule,
+      allowed: opAllowed && objectAllowed,
+      rule: !opAllowed ? (covered ? "grant" : ev.rule) : !objectAllowed ? "OBJECT_DENIED" : covered ? "grant" : ev.rule,
     });
   }
   const denied = decisions.find((d) => !d.allowed);
@@ -67,11 +73,80 @@ export function simulateSql(policy: SqlPolicy, sql: string, grants: Grants = [])
       allowed: false,
       reason: err instanceof QueryDeckError ? err.message : String(err),
       rule: err instanceof QueryDeckError ? err.code : "STATEMENT_DENIED",
-      warnings: [],
+      warnings: elevationWarnings,
       decisions,
     };
   }
   const warnings: string[] = [...elevationWarnings];
+  const deny = (reason: string, rule: string): SimulationResult => ({
+    allowed: false,
+    reason,
+    rule,
+    warnings,
+    decisions,
+  });
+  const isReadSelect = classified.inspection.hasSelect && !classified.writes && !classified.isExplain;
+  const rows = policy.controls.rows;
+  const hasRowFilters = rows.mandatoryFilters.length + rows.defaultFilters.length > 0;
+  const hasAgeCheck = rows.maxAgeDays != null && classified.scopes.length > 0;
+  const ageBypassed =
+    !hasAgeCheck ||
+    classified.scopes.every((scope) =>
+      elevationCovers(policy, grants, op, { schema: scope.schema, table: scope.table }),
+    );
+  const hasAgeWindow = hasAgeCheck && !ageBypassed;
+  if (hasRowFilters && !isReadSelect) {
+    return deny(
+      "this policy requires row filters — use a structured read or a single SELECT without locking/DML",
+      "ROW_FILTER_REQUIRED",
+    );
+  }
+  if (hasAgeWindow && !isReadSelect) {
+    return deny(
+      `this policy enforces rows.maxAgeDays=${rows.maxAgeDays} — use a structured read or a single SELECT without locking/DML`,
+      "MAX_AGE_UNENFORCEABLE",
+    );
+  }
+  const autoLimit = policy.controls.results.autoInjectLimit;
+  if (
+    isReadSelect &&
+    classified.scopes.length > 0 &&
+    policy.controls.results.requirePagination &&
+    !hasExplicitSqlLimit(classified) &&
+    !autoLimit
+  ) {
+    return deny("this policy requires pagination — add a LIMIT clause to the query", "PAGINATION_REQUIRED");
+  }
+  const dangerousAllowed = (kind: "fullScan" | "crossCollection", scope: { schema?: string; table?: string }) =>
+    policy.controls.dangerous[kind] || elevationCovers(policy, grants, kind, scope);
+  const fullScan = isSqlFullScan(classified) && !hasRowFilters && !hasAgeWindow && !autoLimit;
+  if (fullScan) {
+    const targetScopes: Array<{ schema?: string; table?: string }> =
+      classified.scopes.length > 0 ? classified.scopes : [{}];
+    if (targetScopes.some((scope) => !dangerousAllowed("fullScan", { schema: scope.schema, table: scope.table }))) {
+      return deny("fullScan is disabled for this agent (dangerous-read tier)", "DANGEROUS_READ_DENIED");
+    }
+  }
+  if (sqlCrossesSchemas(classified)) {
+    if (classified.scopes.some((scope) => !dangerousAllowed("crossCollection", { schema: scope.schema, table: scope.table }))) {
+      return deny("crossCollection is disabled for this agent (dangerous-read tier)", "DANGEROUS_READ_DENIED");
+    }
+  }
+  if (isSqlIntrospection(classified) && policy.controls.objects.systemDeny) {
+    const scope = classified.scopes[0];
+    if (!dangerousAllowed("fullScan", { schema: scope?.schema, table: scope?.table })) {
+      return deny(
+        "server introspection (SHOW / current_user / version / current_setting / file functions) is not allowed for agents",
+        "INTROSPECTION_DENIED",
+      );
+    }
+  }
+  if (policy.controls.objects.viewOnly) {
+    warnings.push("objects.viewOnly is verified against database relation metadata at runtime.");
+  }
+  if (hasAgeWindow) {
+    warnings.push("rows.maxAgeDays requires a usable timestamp column at runtime (fails closed if none exists).");
+  }
   if (classified.writes) warnings.push("This is a write statement; agents can only write via structured tools.");
   if (classified.explainAnalyze) warnings.push("EXPLAIN ANALYZE executes the query.");
   return { allowed: true, reason: "Allowed by the simulated policy.", rule: "allowed", warnings, decisions };
