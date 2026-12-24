@@ -11,6 +11,7 @@ import type {
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
 import { validateCollectionName } from "../collections/service.js";
+import { assertMongoCollectionAccess } from "../query/access.js";
 
 function validateDbName(name: string): void {
   if (!name || name.includes("\0") || name === "admin" || name === "local" || name === "config") {
@@ -46,6 +47,9 @@ export async function createIndex(
       assertAgentAdmin(actor, guard.policy.mongo.admin.indexes, "indexes");
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        await assertMongoCollectionAccess(client, req.db, req.collection, guard.policy);
+      }
       const key = Object.fromEntries(req.keys.map((k) => [k.field, k.direction]));
       const started = Date.now();
       const name = await client
@@ -80,6 +84,9 @@ export async function dropIndex(
       assertAgentAdmin(actor, guard.policy.mongo.admin.indexes, "indexes");
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        await assertMongoCollectionAccess(client, req.db, req.collection, guard.policy);
+      }
       const started = Date.now();
       await client.db(req.db).collection(req.collection).dropIndex(req.name);
       const duration_ms = Date.now() - started;
@@ -104,6 +111,25 @@ export async function dropDatabase(
       assertAgentAdmin(actor, guard.policy.mongo.admin.dropDatabase, "dropDatabase");
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        if (guard.policy.controls.objects.viewOnly) {
+          throw QueryDeckError.blocked(
+            `database "${req.db}" cannot be dropped — this policy is view-only`,
+            "VIEW_ONLY_DENIED",
+            403,
+          );
+        }
+        if (guard.policy.controls.objects.cappedCollectionsDeny) {
+          const cols = (await client.db(req.db).listCollections({ "options.capped": true }, { nameOnly: true }).toArray()) as unknown[];
+          if (cols.length > 0) {
+            throw QueryDeckError.blocked(
+              `database "${req.db}" contains protected capped collections`,
+              "MONGO_CAPPED_COLLECTION",
+              403,
+            );
+          }
+        }
+      }
       const started = Date.now();
       await client.db(req.db).dropDatabase();
       const duration_ms = Date.now() - started;
@@ -139,6 +165,10 @@ export async function renameCollection(
       assertAgentAdmin(actor, guard.policy.mongo.admin.renameCollection, "renameCollection");
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        await assertMongoCollectionAccess(client, req.db, req.collection, guard.policy);
+        await assertMongoCollectionAccess(client, req.db, req.newName, guard.policy);
+      }
       const started = Date.now();
       await client.db(req.db).renameCollection(req.collection, req.newName);
       const duration_ms = Date.now() - started;

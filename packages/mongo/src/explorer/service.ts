@@ -2,6 +2,7 @@
 // indexes, sampled shape. Policy-gated (find/describe) and logged for humans AND agents.
 // Object allow/deny and describe-sample masking apply to agents.
 import {
+  canBypassAgeWindow,
   getMongoPolicy,
   isMongoOperationAllowed,
   maskRows,
@@ -22,7 +23,8 @@ import {
   type MongoSchemaField,
 } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
-import { serialize } from "../query/executor.js";
+import { applyRowFilters, resolveMongoAgeFilter, serialize } from "../query/executor.js";
+import { assertMongoCollectionAccess } from "../query/access.js";
 
 function toIndexRows(indexes: { name?: string; key?: unknown; unique?: boolean }[]) {
   return indexes.map((i) => ({
@@ -65,10 +67,15 @@ export async function listCollections(
       const guard = resolveMongoGuard(db, actor, workspaceId, [{ op: "find", db: dbName, listing: true }]);
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
-      const cols = await client.db(dbName).listCollections({}, { nameOnly: true }).toArray();
       const policy = actor.type === "agent" ? guard.policy : null;
+      const hideCapped = !!policy?.controls.objects.cappedCollectionsDeny;
+      const cols = await client
+        .db(dbName)
+        .listCollections({}, hideCapped ? {} : { nameOnly: true })
+        .toArray();
       // Least information: hide collections the agent's policy denies; view-only hides collections.
       return cols
+        .filter((c) => !hideCapped || (c as { options?: { capped?: boolean } }).options?.capped !== true)
         .filter((c) => !policy?.controls.objects.viewOnly || (c as { type?: string }).type === "view")
         .filter(
           (c) =>
@@ -99,12 +106,32 @@ export async function describeCollection(
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const mdb = client.db(dbName);
       const col = mdb.collection(collection);
+      if (isAgent) await assertMongoCollectionAccess(client, dbName, collection, policy);
       const showStats = !isAgent || policy.mongo.describe.stats;
       const showIndexes = !isAgent || policy.mongo.describe.indexMetadata;
-      const sampleSize = isAgent ? boundedSampleSize(policy.mongo.describe.sampleSize) : 3;
+      const sampleSize = isAgent
+        ? Math.min(boundedSampleSize(policy.mongo.describe.sampleSize), limits.maxPageSize, limits.maxRows)
+        : 3;
       const stats = showStats ? await mdb.command({ collStats: collection }).catch(() => null) : null;
       const indexes = showIndexes ? await col.listIndexes().toArray() : [];
-      const sample = sampleSize > 0 ? await col.find({}).limit(sampleSize).maxTimeMS(limits.timeoutMs).toArray() : [];
+      let sampleFilter: Record<string, unknown> = {};
+      if (isAgent) {
+        const bypassAge = canBypassAgeWindow(guard, "describe", { db: dbName, collection });
+        const ageFilter = await resolveMongoAgeFilter(col, policy, limits.timeoutMs, bypassAge);
+        sampleFilter = applyRowFilters({}, policy, ageFilter ? [ageFilter] : []);
+      }
+      const sample =
+        sampleSize > 0
+          ? await col
+              .find(sampleFilter, {
+                limit: sampleSize,
+                maxTimeMS: limits.timeoutMs,
+                ...(isAgent
+                  ? { readPreference: policy.mongo.find.readPreference, allowDiskUse: policy.mongo.find.allowDiskUse }
+                  : {}),
+              })
+              .toArray()
+          : [];
       const pii = policy.controls.rows.piiClasses[collection];
       const sampleDocs =
         isAgent && sampleSize > 0
@@ -149,10 +176,15 @@ export async function describeSchemaGraph(
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
       const mdb = client.db(dbName);
-      const cols = await mdb.listCollections({}, { nameOnly: true }).toArray();
+      const cols = await mdb.listCollections({}, {}).toArray();
       const collections: MongoSchemaCollection[] = [];
       for (const c of cols) {
         const name = String(c.name);
+        const info = c as { type?: string; options?: { capped?: boolean } };
+        if (actor.type === "agent") {
+          if (policy.controls.objects.viewOnly && info.type !== "view") continue;
+          if (policy.controls.objects.cappedCollectionsDeny && info.options?.capped) continue;
+        }
         // Object and collection-level denies must also apply to sampled schema reads.
         if (
           actor.type === "agent" &&

@@ -5,6 +5,7 @@ export * from "./collections/service.js";
 export * from "./admin/service.js";
 export * from "./query/executor.js";
 export * from "./query/cancel.js";
+export * from "./query/access.js";
 export * from "./query/history.js";
 export * from "./query/writes.js";
 export * from "./views/service.js";

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { validateFilter, validatePipeline, validateUpdate } from "./pipeline.js";
+import { DEFAULT_MONGO_POLICY } from "@querydeck/types";
+import {
+  isReplacementUpdate,
+  scanCrossCollectionTargets,
+  validateFilter,
+  validatePipeline,
+  validateUpdate,
+} from "./pipeline.js";
 
 function throws(fn: () => void): boolean {
   try {
@@ -11,6 +18,14 @@ function throws(fn: () => void): boolean {
 }
 
 describe("validatePipeline", () => {
+  test("detects replacement documents vs operator/pipeline updates", () => {
+    expect(isReplacementUpdate({ name: "a", nested: { x: 1 } })).toBe(true);
+    expect(isReplacementUpdate({ $set: { name: "a" } })).toBe(false);
+    expect(isReplacementUpdate([{ $set: { name: "a" } }])).toBe(false);
+    expect(isReplacementUpdate({})).toBe(false);
+    expect(isReplacementUpdate(null)).toBe(false);
+  });
+
   test("accepts a normal read pipeline", () => {
     expect(() => validatePipeline([{ $match: { active: true } }, { $limit: 10 }])).not.toThrow();
   });
@@ -65,5 +80,36 @@ describe("validateFilter", () => {
     expect(throws(() => validateFilter({ $where: "true" }))).toBe(true);
     expect(throws(() => validateFilter([] as never))).toBe(true);
     expect(() => validateFilter({ active: true })).not.toThrow();
+  });
+});
+describe("cross-collection stage validation (audit regressions)", () => {
+  const base = () => {
+    const p = structuredClone(DEFAULT_MONGO_POLICY);
+    p.mongo.aggregate.lookup = { enabled: true, maxDepth: 2, collectionsAllow: ["other", "allowed"] };
+    return p;
+  };
+
+  test("$unionWith string form is treated as a collection target", () => {
+    expect(throws(() => validatePipeline([{ $unionWith: "other" }], base()))).toBe(false);
+    expect(throws(() => validatePipeline([{ $unionWith: { coll: "allowed", pipeline: [] } }], base()))).toBe(false);
+    expect(throws(() => validatePipeline([{ $unionWith: "not_allowed" }], base()))).toBe(true);
+    const disabled = structuredClone(DEFAULT_MONGO_POLICY);
+    expect(throws(() => validatePipeline([{ $unionWith: "other" }], disabled))).toBe(true);
+    expect(scanCrossCollectionTargets([{ $unionWith: "other" }])).toEqual(["other"]);
+  });
+
+  test("malformed cross-collection stage forms are rejected", () => {
+    const p = base();
+    expect(throws(() => validatePipeline([{ $unionWith: 42 }], p))).toBe(true);
+    expect(throws(() => validatePipeline([{ $unionWith: { pipeline: [] } }], p))).toBe(true);
+    expect(throws(() => validatePipeline([{ $unionWith: { coll: "" } }], p))).toBe(true);
+    expect(throws(() => validatePipeline([{ $lookup: "other" }], p))).toBe(true);
+    expect(throws(() => validatePipeline([{ $lookup: { pipeline: [], as: "x" } }], p))).toBe(true);
+    expect(throws(() => validatePipeline([{ $graphLookup: { from: "", as: "x" } }], p))).toBe(true);
+  });
+
+  test("nested $unionWith string inside $facet is still scanned", () => {
+    const disabled = structuredClone(DEFAULT_MONGO_POLICY);
+    expect(throws(() => validatePipeline([{ $facet: { a: [{ $unionWith: "other" }] } }], disabled))).toBe(true);
   });
 });

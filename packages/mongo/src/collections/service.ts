@@ -3,6 +3,7 @@
 import { QueryDeckError, resolveMongoGuard, resolveWorkspaceForEngine, withQueryLog, type Db } from "@querydeck/core";
 import type { Actor, CreateCollectionInput, DropCollectionInput, WriteResult } from "@querydeck/types";
 import { getClientForWorkspace } from "../connection/pool.js";
+import { assertMongoCollectionAccess } from "../query/access.js";
 import { assertCollectionWritable } from "../validation/pipeline.js";
 
 export function validateCollectionName(name: string): void {
@@ -32,6 +33,9 @@ export async function createCollection(
       if (actor.type === "agent") assertCollectionWritable(req.collection, guard.policy);
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        await assertMongoCollectionAccess(client, req.db, req.collection, guard.policy);
+      }
       const started = Date.now();
       await client.db(req.db).createCollection(req.collection);
       const duration_ms = Date.now() - started;
@@ -62,6 +66,9 @@ export async function dropCollection(
       if (actor.type === "agent") assertCollectionWritable(req.collection, guard.policy);
       const { uri, ssl, connectTimeoutMs, tls } = resolveWorkspaceForEngine(db, workspaceId, "mongodb");
       const client = getClientForWorkspace(workspaceId, uri, ssl, connectTimeoutMs, tls);
+      if (actor.type === "agent") {
+        await assertMongoCollectionAccess(client, req.db, req.collection, guard.policy);
+      }
       const started = Date.now();
       await client.db(req.db).dropCollection(req.collection);
       const duration_ms = Date.now() - started;

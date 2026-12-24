@@ -17,7 +17,8 @@ import {
   type SavedViewPublic,
 } from "@querydeck/types";
 import { aggregateDocs } from "../query/executor.js";
-import { validatePipeline } from "../validation/pipeline.js";
+import { assertMongoCrossCollectionPolicy } from "../query/access.js";
+import { validatePipeline, scanCrossCollectionTargets } from "../validation/pipeline.js";
 
 export async function runMongoSavedView(
   db: Db,
@@ -87,4 +88,14 @@ export function validateMongoSavedViewForAgent(
   const sample = sampleParams(params);
   const pipeline = resolveTemplate(definition.pipeline, sample) as Record<string, unknown>[];
   validatePipeline(pipeline, policy);
+  for (const target of scanCrossCollectionTargets(pipeline)) {
+    assertMongoCrossCollectionPolicy(
+      db,
+      { type: "agent", id: agentId },
+      workspaceId,
+      definition.db,
+      target,
+      policy,
+    );
+  }
 }

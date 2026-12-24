@@ -145,6 +145,29 @@ interface LookupInfo {
   maxDepth: number;
 }
 
+/** Validate the shape of a cross-collection stage and return its target collection. */
+export function crossCollectionTarget(op: string, spec: unknown): string {
+  if (op === "$unionWith") {
+    if (typeof spec === "string") {
+      if (spec.trim() === "") deny("$unionWith collection name must not be empty");
+      return spec;
+    }
+    if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+      const coll = (spec as { coll?: unknown }).coll;
+      if (typeof coll === "string" && coll.trim() !== "") return coll;
+    }
+    deny("$unionWith must be a collection name or { coll: string, pipeline?: [...] }");
+  }
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+    deny(`${op} specification must be an object with a collection name`);
+  }
+  const from = (spec as { from?: unknown }).from;
+  if (typeof from !== "string" || from.trim() === "") {
+    deny(`${op} requires a non-empty "from" collection name`);
+  }
+  return from;
+}
+
 function scanLookups(value: unknown, depth = 0, out: LookupInfo = { collections: [], maxDepth: 0 }): LookupInfo {
   if (Array.isArray(value)) {
     value.forEach((v) => scanLookups(v, depth, out));
@@ -154,15 +177,18 @@ function scanLookups(value: unknown, depth = 0, out: LookupInfo = { collections:
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
     if (CROSS_COLLECTION.has(k)) {
       out.maxDepth = Math.max(out.maxDepth, depth + 1);
-      const spec = v as { from?: unknown; coll?: unknown } | null;
-      const target = spec?.from ?? spec?.coll;
-      if (typeof target === "string") out.collections.push(target);
-      scanLookups(v, depth + 1, out);
+      out.collections.push(crossCollectionTarget(k, v));
+      if (v && typeof v === "object") scanLookups(v, depth + 1, out);
       continue;
     }
     scanLookups(v, depth, out);
   }
   return out;
+}
+
+/** Collection targets referenced by cross-collection stages anywhere in a pipeline. */
+export function scanCrossCollectionTargets(pipeline: Record<string, unknown>[]): string[] {
+  return scanLookups(pipeline).collections;
 }
 
 function scanFacets(value: unknown): number {
@@ -200,8 +226,11 @@ function assertNoBlockedStages(value: unknown, policy?: MongoPolicy, depth = 0):
       if (ALWAYS_BLOCKED.has(k)) {
         deny(`aggregation stage ${k} is blocked (write-capable, server-side JS or metadata)`);
       }
-      if (CROSS_COLLECTION.has(k) && !policy?.mongo.aggregate.lookup.enabled) {
-        deny(`aggregation stage ${k} is blocked (cross-collection read not enabled)`);
+      if (CROSS_COLLECTION.has(k)) {
+        crossCollectionTarget(k, v);
+        if (!policy?.mongo.aggregate.lookup.enabled) {
+          deny(`aggregation stage ${k} is blocked (cross-collection read not enabled)`);
+        }
       }
       if (k === "$facet" && policy && !policy.mongo.aggregate.facet.enabled) {
         deny("aggregation stage $facet is not enabled by this policy");
@@ -225,8 +254,11 @@ export function validatePipeline(pipeline: Record<string, unknown>[], policy?: M
     if (ALWAYS_BLOCKED.has(op)) {
       deny(`aggregation stage ${op} is blocked (write-capable, server-side JS or metadata)`);
     }
-    if (CROSS_COLLECTION.has(op) && !agg?.lookup.enabled) {
-      deny(`aggregation stage ${op} is blocked (cross-collection read not enabled)`);
+    if (CROSS_COLLECTION.has(op)) {
+      crossCollectionTarget(op, stage[op]);
+      if (!agg?.lookup.enabled) {
+        deny(`aggregation stage ${op} is blocked (cross-collection read not enabled)`);
+      }
     }
     if (op === "$facet" && agg && !agg.facet.enabled) {
       deny("aggregation stage $facet is not enabled by this policy");
@@ -268,6 +300,13 @@ export function validatePipeline(pipeline: Record<string, unknown>[], policy?: M
  * Updates may be operator objects OR (MongoDB 4.2+) aggregation pipelines. With a
  * policy, the allowed update operators and replacement-update mode come from it.
  */
+/** Plain-document update (no $-operators, not a pipeline): MongoDB replaceOne semantics. */
+export function isReplacementUpdate(update: unknown): boolean {
+  if (!update || typeof update !== "object" || Array.isArray(update)) return false;
+  const keys = Object.keys(update as Record<string, unknown>);
+  return keys.length > 0 && keys.every((key) => !key.startsWith("$"));
+}
+
 export function validateUpdate(update: unknown, policy?: MongoPolicy): void {
   if (Array.isArray(update)) {
     validatePipeline(update as Record<string, unknown>[], policy);
